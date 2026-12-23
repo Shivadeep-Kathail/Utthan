@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
+import { roundPercentage } from '@/utils/campaigns';
 import { formatCurrency, formatDistance, formatLabel } from '@/utils/format';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 
@@ -44,7 +45,7 @@ function getProgressInfo(campaign) {
     case 'goods-donation':
       return {
         progress: campaign.goodsProgress ?? 0,
-        text: `${Math.round(campaign.goodsProgress ?? 0)}% collected`,
+        text: `${roundPercentage(campaign.goodsProgress ?? 0)}% collected`,
       };
     default:
       return { progress: 0, text: '' };
@@ -94,7 +95,7 @@ function CampaignCard({ campaign }) {
 
         {/* Progress */}
         <div className="campaign-card-progress">
-          <div className="campaign-card-progress-track" role="progressbar" aria-label="Progress of this campaign" aria-valuenow={Math.round(clampedProgress)} aria-valuemin={0} aria-valuemax={100}>
+          <div className="campaign-card-progress-track" role="progressbar" aria-label="Progress of this campaign" aria-valuenow={roundPercentage(clampedProgress)} aria-valuemin={0} aria-valuemax={100}>
             <div
               className={`campaign-card-progress-fill ${config.progressClass}`}
               style={{ width: `${clampedProgress}%` }}

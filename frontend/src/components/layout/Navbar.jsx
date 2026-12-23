@@ -89,7 +89,7 @@ function Navbar() {
         </div>
 
         {/* Desktop right section */}
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden min-w-0 items-center gap-2 md:flex">
           <Button
             variant="ghost"
             size="icon"
@@ -102,7 +102,7 @@ function Navbar() {
           {!isLoading && isAuthenticated ? (
             <>
               <NotificationBell />
-              <span className="text-sm text-muted-foreground">
+              <span className="max-w-32 truncate text-sm text-muted-foreground">
                 {user?.name?.split(' ')[0]}
               </span>
               <Button

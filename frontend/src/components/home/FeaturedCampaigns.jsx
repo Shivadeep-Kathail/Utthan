@@ -22,6 +22,7 @@ function FeaturedCampaigns() {
   const fetchFeatured = useCallback(async () => {
     try {
       const res = await campaignsApi.getCampaigns({
+        status: 'active',
         limit: FEATURED_LIMIT,
         sort: '-createdAt',
       });

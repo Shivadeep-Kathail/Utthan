@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import { readOption } from '@/hooks/useUrlFilters';
 
 const DEFAULT_RADIUS = '25';
 const RADIUS_OPTIONS = ['5', '10', '25', '50', '100', '200'].map((value) => ({
@@ -52,9 +53,7 @@ function NearbyCampaigns({ location, type, category, params, onChange, onClearFi
   const { place, status, locate, choose } = location;
   if (!place) return <PlacePicker status={status} onLocate={locate} onChoose={choose} />;
 
-  const radius = RADIUS_OPTIONS.some(({ value }) => value === params.get('radius'))
-    ? params.get('radius')
-    : DEFAULT_RADIUS;
+  const radius = readOption(params, 'radius', RADIUS_OPTIONS) || DEFAULT_RADIUS;
   const view = params.get('view') === 'map' ? 'map' : 'list';
 
   return (

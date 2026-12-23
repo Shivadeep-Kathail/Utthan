@@ -45,7 +45,7 @@ function DashboardPage() {
         <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
           <LayoutDashboard className="size-5 text-primary" aria-hidden="true" />
         </div>
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Welcome, {user?.name?.split(' ')[0]}
           </h1>
@@ -58,7 +58,9 @@ function DashboardPage() {
       {/* Tabbed content */}
       <Tabs
         value={tab}
-        onValueChange={(next) => setSearchParams({ tab: next }, { replace: true })}
+        onValueChange={(next) =>
+          setSearchParams({ tab: next }, { replace: true, preventScrollReset: true })
+        }
       >
         {/* Scrolls sideways on phones, where the tabs don't fit */}
         <div ref={tabRow} className="overflow-x-auto pb-1">

@@ -48,6 +48,10 @@ export function toPercentage(part, whole) {
     : 0;
 }
 
+/** A percentage as people read it: a whole number, and 100 only at the goal. */
+export const roundPercentage = (percentage) =>
+  percentage < 100 ? Math.min(Math.round(percentage), 99) : 100;
+
 const sum = (items, key) =>
   (items ?? []).reduce((total, item) => total + (item[key] ?? 0), 0);
 

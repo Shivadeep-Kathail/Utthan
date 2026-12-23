@@ -44,10 +44,10 @@ function TypeFields({ campaign }) {
           {campaign.items.map((item, i) => (
             <div
               key={i}
-              className="flex items-center justify-between px-3 py-1.5 text-sm border-b border-border last:border-b-0"
+              className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm border-b border-border last:border-b-0"
             >
-              <span>{item.name}</span>
-              <span className="text-muted-foreground">
+              <span className="min-w-0">{item.name}</span>
+              <span className="shrink-0 text-muted-foreground">
                 {item.received} / {item.needed}
               </span>
             </div>
@@ -253,7 +253,7 @@ function CampaignReviewDialog({ campaignId, user, onClose, onAction }) {
             {campaign.location?.address && (
               <div className="flex items-start gap-2">
                 <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm text-foreground">{campaign.location.address}</p>
                   {campaign.location.description && (
                     <p className="text-xs text-muted-foreground">{campaign.location.description}</p>

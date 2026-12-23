@@ -44,7 +44,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Moderation panel:** pending, active, flagged, rejected, closed and deleted campaigns with live counts, a review dialog with the campaign's history, and permanent deletion for admins only
 - **Live statistics:** the home page shows the total raised, active campaigns, people taking part and items collected, counted from the actual records and refreshed every five minutes. Numbers that are still zero are left out. The admin panel shows what is awaiting review, flagged, new this week and raised this month
 - **User management:** admins can search and filter users, see their activity, change roles, deactivate and recover accounts, and permanently delete accounts that have no history. At least one active admin always remains
-- **Discovery:** filter by type and category, sort, paginate, and limit fields; filters are synced to the URL on the frontend
+- **Discovery:** filter by type and category, sort, paginate, and limit fields; filters are synced to the URL on the frontend, where unknown filters are left out and a page number that is too high opens the last page
 - **Payments:** Razorpay orders, HMAC signature verification and a signed webhook. Each payment is counted exactly once, whichever confirmation arrives first
 - **Goods donations:** pledge, edit, cancel and mark collected; pledges can never exceed the quantity still needed, even when made at the same moment, and a campaign closes once every item has been received. Creators can release a pledge that won't be handed over, so others can pledge the items
 - **Participation:** join and leave with one entry per user, a participant cap, and a creator view of participants
@@ -193,7 +193,7 @@ Utthan/
 │       ├── context/           # logged-in user, live connection, unread notifications
 │       ├── pages/             # home, campaigns, campaign detail, create, edit,
 │       │                      # dashboard, profile, admin, auth pages
-│       ├── hooks/             # a campaign with live totals, its pledges, joining
+│       ├── hooks/             # a campaign with live totals, its pledges, joining, filters in the URL
 │       │                      # and leaving, the visitor's place
 │       ├── utils/             # formatting, images, theme, API errors
 │       └── router.jsx
@@ -334,7 +334,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Forty-two browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Fifty-two browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, long words and links on a phone, a tablet and a computer, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend

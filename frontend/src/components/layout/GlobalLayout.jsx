@@ -1,4 +1,4 @@
-import { Outlet, useNavigation } from 'react-router-dom';
+import { Outlet, ScrollRestoration, useNavigation } from 'react-router-dom';
 import { AuthProvider } from '@/context/AuthContext';
 import { LiveProvider } from '@/context/LiveProvider';
 import { NotificationsProvider } from '@/context/NotificationsProvider';
@@ -35,6 +35,8 @@ function GlobalLayout() {
             </main>
             <Footer />
           </div>
+          {/* A new page starts at the top. Back returns to where you were */}
+          <ScrollRestoration />
         </NotificationsProvider>
       </LiveProvider>
     </AuthProvider>

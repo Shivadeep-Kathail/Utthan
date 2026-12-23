@@ -170,7 +170,7 @@ function CampaignDetail({ slug }) {
                 <div className="detail-cta-creator-avatar">
                   {campaign.creator.name.charAt(0).toUpperCase()}
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="detail-cta-creator-label">Organized by</span>
                   <span className="detail-cta-creator-name">
                     {campaign.creator.name}

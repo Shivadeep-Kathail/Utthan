@@ -1,5 +1,5 @@
 import { getAmountRemaining } from '@/utils/donations';
-import { getProgress, toPercentage } from '@/utils/campaigns';
+import { getProgress, roundPercentage, toPercentage } from '@/utils/campaigns';
 import { formatCurrency } from '@/utils/format';
 
 const PROGRESS_CLASS = {
@@ -15,7 +15,7 @@ function ProgressBar({ campaign, large = false }) {
       className={`detail-progress-track ${large ? 'detail-progress-track--large' : ''}`}
       role="progressbar"
       aria-label="Progress of this campaign"
-      aria-valuenow={Math.round(percentage)}
+      aria-valuenow={roundPercentage(percentage)}
       aria-valuemin={0}
       aria-valuemax={100}
     >
@@ -81,7 +81,7 @@ function GoodsDonationSection({ campaign }) {
       <ProgressBar campaign={campaign} large />
       <div className="detail-type-stats">
         <span>
-          <strong>{Math.round(getProgress(campaign).percentage)}%</strong> of needed items collected
+          <strong>{roundPercentage(getProgress(campaign).percentage)}%</strong> of needed items collected
         </span>
       </div>
 
@@ -141,7 +141,7 @@ function CampaignStats({ campaign }) {
       <div className="detail-cta-progress">
         <ProgressBar campaign={campaign} />
         <span className="detail-cta-progress-pct">
-          {Math.round(percentage)}% complete
+          {roundPercentage(percentage)}% complete
         </span>
       </div>
       <div className="detail-cta-stats">

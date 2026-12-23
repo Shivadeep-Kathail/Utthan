@@ -1,0 +1,333 @@
+import {
+  API, createCampaign, donate, expect, moderate, openCreator, openNewcomer, test,
+} from './helpers.js';
+
+const scrollY = (page) => page.evaluate(() => Math.round(window.scrollY));
+
+// ── Long words ─────────────────────────────────────────────────
+
+const LONG = 'Wohltaetigkeitsverein'.repeat(12);
+const LONG_NAME = LONG.slice(0, 100);
+const LINK = `https://example.com/${'a-very-long-path/'.repeat(10)}`;
+const WIDTHS = [375, 768, 1280];
+
+/** Nothing sticks out: not of the page, and not of the dialog that is open. */
+async function expectFits(page) {
+  const dialog = page.getByRole('dialog');
+  if (await dialog.count()) {
+    // Also nothing in it can be scrolled sideways
+    await expect
+      .poll(() => dialog.evaluate((box) => {
+        const boxes = [...box.querySelectorAll('*')].filter((element) =>
+          ['auto', 'scroll'].includes(getComputedStyle(element).overflowX));
+        return [box, ...boxes].map((each) => each.scrollWidth - each.clientWidth)
+          .filter((tooWide) => tooWide > 0);
+      }))
+      .toEqual([]);
+  }
+  await expect
+    .poll(() => page.evaluate(() => {
+      const { scrollWidth, clientWidth } = document.documentElement;
+      return scrollWidth - clientWidth;
+    }))
+    .toBe(0);
+}
+
+const openWithLongWords = (openAs, letter) =>
+  openCreator(openAs, LONG_NAME, `${letter}${LONG}`.slice(0, 100), 'goods-donation', {
+    description: `${LONG} ${LINK}`,
+    items: [{ name: LONG_NAME, needed: 10 }, { name: 'Rice', needed: 10 }],
+    location: {
+      type: 'Point', coordinates: [77.2, 28.6], address: LINK, description: LONG,
+    },
+  });
+
+test('a long word or link stays inside the campaign page', async ({ openAs }) => {
+  const { page: creator, campaign } = await openWithLongWords(openAs, 'P');
+  await moderate(await openAs('moderator'), campaign, 'approve');
+  const donor = await openNewcomer(openAs, 'Short name');
+  const pledged = await donor.request.post(
+    `${API}/goods-donations/campaigns/${campaign.slug}`,
+    {
+      data: {
+        items: [{ item: LONG_NAME, quantity: 2 }],
+        address: LINK,
+        preferredCollectionDate: new Date(Date.now() + 864e5).toISOString(),
+      },
+    },
+  );
+  expect(pledged.status()).toBe(201);
+
+  for (const page of [creator, donor]) {
+    await page.goto(`/campaigns/${campaign.slug}`);
+    await expect(page.getByText(`2 × ${LONG_NAME}`)).toBeVisible();
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      await expectFits(page);
+    }
+  }
+
+  // The table keeps room for its other columns, and short words in one piece
+  await donor.setViewportSize({ width: 375, height: 800 });
+  const { width } = await donor.getByRole('cell', { name: LONG_NAME }).boundingBox();
+  expect(width).toBeLessThan(200);
+  const lines = await donor.getByRole('cell', { name: 'Rice' }).evaluate((cell) => {
+    const text = document.createRange();
+    text.selectNodeContents(cell);
+    return text.getClientRects().length;
+  });
+  expect(lines).toBe(1);
+});
+
+test('your own long name fits on every page', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, LONG_NAME);
+  // Moderators have one more link next to their name
+  const me = await (await page.request.get(`${API}/users/me`)).json();
+  const promoted = await (await openAs('admin')).request.patch(
+    `${API}/admin/users/${me.data.user._id}/role`, { data: { role: 'moderator' } },
+  );
+  expect(promoted.status()).toBe(200);
+
+  for (const url of ['/', '/dashboard', '/profile']) {
+    await page.goto(url);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Admin' })).toBeVisible();
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      await expectFits(page);
+    }
+  }
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(page.getByRole('link', { name: 'Admin' })).toBeHidden();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await expect(page.getByText('Signed in as')).toBeVisible();
+  await expectFits(page);
+});
+
+test('a long word stays inside the dialogs', async ({ openAs }) => {
+  const { page: creator, campaign } = await openWithLongWords(openAs, 'D');
+  const moderator = await openAs('moderator');
+  const donor = await openNewcomer(openAs, LONG_NAME);
+
+  /** Open a dialog with this button, at every width, and close it again. */
+  const check = async (page, url, button, act = async () => {}) => {
+    await page.goto(url);
+    await page.getByRole('button', { name: button }).first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await act(page.getByRole('dialog'));
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      await expectFits(page);
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+  };
+
+  await check(moderator, '/admin/campaigns', `Review ${campaign.title}`, (dialog) =>
+    expect(dialog.getByText('0 / 10').first()).toBeVisible());
+  await moderate(moderator, campaign, 'approve');
+
+  const campaignPage = `/campaigns/${campaign.slug}`;
+  await check(donor, campaignPage, 'Pledge goods', async (dialog) => {
+    await dialog.getByLabel('Select item for row 1').selectOption(LONG_NAME);
+    await dialog.getByLabel('Quantity for row 1').fill('500'); // too many
+    await expect(dialog.getByRole('alert')).toContainText(LONG_NAME);
+    await dialog.getByLabel(/address/i).fill(LINK);
+  });
+  await donor.request.post(`${API}/goods-donations/campaigns/${campaign.slug}`, {
+    data: {
+      items: [{ item: LONG_NAME, quantity: 2 }],
+      address: LINK,
+      preferredCollectionDate: new Date(Date.now() + 864e5).toISOString(),
+    },
+  });
+  await check(donor, '/dashboard?tab=donations', 'Cancel pledge');
+  await check(creator, campaignPage, 'Mark collected');
+  await check(creator, campaignPage, 'Release');
+  await check(creator, '/dashboard', `Manage ${campaign.title}`);
+  await check(creator, '/dashboard', `Delete ${campaign.title}`);
+});
+
+// ── The list of campaigns ──────────────────────────────────────
+
+const CATEGORY = '/campaigns?category=women-empowerment';
+
+/** Ask the server for two rows on a page, instead of 12 or 25. */
+const showTwoPerPage = (page, path) =>
+  page.route(({ pathname }) => pathname === path, (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set('limit', '2');
+    return route.continue({ url: url.href });
+  });
+
+/** Four campaigns in a category no other test uses, two on each page. */
+async function openShortPages(openAs) {
+  const creator = await openNewcomer(openAs, 'Page turner');
+  const moderator = await openAs('moderator');
+  for (const number of ['one', 'two', 'three', 'four']) {
+    const campaign = await createCampaign(creator, `Workshop ${number}`, 'participation', {
+      category: 'women-empowerment',
+    });
+    await moderate(moderator, campaign, 'approve');
+  }
+
+  const page = await openAs();
+  await page.setViewportSize({ width: 375, height: 600 });
+  await showTwoPerPage(page, '/api/campaign');
+  return page;
+}
+
+test('turning the pages of the campaign list', async ({ openAs }) => {
+  const page = await openShortPages(openAs);
+  const cards = page.getByRole('article');
+
+  // A page number that doesn't exist
+  await page.goto(`${CATEGORY}&page=99`);
+  await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/page=2$/);
+  for (const number of ['1.5', '0', '-3', 'two']) {
+    await page.goto(`${CATEGORY}&page=${number}`);
+    await expect(cards).toHaveCount(2);
+    await expect(page.getByText('Page 1', { exact: true })).toBeVisible();
+  }
+
+  // The buttons are below the list. The next page starts at the top
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('Page 2', { exact: true })).toBeAttached();
+  await expect(cards).toHaveCount(2);
+  expect(await scrollY(page)).toBe(0);
+});
+
+test('an unknown filter in the address is left out', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/campaigns?type=nonsense&category=nonsense&sort=nonsense');
+  await expect(page.getByLabel('Filter by type')).toContainText('All types');
+  await expect(page.getByLabel('Filter by category')).toContainText('All categories');
+  await expect(page.getByLabel('Sort campaigns')).toContainText('Newest first');
+  await expect(page.getByRole('article').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Clear filters' })).toBeHidden();
+});
+
+test('a new page starts at the top, and Back returns to the same place', async ({ openAs }) => {
+  const page = await openAs();
+  await page.setViewportSize({ width: 375, height: 600 });
+  await page.goto('/');
+  const link = page.getByRole('link', { name: 'Explore fundraisers' });
+  await link.scrollIntoViewIfNeeded();
+  const before = await scrollY(page);
+  expect(before).toBeGreaterThan(300);
+  await link.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Discover Campaigns');
+  expect(await scrollY(page)).toBe(0);
+
+  await page.goBack();
+  await expect(link).toBeVisible();
+  await expect.poll(() => scrollY(page)).toBe(before);
+
+  // Choosing something on the same page doesn't move it
+  await page.goto('/campaigns');
+  await expect(page.getByRole('article').first()).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 80));
+  await page.getByLabel('Filter by type').click();
+  await page.getByRole('option', { name: 'Fundraising' }).click();
+  await expect(page).toHaveURL(/type=fundraising/);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page).toHaveURL('/campaigns');
+  await expect(page.getByRole('article').first()).toBeVisible();
+  expect(await scrollY(page)).toBe(80);
+
+  const reader = await openNewcomer(openAs, 'Reader');
+  await reader.setViewportSize({ width: 375, height: 400 });
+  await reader.goto('/dashboard');
+  const tab = reader.getByRole('tab', { name: 'My Donations' });
+  await tab.evaluate((element) => window.scrollBy({
+    top: element.getBoundingClientRect().top - 100,
+  }));
+  const place = await scrollY(reader);
+  expect(place).toBeGreaterThan(0);
+  await tab.click();
+  await expect(reader).toHaveURL(/tab=donations/);
+  await expect(reader.getByRole('tabpanel', { name: 'My Donations' })).toBeVisible();
+  expect(await scrollY(reader)).toBe(place);
+});
+
+test('featured campaigns are open ones', async ({ openAs }) => {
+  const { campaign } = await openCreator(openAs, 'Finisher', 'Already finished drive');
+  const moderator = await openAs('moderator');
+  await moderate(moderator, campaign, 'approve');
+  await moderate(moderator, campaign, 'close');
+
+  const page = await openAs();
+  await page.goto('/');
+  const featured = page.getByRole('region', { name: 'Featured Campaigns' });
+  await expect(featured.getByRole('article').first()).toBeVisible();
+  await expect(featured.getByText('Already finished drive')).toHaveCount(0);
+});
+
+test('a campaign is only complete when it has everything', async ({ openAs }) => {
+  const { page, campaign } = await openCreator(
+    openAs, 'Almost there', 'Nearly the whole roof', 'fundraising', { category: 'child-welfare' },
+  );
+  const goods = await createCampaign(page, 'Nearly all the tiles', 'goods-donation', {
+    category: 'child-welfare', items: [{ name: 'Tiles', needed: 1000 }],
+  });
+  const moderator = await openAs('moderator');
+  for (const each of [campaign, goods]) await moderate(moderator, each, 'approve');
+
+  const donor = await openNewcomer(openAs, 'Generous');
+  await donate(donor, campaign, 996);
+  const pledged = await donor.request.post(`${API}/goods-donations/campaigns/${goods.slug}`, {
+    data: {
+      items: [{ item: 'Tiles', quantity: 996 }],
+      address: 'Delhi',
+      preferredCollectionDate: new Date(Date.now() + 864e5).toISOString(),
+    },
+  });
+  const { donation } = (await pledged.json()).data;
+  await page.request.patch(`${API}/goods-donations/${donation._id}/collect`);
+
+  await donor.goto('/campaigns?category=child-welfare');
+  await expect(donor.getByText('99% collected')).toBeVisible();
+  for (const bar of await donor.getByRole('progressbar').all()) {
+    await expect(bar).toHaveAttribute('aria-valuenow', '99');
+  }
+  await donor.goto(`/campaigns/${goods.slug}`);
+  await expect(donor.getByText('99% of needed items collected')).toBeVisible();
+  await donor.goto(`/campaigns/${campaign.slug}`);
+  await expect(donor.getByText('99% complete')).toBeVisible();
+  await expect(donor.getByRole('progressbar').first()).toHaveAttribute('aria-valuenow', '99');
+
+  await donate(donor, campaign, 4);
+  await donor.reload();
+  await expect(donor.getByText('100% complete')).toBeVisible();
+});
+
+// ── The list of users ──────────────────────────────────────────
+
+test('the next page of the user list starts at the top', async ({ openAs }) => {
+  const page = await openAs('admin');
+  await showTwoPerPage(page, '/api/admin/users');
+  await page.setViewportSize({ width: 375, height: 400 });
+  await page.goto('/admin/users');
+  await expect(page.getByText(/^Page 1 of/)).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText(/^Page 2 of/)).toBeAttached();
+  expect(await scrollY(page)).toBe(0);
+});
+
+test('choosing a filter while the user search is still waiting', async ({ openAs }) => {
+  const page = await openAs('admin');
+  // The search waits 0.3 seconds. Longer here, to be in time with the filter
+  await page.addInitScript(() => {
+    const { setTimeout } = window;
+    window.setTimeout = (run, delay, ...rest) =>
+      setTimeout(run, delay === 300 ? 2500 : delay, ...rest);
+  });
+  await page.goto('/admin/users');
+  await page.getByLabel('Search users by name or email').fill('moderator');
+  await page.getByLabel('Filter by role').click();
+  await page.getByRole('option', { name: 'Moderator', exact: true }).click();
+  await expect(page).toHaveURL('/admin/users?role=moderator');
+  await expect(page).toHaveURL('/admin/users?role=moderator&search=moderator');
+  await expect(page.getByRole('row')).toHaveCount(2); // with the headings
+});

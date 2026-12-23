@@ -1,8 +1,16 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-/** "Page 1 of 3 · 60 users" with previous and next buttons. */
+/**
+ * "Page 1 of 3 · 60 users" with previous and next buttons, below a list. The
+ * next page starts at the top.
+ */
 function Pager({ page, totalPages, total, noun, onChange }) {
+  const turnTo = (next) => {
+    window.scrollTo(0, 0);
+    onChange(next);
+  };
+
   return (
     <div className="flex items-center justify-between pt-2">
       <p className="text-sm text-muted-foreground">
@@ -14,7 +22,7 @@ function Pager({ page, totalPages, total, noun, onChange }) {
           variant="outline"
           size="sm"
           disabled={page <= 1}
-          onClick={() => onChange(page - 1)}
+          onClick={() => turnTo(page - 1)}
         >
           <ChevronLeft className="size-4" aria-hidden="true" />
           Previous
@@ -23,7 +31,7 @@ function Pager({ page, totalPages, total, noun, onChange }) {
           variant="outline"
           size="sm"
           disabled={page >= totalPages}
-          onClick={() => onChange(page + 1)}
+          onClick={() => turnTo(page + 1)}
         >
           Next
           <ChevronRight className="size-4" aria-hidden="true" />

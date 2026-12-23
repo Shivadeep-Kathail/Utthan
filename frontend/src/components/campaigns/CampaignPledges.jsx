@@ -48,8 +48,7 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
   const chosen = useRef(null);
   useEffect(() => {
     if (!isChosenShown) return;
-    // Straight there. The site scrolls smoothly, which is slow on a long page
-    chosen.current.scrollIntoView({ block: 'center', behavior: 'instant' });
+    chosen.current.scrollIntoView({ block: 'center' });
     chosen.current.focus({ preventScroll: true });
   }, [chosenId, isChosenShown]);
 

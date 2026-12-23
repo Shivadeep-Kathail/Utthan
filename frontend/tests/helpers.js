@@ -171,9 +171,11 @@ export async function openNewcomer(openAs, name) {
 }
 
 /** The same, with a campaign of theirs that is waiting for review. */
-export async function openCreator(openAs, name, title, type = 'participation') {
+export async function openCreator(
+  openAs, name, title, type = 'participation', fields = {},
+) {
   const page = await openNewcomer(openAs, name);
-  const campaign = await createCampaign(page, title, type);
+  const campaign = await createCampaign(page, title, type, fields);
   return { page, campaign };
 }
 

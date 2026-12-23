@@ -270,9 +270,11 @@
     }
     body {
         @apply bg-background text-foreground;
+        /* A word or link that is wider than its box continues on the next line */
+        overflow-wrap: break-word;
     }
     html {
-        @apply font-sans scroll-smooth;
+        @apply font-sans;
     }
     /* Smooth theme transitions */
     html, body {
@@ -1485,7 +1487,7 @@ span.nearby-marker,
 /* Two-column layout */
 .detail-content {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2rem;
 }
 
@@ -1599,6 +1601,11 @@ span.nearby-marker,
     gap: 0.375rem;
     font-size: var(--text-muted);
     color: var(--muted-foreground);
+    overflow-wrap: anywhere;
+}
+
+.detail-meta-item svg {
+    flex-shrink: 0;
 }
 
 /* Description */
@@ -1713,6 +1720,7 @@ span.nearby-marker,
 }
 
 .detail-item-name {
+    max-width: 10rem;
     font-weight: 500;
 }
 
@@ -2048,6 +2056,7 @@ span.nearby-marker,
 }
 
 .pledge-item-row-error {
+    overflow-wrap: anywhere;
     font-size: var(--text-metadata);
     color: var(--destructive);
     display: flex;
@@ -2271,6 +2280,7 @@ span.nearby-marker,
 }
 
 .pledge-card-items {
+    min-width: 0;
     font-size: var(--text-muted);
     color: var(--foreground);
     font-weight: 500;

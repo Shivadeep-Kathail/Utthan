@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useOutletContext, useSearchParams } from 'react-router-dom';
+import { useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Eye, Search } from 'lucide-react';
 
 import { useAuth } from '@/context/AuthContext';
 import * as adminApi from '@/api/admin.api';
+import { readOption, readPage, useUrlFilters } from '@/hooks/useUrlFilters';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -43,12 +44,6 @@ const SEARCH_DELAY = 300;
 // The table scrolls sideways on narrow screens. The actions stay in view.
 const ACTIONS_CELL = 'sticky right-0 border-l border-border bg-background lg:border-l-0';
 
-/** A filter from the URL, or '' when it isn't one of the options. */
-const readOption = (params, name, options) => {
-  const value = params.get(name) ?? '';
-  return options.some((option) => option.value === value) ? value : '';
-};
-
 /**
  * Admin user management. Admins only (see the router).
  *
@@ -59,12 +54,11 @@ function AdminUsersPage() {
   const { user: me } = useAuth();
   const refreshStats = useOutletContext();
 
-  const [params, setParams] = useSearchParams();
+  const [params, updateParams] = useUrlFilters();
   const search = params.get('search') ?? '';
   const role = readOption(params, 'role', ROLE_OPTIONS);
   const state = readOption(params, 'state', STATE_OPTIONS);
-  const pageNumber = Number(params.get('page'));
-  const page = Number.isInteger(pageNumber) && pageNumber > 0 ? pageNumber : 1;
+  const page = readPage(params);
 
   const [refreshKey, setRefreshKey] = useState(0);
   const [list, setList] = useState({ users: [], total: 0, totalPages: 0 });
@@ -83,21 +77,6 @@ function AdminUsersPage() {
     setRefreshKey((key) => key + 1);
     refreshStats();
   }, [refreshStats]);
-
-  /** Change the URL. Anything other than a page change goes back to page 1. */
-  const updateParams = useCallback((changes) => {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        Object.entries({ page: '', ...changes }).forEach(([name, value]) => {
-          if (value) next.set(name, value);
-          else next.delete(name);
-        });
-        return next;
-      },
-      { replace: true },
-    );
-  }, [setParams]);
 
   // When the filters change before a response arrives, that response is
   // ignored so it can't overwrite newer rows.

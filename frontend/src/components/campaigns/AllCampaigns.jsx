@@ -36,6 +36,11 @@ function AllCampaigns({ type, category, sort, page, onPageChange, onClearFilters
       })
       .then(({ data, totalPages }) => {
         if (ignore) return;
+        if (page > 1 && page > totalPages) {
+          // There are fewer pages now, or the number was typed
+          onPageChange(totalPages);
+          return;
+        }
         setCampaigns(data.campaigns);
         setHasMore(page < totalPages);
         setLoading(false);
@@ -47,7 +52,13 @@ function AllCampaigns({ type, category, sort, page, onPageChange, onClearFilters
       });
 
     return () => { ignore = true; };
-  }, [type, category, sort, page, refreshKey]);
+  }, [type, category, sort, page, refreshKey, onPageChange]);
+
+  /** The buttons are below the list. The next page starts at the top. */
+  const turnTo = (next) => {
+    window.scrollTo(0, 0);
+    onPageChange(next);
+  };
 
   if (error) return <PageError error={error} onRetry={retry} />;
 
@@ -93,7 +104,7 @@ function AllCampaigns({ type, category, sort, page, onPageChange, onClearFilters
           variant="outline"
           size="sm"
           disabled={page <= 1}
-          onClick={() => onPageChange(page - 1)}
+          onClick={() => turnTo(page - 1)}
         >
           <ChevronLeft className="size-4" aria-hidden="true" />
           Previous
@@ -105,7 +116,7 @@ function AllCampaigns({ type, category, sort, page, onPageChange, onClearFilters
           variant="outline"
           size="sm"
           disabled={!hasMore}
-          onClick={() => onPageChange(page + 1)}
+          onClick={() => turnTo(page + 1)}
         >
           Next
           <ChevronRight className="size-4" aria-hidden="true" />

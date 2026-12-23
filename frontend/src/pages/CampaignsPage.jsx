@@ -1,9 +1,9 @@
 import { useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { LocateFixed, SlidersHorizontal } from 'lucide-react';
 import { AllCampaigns } from '@/components/campaigns/AllCampaigns';
 import { NearbyCampaigns } from '@/components/campaigns/NearbyCampaigns';
 import { usePlace } from '@/hooks/usePlace';
+import { readOption, readPage, useUrlFilters } from '@/hooks/useUrlFilters';
 import {
   Select,
   SelectContent,
@@ -43,6 +43,7 @@ const SORT_OPTIONS = [
   { value: 'title', label: 'A → Z' },
   { value: '-title', label: 'Z → A' },
 ];
+const DEFAULT_SORT = '-createdAt';
 
 /**
  * Campaign discovery page — type and category filters above either all
@@ -52,33 +53,20 @@ const SORT_OPTIONS = [
  * CampaignTypes (e.g. /campaigns?type=fundraising) work on arrival.
  */
 function CampaignsPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [params, updateParams] = useUrlFilters();
   const location = usePlace();
 
   // Derive filter state from URL search params
-  const type = searchParams.get('type') || '';
-  const category = searchParams.get('category') || '';
-  const sort = searchParams.get('sort') || '-createdAt';
-  const page = Math.max(Number(searchParams.get('page')) || 1, 1);
+  const type = readOption(params, 'type', TYPE_OPTIONS);
+  const category = readOption(params, 'category', CATEGORY_OPTIONS);
+  const sort = readOption(params, 'sort', SORT_OPTIONS) || DEFAULT_SORT;
+  const page = readPage(params);
 
-  const isNearby = searchParams.get('near') === '1';
+  const isNearby = params.get('near') === '1';
 
-  /** Change the URL. Anything other than a page change goes back to page 1. */
-  const updateParams = useCallback(
-    (changes) => {
-      setSearchParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          Object.entries({ page: '', ...changes }).forEach(([name, value]) => {
-            if (value) next.set(name, value);
-            else next.delete(name);
-          });
-          return next;
-        },
-        { replace: true },
-      );
-    },
-    [setSearchParams],
+  const openPage = useCallback(
+    (next) => updateParams({ page: next > 1 ? String(next) : '' }),
+    [updateParams],
   );
 
   const hasActiveFilters = type || category;
@@ -191,7 +179,7 @@ function CampaignsPage() {
           location={location}
           type={type}
           category={category}
-          params={searchParams}
+          params={params}
           onChange={updateParams}
           onClearFilters={clearFilters}
         />
@@ -201,7 +189,7 @@ function CampaignsPage() {
           category={category}
           sort={sort}
           page={page}
-          onPageChange={(next) => updateParams({ page: String(next) })}
+          onPageChange={openPage}
           onClearFilters={clearFilters}
         />
       )}
