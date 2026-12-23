@@ -1,21 +1,46 @@
 const razorpay = require('../config/razorpay.config');
-const crypto = require('crypto');
 
 const Campaign = require('../models/campaignModel');
 const Donation = require('../models/donationModel');
 const AppError = require('../utils/appError');
-const lifecycle = require('../services/campaignLifecycle');
+const payments = require('../services/payments');
+
+const formatRupees = (amount) => `₹${amount.toLocaleString('en-IN')}`;
+
+const isText = (value) => typeof value === 'string' && value.length > 0;
+
+/** Create the order at Razorpay, turning its errors into ours. */
+const createRazorpayOrder = async (order) => {
+  try {
+    return await razorpay.orders.create(order);
+  } catch (err) {
+    // Razorpay's own status must not reach the website. A 401 about our key,
+    // for example, would look like the donor's session had ended.
+    console.error('Razorpay order failed:', err.error ?? err);
+    if (err.statusCode === 400 && /amount/i.test(err.error?.description)) {
+      throw new AppError(
+        'Razorpay cannot take this amount in one payment. Please try a smaller amount.',
+        400,
+      );
+    }
+    throw new AppError(
+      'The payment could not be started. Please try again in a moment.',
+      502,
+    );
+  }
+};
 
 exports.createOrder = async (req, res, next) => {
-  const { campaign, amount } = req.body;
-  const donor = req.user.id;
+  const { campaign, amount } = req.body ?? {};
 
-  if (!amount || amount <= 0) {
-    return next(new AppError('Please provide a valid donation amount.', 400));
+  if (!Number.isSafeInteger(amount) || amount < 1) {
+    return next(
+      new AppError('Please give a whole number of rupees, at least ₹1.', 400),
+    );
   }
 
   const campaignDoc = await Campaign.findById(campaign);
-  if (!campaignDoc) {
+  if (!campaignDoc || campaignDoc.isDeleted) {
     return next(new AppError('Campaign not found.', 404));
   }
   if (campaignDoc.type !== 'fundraising') {
@@ -30,18 +55,44 @@ exports.createOrder = async (req, res, next) => {
     return next(new AppError('You cannot donate to your own campaign.', 400));
   }
 
-  const order = await razorpay.orders.create({
-    amount: Math.round(amount * 100),
+  // Checked here because it is too late once the donor has paid. Rounded up
+  // so that older goals with a fraction can still be reached.
+  const remaining = Math.ceil(
+    campaignDoc.amountNeeded - campaignDoc.amountRaised,
+  );
+  if (amount > remaining) {
+    return next(
+      new AppError(
+        remaining > 0
+          ? `This campaign only needs ${formatRupees(remaining)} more.`
+          : 'This campaign has already reached its goal.',
+        400,
+      ),
+    );
+  }
+
+  const order = await createRazorpayOrder({
+    amount: amount * 100,
     currency: 'INR',
     receipt: `${campaignDoc._id.toString().slice(-8)}-${Date.now()}`,
+    // Take the money as soon as the bank approves it, whatever the Dashboard
+    // is set to. Payments that are only approved are refunded after a while.
+    payment: {
+      capture: 'automatic',
+      capture_options: {
+        automatic_expiry_period: 12,
+        manual_expiry_period: 7200,
+        refund_speed: 'normal',
+      },
+    },
     notes: {
       campaignId: campaignDoc._id.toString(),
-      donorId: donor.toString(),
+      donorId: req.user.id,
     },
   });
 
   const donation = await Donation.create({
-    donor,
+    donor: req.user.id,
     campaign: campaignDoc._id,
     amount,
     razorpayOrderId: order.id,
@@ -56,52 +107,28 @@ exports.createOrder = async (req, res, next) => {
   });
 };
 
+/** The donor's browser reports a finished payment. */
 exports.verifyPayment = async (req, res, next) => {
-  const { order_id, payment_id, signature } = req.body;
+  const { order_id, payment_id, signature } = req.body ?? {};
 
-  const donation = await Donation.findOne({
-    razorpayOrderId: order_id,
-  });
-  if (!donation) {
-    return next(new AppError('Donation not found.', 404));
-  }
-  if (donation.status === 'captured') {
-    return res.status(200).json({
-      status: 'success',
-      message: 'Payment already verified.',
-      data: {
-        donation,
-      },
-    });
-  }
-
-  const secretKey = process.env.RAZORPAY_KEY_SECRET;
-  const generatedSign = crypto
-    .createHmac('sha256', secretKey)
-    .update(`${order_id}|${payment_id}`)
-    .digest('hex');
-  if (generatedSign !== signature) {
+  // The signature proves that this order was paid. We chose the order's
+  // amount ourselves, so it doesn't have to be checked again here.
+  if (
+    !isText(order_id) ||
+    !isText(payment_id) ||
+    !payments.isSignatureValid(
+      `${order_id}|${payment_id}`,
+      signature,
+      process.env.RAZORPAY_KEY_SECRET,
+    )
+  ) {
     return next(new AppError('Invalid payment signature.', 400));
   }
 
-  donation.status = 'captured';
-  donation.razorpayPaymentId = payment_id;
-  donation.paidAt = new Date();
-  await donation.save();
-
-  const campaign = await Campaign.findByIdAndUpdate(
-    donation.campaign,
-    {
-      $inc: {
-        amountRaised: donation.amount,
-      },
-    },
-    { new: true },
-  );
-  if (!campaign) {
-    return next(new AppError('Campaign not found.', 404));
+  const donation = await payments.capture(order_id, payment_id);
+  if (!donation) {
+    return next(new AppError('Donation not found.', 404));
   }
-  await lifecycle.closeIfFunded(campaign._id);
 
   res.status(200).json({
     status: 'success',
@@ -112,89 +139,75 @@ exports.verifyPayment = async (req, res, next) => {
   });
 };
 
+/** Does the reported payment cover the donation we recorded? */
+const isPaidInFull = (donation, payment) =>
+  payment.currency === donation.currency &&
+  payment.amount >= Math.round(donation.amount * 100);
+
+const parseJson = (buffer) => {
+  try {
+    return JSON.parse(buffer.toString('utf8'));
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Razorpay reports a payment itself, in case the browser never does.
+ *
+ * Razorpay sends an event again for 24 hours after any answer other than a
+ * 2xx, then switches the webhook off. So anything that sending it again can't
+ * fix gets a 200, and only malformed calls get a 400.
+ */
 exports.webhook = async (req, res, next) => {
-  const rawBody = req.body;
-  const webhookSignature = req.get('X-Razorpay-Signature');
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
-
-  const expectedSignature = crypto
-    .createHmac('sha256', webhookSecret)
-    .update(rawBody)
-    .digest('hex');
-  if (expectedSignature !== webhookSignature) {
-    return res.status(400).json({
-      status: 'fail',
-      message: 'Invalid webhook signature.',
-    });
+  // The signature is made from the raw bytes, so the body isn't parsed yet
+  if (
+    !Buffer.isBuffer(req.body) ||
+    !payments.isSignatureValid(
+      req.body,
+      req.get('X-Razorpay-Signature'),
+      process.env.RAZORPAY_WEBHOOK_SECRET,
+    )
+  ) {
+    return next(new AppError('Invalid webhook signature.', 400));
   }
 
-  const webhookBody = JSON.parse(rawBody.toString('utf8'));
-  const event = webhookBody.event;
-  const payment = webhookBody.payload?.payment?.entity;
-  if (!payment) {
-    return res.status(400).json({
-      status: 'fail',
-      message: 'Invalid webhook payload.',
-    });
+  const body = parseJson(req.body);
+  if (!isText(body?.event)) {
+    return next(new AppError('Invalid webhook payload.', 400));
   }
 
-  const { id: razorpayPaymentId, order_id: razorpayOrderId } = payment;
-  if (!razorpayPaymentId || !razorpayOrderId) {
-    return res.status(400).json({
-      status: 'fail',
-      message: 'Missing payment or order ID.',
-    });
+  const ignore = (message) =>
+    res.status(200).json({ status: 'ignored', message });
+
+  if (!['payment.captured', 'payment.failed'].includes(body.event)) {
+    return ignore('Event not handled.');
   }
 
-  const donation = await Donation.findOne({ razorpayOrderId });
-  if (!donation) {
-    return res.status(200).json({
-      status: 'ignored',
-      message: 'Donation not found.',
-    });
-  }
-  if (donation.status !== 'created') {
-    return res.status(200).json({
-      status: 'ignored',
-      message: 'Donation already processed.',
-    });
+  const payment = body.payload?.payment?.entity;
+  if (!isText(payment?.id) || !isText(payment.order_id)) {
+    return next(new AppError('Missing payment or order ID.', 400));
   }
 
-  switch (event) {
-    case 'payment.captured': {
-      donation.status = 'captured';
-      donation.razorpayPaymentId = razorpayPaymentId;
-      donation.paidAt = new Date();
-      await donation.save();
+  const donation = await Donation.findOne({
+    razorpayOrderId: payment.order_id,
+  });
+  if (!donation) return ignore('Donation not found.');
 
-      const campaign = await Campaign.findByIdAndUpdate(
-        donation.campaign,
-        {
-          $inc: {
-            amountRaised: donation.amount,
-          },
-        },
-        { new: true },
-      );
-      if (!campaign) {
-        return next(new AppError('Campaign not found.', 404));
-      }
-      await lifecycle.closeIfFunded(campaign._id);
-      break;
-    }
-
-    case 'payment.failed': {
-      donation.status = 'failed';
-      donation.razorpayPaymentId = razorpayPaymentId;
-      await donation.save();
-      break;
-    }
-
-    default:
-      return res.status(200).json({
-        status: 'ignored',
-        message: 'Event not handled.',
-      });
+  if (body.event === 'payment.failed') {
+    await payments.recordFailure(
+      payment.order_id,
+      payment.id,
+      payment.error_description,
+    );
+  } else if (isPaidInFull(donation, payment)) {
+    await payments.capture(payment.order_id, payment.id);
+  } else {
+    console.error(
+      `Payment ${payment.id} does not match donation ${donation.id}: ` +
+        `${payment.amount} ${payment.currency}. It was not counted.`,
+    );
+    return ignore('The amount does not match the donation.');
   }
 
   res.status(200).json({

@@ -46,6 +46,29 @@ const moderationEntrySchema = new mongoose.Schema(
   { _id: false },
 );
 
+/**
+ * Check a value only when it is set or changed. Campaigns saved before a rule
+ * existed can then still be edited.
+ */
+const whenChanged = (path, isValid, message) => ({
+  validator: function (value) {
+    return !this.isModified(path) || isValid(value);
+  },
+  message,
+});
+
+const wholeNumber = (path, label) =>
+  whenChanged(
+    path,
+    (value) => value == null || Number.isSafeInteger(value),
+    `${label} must be a whole number.`,
+  );
+
+const hasUniqueNames = (items) => {
+  const names = items.map(({ name }) => name?.toLowerCase());
+  return new Set(names).size === names.length;
+};
+
 const campaignSchema = new mongoose.Schema(
   {
     title: {
@@ -85,17 +108,13 @@ const campaignSchema = new mongoose.Schema(
         return this.type === 'fundraising';
       },
       min: 1,
+      validate: wholeNumber('amountNeeded', 'Amount needed'),
     },
     amountRaised: {
       type: Number,
       default: 0,
       min: 0,
-      validate: {
-        validator: function (value) {
-          return this.amountNeeded == null || value <= this.amountNeeded;
-        },
-        message: 'Amount raised cannot exceed amount needed.',
-      },
+      // May pass amountNeeded when two people pay at the same moment
     },
     participantGoal: {
       type: Number,
@@ -103,6 +122,7 @@ const campaignSchema = new mongoose.Schema(
         return this.type === 'participation';
       },
       min: 1,
+      validate: wholeNumber('participantGoal', 'Participant goal'),
     },
     participantCount: {
       type: Number,
@@ -122,23 +142,30 @@ const campaignSchema = new mongoose.Schema(
             type: Number,
             required: true,
             min: 1,
+            validate: wholeNumber('needed', 'Item quantity'),
           },
+          // Only changed by collecting a pledge, see services/goodsPledges.js
           received: {
             type: Number,
             default: 0,
             min: 0,
-            validate: {
-              validator: function (value) {
-                return value <= this.needed;
-              },
-              message: 'Received items cannot exceed needed items.',
-            },
           },
         },
       ],
       required: function () {
         return this.type === 'goods-donation';
       },
+      validate: whenChanged(
+        'items',
+        hasUniqueNames,
+        'Each item can be listed only once.',
+      ),
+    },
+    // Raised by every new pledge, so that two at the same moment conflict and
+    // can't both take the last items. The number itself means nothing.
+    pledgeLock: {
+      type: Number,
+      select: false,
     },
     category: {
       type: String,

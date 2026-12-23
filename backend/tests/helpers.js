@@ -145,8 +145,11 @@ const makeCampaign = (creator, fields = {}) =>
     ...fields,
   });
 
-/** Send a request. `as` is a user from makeUser, or nothing when logged out. */
-const request = async (method, path, { as, body, headers = {} } = {}) => {
+/**
+ * Send a request. `as` is a user from makeUser, or nothing when logged out.
+ * `raw` sends text exactly as given instead of turning `body` into JSON.
+ */
+const request = async (method, path, { as, body, raw, headers = {} } = {}) => {
   const res = await fetch(`${baseUrl}/api${path}`, {
     method,
     headers: {
@@ -154,7 +157,7 @@ const request = async (method, path, { as, body, headers = {} } = {}) => {
       ...(as && { Cookie: `jwt=${as.token}` }),
       ...headers,
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
   });
   const text = await res.text();
   let json = null;
@@ -172,6 +175,60 @@ const request = async (method, path, { as, body, headers = {} } = {}) => {
   };
 };
 
+const sign = (secret, text) =>
+  crypto.createHmac('sha256', secret).update(text).digest('hex');
+
+const createOrder = (as, campaign, amount) =>
+  request('POST', '/payments/create-order', {
+    as,
+    body: { campaign: campaign._id, amount },
+  });
+
+/** The website confirms a payment, with the signature Razorpay gave it. */
+const verifyPayment = (as, order, paymentId = `pay_${order.id}`) =>
+  request('POST', '/payments/verify-payment', {
+    as,
+    body: {
+      order_id: order.id,
+      payment_id: paymentId,
+      signature: sign(
+        process.env.RAZORPAY_KEY_SECRET,
+        `${order.id}|${paymentId}`,
+      ),
+    },
+  });
+
+/** Razorpay calls our webhook with any text, correctly signed. */
+const sendWebhook = (raw, headers = {}) =>
+  request('POST', '/webhooks/razorpay', {
+    raw,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Razorpay-Signature': sign(process.env.RAZORPAY_WEBHOOK_SECRET, raw),
+      ...headers,
+    },
+  });
+
+/** Razorpay reports what happened to a payment. */
+const paymentEvent = (event, order, fields = {}) =>
+  sendWebhook(
+    JSON.stringify({
+      event: `payment.${event}`,
+      payload: {
+        payment: {
+          entity: {
+            id: `pay_${order.id}`,
+            order_id: order.id,
+            amount: order.amount,
+            currency: order.currency,
+            status: event,
+            ...fields,
+          },
+        },
+      },
+    }),
+  );
+
 module.exports = {
   start,
   stop,
@@ -184,6 +241,11 @@ module.exports = {
   PASSWORD,
   makeCampaign,
   campaignBody,
+  createOrder,
+  verifyPayment,
+  sendWebhook,
+  paymentEvent,
+  razorpay,
   UPI,
   User,
   Campaign,

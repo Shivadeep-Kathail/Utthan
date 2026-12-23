@@ -20,6 +20,7 @@ import {
   getCampaignDonations,
   getCampaignBySlug,
 } from '@/api/campaigns.api';
+import { formatCurrency, getDonationStatus } from '@/utils/donations';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -39,13 +40,6 @@ const PLEDGE_STATUS = {
   cancelled: { label: 'Cancelled', className: 'donations-status--cancelled' },
 };
 
-const DONATION_STATUS = {
-  created: { label: 'Pending', className: 'donations-status--pending' },
-  captured: { label: 'Captured', className: 'donations-status--captured' },
-  failed: { label: 'Failed', className: 'donations-status--failed' },
-  refunded: { label: 'Refunded', className: 'donations-status--refunded' },
-};
-
 /* ── Helpers ───────────────────────────────────────────────────── */
 
 function formatDate(dateStr) {
@@ -55,15 +49,6 @@ function formatDate(dateStr) {
     month: 'short',
     year: 'numeric',
   });
-}
-
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
 }
 
 /* ── Goods Pledges Management View ─────────────────────────────── */
@@ -130,9 +115,10 @@ function ManageGoodsPledges({ campaign, onCampaignUpdate }) {
 
       setCollectTarget(null);
     } catch (err) {
-      // On 400/403 show backend's message in a toast and leave row unchanged
       toast.error(err?.message ?? 'Failed to mark pledge as collected.');
       setCollectTarget(null);
+      // The donor cancelled it, or it was collected in another tab
+      if (err?.status === 409) fetchPledges();
     } finally {
       setIsCollecting(false);
     }
@@ -492,9 +478,8 @@ function ManageDonations({ campaign }) {
   }
 
   // Summary computed strictly from captured donations
-  const totalCaptured = donations
-    .filter((d) => d.status === 'captured')
-    .reduce((sum, d) => sum + (d.amount ?? 0), 0);
+  const captured = donations.filter((d) => d.status === 'captured');
+  const totalCaptured = captured.reduce((sum, d) => sum + (d.amount ?? 0), 0);
 
   return (
     <div className="space-y-4">
@@ -507,15 +492,14 @@ function ManageDonations({ campaign }) {
           </strong>
         </span>
         <span>
-          {donations.length} donation{donations.length !== 1 ? 's' : ''}
+          {captured.length} donation{captured.length !== 1 ? 's' : ''}
         </span>
       </div>
 
       {/* Donations list */}
       <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
         {donations.map((donation) => {
-          const statusCfg =
-            DONATION_STATUS[donation.status] ?? DONATION_STATUS.created;
+          const statusCfg = getDonationStatus(donation);
           const donorName = donation.donor?.name || 'Anonymous donor';
 
           return (

@@ -10,7 +10,6 @@ import {
   Package,
   Tag,
   ArrowLeft,
-  IndianRupee,
   LogOut,
   AlertCircle,
   Plus,
@@ -19,8 +18,9 @@ import {
 import { formatDistanceToNow } from 'date-fns';
 import { useAuth } from '@/context/AuthContext';
 import * as campaignsApi from '@/api/campaigns.api';
-import * as paymentsApi from '@/api/payments.api';
 import * as goodsDonationsApi from '@/api/goodsDonations.api';
+import { formatCurrency, getAmountRemaining } from '@/utils/donations';
+import { DonateDialog } from '@/components/campaigns/DonateDialog';
 import { PageSpinner } from '@/components/feedback/PageSpinner';
 import { PageError } from '@/components/feedback/PageError';
 import { Button } from '@/components/ui/button';
@@ -55,7 +55,7 @@ const TYPE_CONFIG = {
     label: 'Goods Donation',
     badgeClass: 'detail-badge--goods',
     progressClass: 'detail-progress-fill--goods-donation',
-    ctaLabel: 'Donate goods',
+    ctaLabel: 'Pledge goods',
     ctaIcon: Package,
   },
 };
@@ -76,15 +76,6 @@ function formatCategory(category) {
     .join(' ');
 }
 
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
 /**
  * Compute goodsProgress locally from campaign.items to avoid stale virtual.
  * Mirrors the backend virtual: campaignSchema.virtual('goodsProgress').
@@ -97,11 +88,17 @@ function computeGoodsProgress(items) {
   return (received / needed) * 100;
 }
 
+/** How many of an item can still be pledged. Open pledges are set aside. */
+function getAvailable(item) {
+  const available = item.needed - (item.received ?? 0) - (item.pledged ?? 0);
+  return Math.max(Math.floor(available), 0);
+}
+
 /**
  * Single campaign detail page — fetches by slug, renders
  * type-specific content with auth-gated CTAs.
  *
- * Fundraising → amount raised/needed + progress bar + "Donate" CTA (Phase 5a — live)
+ * Fundraising → amount raised/needed + progress bar + "Donate" CTA (see DonateDialog)
  * Participation → participant count/goal + progress bar + "Join"/"Leave" CTA (Phase 5b — live)
  * Goods-donation → items list + overall progress + "Donate goods" CTA (Phase 5c — live)
  */
@@ -117,9 +114,6 @@ function CampaignDetailPage() {
 
   // ── Donate dialog state (fundraising only) ─────────────────────
   const [donateOpen, setDonateOpen] = useState(false);
-  const [donateAmount, setDonateAmount] = useState('');
-  const [donateLoading, setDonateLoading] = useState(false);
-  const [donatePhase, setDonatePhase] = useState('idle'); // idle | creating | checkout | verifying | done
 
   // ── Participation join/leave state ─────────────────────────────
   const [hasJoined, setHasJoined] = useState(false);
@@ -201,8 +195,8 @@ function CampaignDetailPage() {
       const all = res.data?.donations ?? [];
       // Filter to this campaign
       const forCampaign = all.filter((d) => {
-        const cId = typeof d.campaign === 'object' ? d.campaign._id : d.campaign;
-        return cId === campaign._id;
+        // The campaign is null when it was erased
+        return d.campaign?._id === campaign._id;
       });
       setMyPledges(forCampaign);
     } catch {
@@ -229,8 +223,6 @@ function CampaignDetailPage() {
     }
 
     if (campaign?.type === 'fundraising') {
-      setDonateAmount('');
-      setDonatePhase('idle');
       setDonateOpen(true);
       return;
     }
@@ -274,8 +266,9 @@ function CampaignDetailPage() {
       refetchCampaignQuietly();
     } catch (err) {
       if (err?.status === 409) {
-        // Already joined — keep the flipped state, it was correct
+        // Already joined — keep the flipped state, but not the raised count
         toast.info('You have already joined this campaign.');
+        refetchCampaignQuietly();
         return;
       }
       // Rollback optimistic update on any other error
@@ -286,6 +279,8 @@ function CampaignDetailPage() {
           : prev,
       );
       toast.error(err?.message ?? 'Failed to join campaign.');
+      // It may have filled up or closed in the meantime
+      refetchCampaignQuietly();
     } finally {
       setJoinLoading(false);
     }
@@ -310,8 +305,9 @@ function CampaignDetailPage() {
       refetchCampaignQuietly();
     } catch (err) {
       if (err?.status === 409) {
-        // Already left — keep the flipped state, it was correct
+        // Already left — keep the flipped state, but not the lowered count
         toast.info('You have already left this campaign.');
+        refetchCampaignQuietly();
         return;
       }
       // Rollback optimistic update
@@ -327,92 +323,43 @@ function CampaignDetailPage() {
     }
   };
 
-  // ── Participation CTA edge-state logic ─────────────────────────
-  const getParticipationCtaState = () => {
-    if (!campaign || campaign.type !== 'participation') return null;
+  // ── The main button: what it says, and why it may be disabled ──
+  const getCtaState = () => {
+    const { ctaLabel, ctaIcon } = TYPE_CONFIG[campaign.type] ?? TYPE_CONFIG.fundraising;
+    const disabled = (label, reason) => ({ disabled: true, label, reason, icon: ctaIcon });
 
-    // Campaign not active
+    if (campaign.status === 'closed') {
+      return disabled('Campaign closed', 'This campaign has ended. Thank you to everyone who took part.');
+    }
     if (campaign.status !== 'active') {
-      return {
-        disabled: true,
-        label: campaign.status === 'closed' ? 'Campaign closed' : 'Campaign not active',
-        icon: Users,
-      };
+      return disabled('Campaign not active', 'This campaign is not live at the moment.');
+    }
+    if (user && campaign.creator?._id === user._id) {
+      return disabled('You created this campaign', 'You can follow its progress on your dashboard.');
     }
 
-    // Creator cannot join their own campaign
-    if (
-      isAuthenticated &&
-      user &&
-      campaign.creator &&
-      (campaign.creator._id === user._id || campaign.creator === user._id)
-    ) {
-      return {
-        disabled: true,
-        label: 'You created this campaign',
-        icon: Users,
-      };
+    if (campaign.type === 'fundraising' && getAmountRemaining(campaign) === 0) {
+      return disabled('Goal reached', 'This campaign has received everything it asked for.');
     }
-
-    // Campaign full (participantCount >= participantGoal)
-    if (
-      !hasJoined &&
-      campaign.participantGoal &&
-      (campaign.participantCount ?? 0) >= campaign.participantGoal
-    ) {
-      return {
-        disabled: true,
-        label: 'Campaign is full',
-        icon: Users,
-      };
+    if (campaign.type === 'participation') {
+      if (hasJoined) return { label: 'Leave campaign', icon: LogOut };
+      if (
+        campaign.participantGoal &&
+        (campaign.participantCount ?? 0) >= campaign.participantGoal
+      ) {
+        return disabled('Campaign is full', 'A place becomes free when someone leaves.');
+      }
     }
-
-    // Normal join/leave state
-    if (hasJoined) {
-      return {
-        disabled: false,
-        label: 'Leave campaign',
-        icon: LogOut,
-      };
+    if (campaign.type === 'goods-donation') {
+      const items = campaign.items ?? [];
+      if (items.every((item) => (item.received ?? 0) >= item.needed)) {
+        return disabled('All items fulfilled', 'All needed items have been received.');
+      }
+      if (items.every((item) => getAvailable(item) === 0)) {
+        return disabled('Everything is pledged', 'All items have been pledged and are waiting to be collected.');
+      }
     }
-
-    return {
-      disabled: false,
-      label: 'Join campaign',
-      icon: Users,
-    };
-  };
-
-  // ── Goods-donation CTA edge-state logic ────────────────────────
-  const getGoodsCtaState = () => {
-    if (!campaign || campaign.type !== 'goods-donation') return null;
-
-    // Campaign not active
-    if (campaign.status !== 'active') {
-      return {
-        disabled: true,
-        label: campaign.status === 'closed' ? 'Campaign closed' : 'Campaign not active',
-        reason: campaign.status === 'closed'
-          ? 'This campaign is no longer accepting donations.'
-          : 'This campaign is not yet accepting donations.',
-      };
-    }
-
-    // All items fully received
-    const items = campaign.items ?? [];
-    const allFull = items.length > 0 && items.every((item) => (item.received ?? 0) >= item.needed);
-    if (allFull) {
-      return {
-        disabled: true,
-        label: 'All items fulfilled',
-        reason: 'All needed items have been received.',
-      };
-    }
-
-    return {
-      disabled: false,
-      label: 'Pledge goods',
-    };
+    return { label: ctaLabel, icon: ctaIcon };
   };
 
   // ── Multi-item goods pledge handlers ───────────────────────────
@@ -445,13 +392,13 @@ function CampaignDetailPage() {
     if (!row.item) return '';
     const selectedCampaignItem = campaign?.items?.find((i) => i.name === row.item);
     if (!selectedCampaignItem) return 'Invalid item selected.';
-    const remaining = selectedCampaignItem.needed - (selectedCampaignItem.received ?? 0);
-    if (remaining <= 0) return `${selectedCampaignItem.name} is already fulfilled.`;
+    const remaining = getAvailable(selectedCampaignItem);
+    if (remaining <= 0) return `${selectedCampaignItem.name} is already fully pledged.`;
 
     if (row.quantity !== '' && row.quantity !== undefined) {
       const qty = Number(row.quantity);
-      if (isNaN(qty) || qty <= 0) {
-        return 'Quantity must be at least 1.';
+      if (!Number.isInteger(qty) || qty <= 0) {
+        return 'Quantity must be a whole number, at least 1.';
       }
       if (qty > remaining) {
         return `Only ${remaining} ${selectedCampaignItem.name} still needed.`;
@@ -478,9 +425,9 @@ function CampaignDetailPage() {
         return;
       }
       const qty = Number(row.quantity);
-      const remaining = selectedCampaignItem.needed - (selectedCampaignItem.received ?? 0);
+      const remaining = getAvailable(selectedCampaignItem);
 
-      if (!qty || isNaN(qty) || qty <= 0) {
+      if (!Number.isInteger(qty) || qty <= 0) {
         setPledgeError(`Please enter a valid quantity for ${selectedCampaignItem.name}.`);
         return;
       }
@@ -532,6 +479,8 @@ function CampaignDetailPage() {
       fetchMyPledges();
     } catch (err) {
       setPledgeError(err?.message ?? 'Failed to submit pledge. Please try again.');
+      // Someone else may have pledged the last items in the meantime
+      refetchCampaignQuietly();
     } finally {
       setPledgeLoading(false);
     }
@@ -548,117 +497,11 @@ function CampaignDetailPage() {
       refetchCampaignQuietly();
     } catch (err) {
       toast.error(err?.message ?? 'Failed to cancel pledge.');
+      // It may have been collected in the meantime
+      fetchMyPledges();
+      refetchCampaignQuietly();
     } finally {
       setPledgeCancelLoading(null);
-    }
-  };
-
-  /**
-   * Full Razorpay donation flow:
-   *   1. Call createOrder with campaign _id + amount
-   *   2. Open Razorpay Checkout with returned order details
-   *   3. On Razorpay success → call verifyPayment
-   *   4. Show success toast, refetch campaign for updated amountRaised
-   *
-   * verify-payment marks the donation as 'captured' and increments
-   * amountRaised synchronously (confirmed from paymentController.js).
-   * The webhook is a redundant backup — so we can show true success,
-   * not just "processing".
-   */
-  const handleDonate = async () => {
-    const amt = Number(donateAmount);
-    if (!amt || amt <= 0) {
-      toast.error('Please enter a valid amount.');
-      return;
-    }
-
-    setDonateLoading(true);
-    setDonatePhase('creating');
-
-    try {
-      // ── Step 1: create Razorpay order ──────────────────────────
-      const orderRes = await paymentsApi.createOrder(campaign._id, amt);
-      const { order, donationId: _donationId } = orderRes.data;
-
-      setDonatePhase('checkout');
-
-      // ── Step 2: open Razorpay Checkout ─────────────────────────
-      const rzpKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-      if (!rzpKey) {
-        toast.error('Payment configuration missing. Please try again later.');
-        setDonateLoading(false);
-        setDonatePhase('idle');
-        return;
-      }
-
-      const options = {
-        key: rzpKey,
-        amount: order.amount, // in paise, from Razorpay order
-        currency: order.currency,
-        name: 'Utthan',
-        description: `Donation to "${campaign.title}"`,
-        order_id: order.id,
-        prefill: {
-          name: user?.name ?? '',
-          email: user?.email ?? '',
-        },
-        theme: {
-          color: '#6d5dfc',
-        },
-        handler: async (response) => {
-          // ── Step 3: verify payment ────────────────────────────
-          setDonatePhase('verifying');
-          try {
-            await paymentsApi.verifyPayment({
-              order_id: response.razorpay_order_id,
-              payment_id: response.razorpay_payment_id,
-              signature: response.razorpay_signature,
-            });
-
-            setDonatePhase('done');
-            setDonateOpen(false);
-            toast.success(
-              `Thank you! Your donation of ${formatCurrency(amt)} has been verified.`,
-            );
-
-            // Refetch campaign to pick up updated amountRaised
-            fetchCampaign();
-          } catch (verifyErr) {
-            toast.error(
-              verifyErr?.message ?? 'Payment verification failed. Please contact support.',
-            );
-          } finally {
-            setDonateLoading(false);
-            setDonatePhase('idle');
-          }
-        },
-        modal: {
-          // User-initiated cancel — not an error
-          ondismiss: () => {
-            setDonateLoading(false);
-            setDonatePhase('idle');
-          },
-          escape: true,
-          confirm_close: true,
-        },
-      };
-
-      const rzp = new window.Razorpay(options);
-
-      // Payment failure callback (distinct from user cancel)
-      rzp.on('payment.failed', (failResponse) => {
-        toast.error(
-          failResponse?.error?.description ?? 'Payment failed. Please try again.',
-        );
-        setDonateLoading(false);
-        setDonatePhase('idle');
-      });
-
-      rzp.open();
-    } catch (err) {
-      toast.error(err?.message ?? 'Could not create donation order. Please try again.');
-      setDonateLoading(false);
-      setDonatePhase('idle');
     }
   };
 
@@ -679,7 +522,9 @@ function CampaignDetailPage() {
   // ── Derived data ──────────────────────────────────────────────
 
   const config = TYPE_CONFIG[campaign.type] ?? TYPE_CONFIG.fundraising;
-  const CtaIcon = config.ctaIcon;
+  const ctaState = getCtaState();
+  const CtaIcon = ctaState.icon;
+  const isCtaLoading = joinLoading || joinStatusLoading;
 
   const getProgress = () => {
     switch (campaign.type) {
@@ -710,18 +555,17 @@ function CampaignDetailPage() {
   );
 
   const availableCampaignItems = (campaign?.items ?? []).filter(
-    (item) => item.needed - (item.received ?? 0) > 0,
+    (item) => getAvailable(item) > 0,
   );
   const canAddMoreItems = pledgeItems.length < availableCampaignItems.length;
 
   const hasRowErrors = pledgeItems.some((row) => {
     if (!row.item || !row.quantity) return true;
     const q = Number(row.quantity);
-    if (isNaN(q) || q <= 0) return true;
+    if (!Number.isInteger(q) || q <= 0) return true;
     const item = campaign?.items?.find((i) => i.name === row.item);
     if (!item) return true;
-    const rem = item.needed - (item.received ?? 0);
-    return q > rem;
+    return q > getAvailable(item);
   });
 
   const isPledgeSubmitDisabled =
@@ -907,52 +751,21 @@ function CampaignDetailPage() {
             )}
 
             {/* CTA button */}
-            {campaign.type === 'participation' ? (() => {
-              const ctaState = getParticipationCtaState();
-              const CtaIconResolved = ctaState?.icon ?? Users;
-              return (
-                <Button
-                  size="lg"
-                  className={`detail-cta-button ${hasJoined ? 'detail-cta-button--leave' : ''}`}
-                  onClick={handleCtaClick}
-                  disabled={ctaState?.disabled || joinLoading || joinStatusLoading}
-                  loading={joinLoading || joinStatusLoading}
-                >
-                  <CtaIconResolved className="size-4" data-icon="inline-start" aria-hidden="true" />
-                  {joinStatusLoading ? 'Checking…' : (ctaState?.label ?? config.ctaLabel)}
-                </Button>
-              );
-            })() : campaign.type === 'goods-donation' ? (() => {
-              const goodsState = getGoodsCtaState();
-              return (
-                <>
-                  <Button
-                    size="lg"
-                    className="detail-cta-button"
-                    onClick={handleCtaClick}
-                    disabled={goodsState?.disabled}
-                  >
-                    <Package className="size-4" data-icon="inline-start" aria-hidden="true" />
-                    {goodsState?.label ?? config.ctaLabel}
-                  </Button>
-                  {goodsState?.reason && (
-                    <div className="detail-cta-disabled-reason">
-                      <AlertCircle className="size-3" aria-hidden="true" />
-                      {goodsState.reason}
-                    </div>
-                  )}
-                </>
-              );
-            })() : (
-              <Button
-                size="lg"
-                className="detail-cta-button"
-                onClick={handleCtaClick}
-                disabled={campaign.status === 'closed'}
-              >
-                <CtaIcon className="size-4" data-icon="inline-start" aria-hidden="true" />
-                {campaign.status === 'closed' ? 'Campaign closed' : config.ctaLabel}
-              </Button>
+            <Button
+              size="lg"
+              className={`detail-cta-button ${hasJoined ? 'detail-cta-button--leave' : ''}`}
+              onClick={handleCtaClick}
+              disabled={ctaState.disabled || isCtaLoading}
+              loading={isCtaLoading}
+            >
+              <CtaIcon className="size-4" data-icon="inline-start" aria-hidden="true" />
+              {joinStatusLoading ? 'Checking…' : ctaState.label}
+            </Button>
+            {ctaState.reason && (
+              <div className="detail-cta-disabled-reason">
+                <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
+                {ctaState.reason}
+              </div>
             )}
 
             {/* My pledges (goods-donation) */}
@@ -1009,81 +822,13 @@ function CampaignDetailPage() {
         </aside>
       </div>
 
-      {/* ── Donate dialog (fundraising only) ── */}
       {campaign.type === 'fundraising' && (
-        <Dialog open={donateOpen} onOpenChange={setDonateOpen}>
-          <DialogContent showCloseButton={!donateLoading}>
-            <DialogHeader>
-              <DialogTitle>Make a Donation</DialogTitle>
-              <DialogDescription>
-                Support <strong>{campaign.title}</strong> with a monetary contribution.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="donate-dialog-body">
-              <label className="donate-dialog-label" htmlFor="donate-amount">
-                Amount (₹)
-              </label>
-              <div className="donate-dialog-input-wrapper">
-                <IndianRupee className="size-4 donate-dialog-input-icon" aria-hidden="true" />
-                <Input
-                  id="donate-amount"
-                  type="number"
-                  min="1"
-                  step="1"
-                  placeholder="e.g. 500"
-                  value={donateAmount}
-                  onChange={(e) => setDonateAmount(e.target.value)}
-                  disabled={donateLoading}
-                  className="donate-dialog-input"
-                  autoFocus
-                />
-              </div>
-
-              {/* Quick-pick amounts */}
-              <div className="donate-dialog-presets">
-                {[100, 500, 1000, 5000].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    className="donate-dialog-preset"
-                    disabled={donateLoading}
-                    onClick={() => setDonateAmount(String(preset))}
-                  >
-                    ₹{preset.toLocaleString('en-IN')}
-                  </button>
-                ))}
-              </div>
-
-              {/* Phase indicator */}
-              {donateLoading && (
-                <p className="donate-dialog-status">
-                  {donatePhase === 'creating' && 'Creating order…'}
-                  {donatePhase === 'checkout' && 'Waiting for payment…'}
-                  {donatePhase === 'verifying' && 'Verifying payment…'}
-                </p>
-              )}
-            </div>
-
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => setDonateOpen(false)}
-                disabled={donateLoading}
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleDonate}
-                loading={donateLoading}
-                disabled={donateLoading || !donateAmount || Number(donateAmount) <= 0}
-              >
-                <Heart className="size-4" data-icon="inline-start" aria-hidden="true" />
-                Donate {donateAmount && Number(donateAmount) > 0 ? formatCurrency(Number(donateAmount)) : ''}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <DonateDialog
+          campaign={campaign}
+          open={donateOpen}
+          onOpenChange={setDonateOpen}
+          onChange={refetchCampaignQuietly}
+        />
       )}
 
       {/* ── Goods pledge dialog (multi-item) ── */}
@@ -1114,7 +859,7 @@ function CampaignDetailPage() {
                     const rowError = getRowValidationError(row);
                     const selectedCampaignItem = campaign.items?.find((i) => i.name === row.item);
                     const remaining = selectedCampaignItem
-                      ? selectedCampaignItem.needed - (selectedCampaignItem.received ?? 0)
+                      ? getAvailable(selectedCampaignItem)
                       : 0;
                     const itemPct =
                       selectedCampaignItem && selectedCampaignItem.needed > 0
@@ -1136,7 +881,7 @@ function CampaignDetailPage() {
                             >
                               <option value="">Choose an item…</option>
                               {(campaign.items ?? []).map((item) => {
-                                const itemRemaining = item.needed - (item.received ?? 0);
+                                const itemRemaining = getAvailable(item);
                                 const isFull = itemRemaining <= 0;
                                 const isChosenElsewhere = pledgeItems.some(
                                   (other, oIdx) => oIdx !== index && other.item === item.name,
@@ -1144,7 +889,7 @@ function CampaignDetailPage() {
                                 const isDisabled = isFull || isChosenElsewhere;
                                 let optLabel = item.name;
                                 if (isFull) {
-                                  optLabel += ' (fulfilled)';
+                                  optLabel += (item.received ?? 0) >= item.needed ? ' (fulfilled)' : ' (fully pledged)';
                                 } else if (isChosenElsewhere) {
                                   optLabel += ' (already selected)';
                                 } else {
@@ -1204,9 +949,9 @@ function CampaignDetailPage() {
                               </div>
                             </div>
                             {remaining > 0 ? (
-                              <span className="pledge-dialog-item-remaining">{remaining} needed</span>
+                              <span className="pledge-dialog-item-remaining">{remaining} still needed</span>
                             ) : (
-                              <span className="pledge-dialog-item-full">Fulfilled</span>
+                              <span className="pledge-dialog-item-full">Fully pledged</span>
                             )}
                           </div>
                         )}
@@ -1317,6 +1062,7 @@ function CampaignDetailPage() {
 // ── Type-specific sub-components ──────────────────────────────
 
 function FundraisingSection({ campaign, progress, config }) {
+  const remaining = getAmountRemaining(campaign);
   return (
     <div className="detail-type-section">
       <h2 className="detail-section-heading">Fundraising Progress</h2>
@@ -1330,6 +1076,9 @@ function FundraisingSection({ campaign, progress, config }) {
         <span>
           <strong>{formatCurrency(campaign.amountRaised ?? 0)}</strong> raised
           of {formatCurrency(campaign.amountNeeded ?? 0)}
+          {campaign.status === 'active' && remaining > 0 && (
+            <> · {formatCurrency(remaining)} still needed</>
+          )}
         </span>
       </div>
     </div>

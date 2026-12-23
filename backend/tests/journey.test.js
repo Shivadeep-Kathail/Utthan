@@ -4,7 +4,6 @@
  */
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const t = require('./helpers');
 
 let creator, supporter, moderator;
@@ -40,51 +39,14 @@ const createAndApprove = async (fields) => {
 };
 
 const createOrder = async (campaign, amount) => {
-  const res = await t.request('POST', '/payments/create-order', {
-    as: supporter,
-    body: { campaign: campaign._id, amount },
-  });
+  const res = await t.createOrder(supporter, campaign, amount);
   assert.equal(res.status, 201, res.text);
   return res.data.order;
 };
-
-const sign = (secret, text) =>
-  crypto.createHmac('sha256', secret).update(text).digest('hex');
-
 /** The website confirms the payment. */
-const verify = (order) => {
-  const payment = `pay_${order.id}`;
-  return t.request('POST', '/payments/verify-payment', {
-    as: supporter,
-    body: {
-      order_id: order.id,
-      payment_id: payment,
-      signature: sign(
-        process.env.RAZORPAY_KEY_SECRET,
-        `${order.id}|${payment}`,
-      ),
-    },
-  });
-};
-
+const verify = (order) => t.verifyPayment(supporter, order);
 /** Razorpay confirms the payment. */
-const webhook = (order) => {
-  const body = {
-    event: 'payment.captured',
-    payload: {
-      payment: { entity: { id: `pay_${order.id}`, order_id: order.id } },
-    },
-  };
-  return t.request('POST', '/webhooks/razorpay', {
-    body,
-    headers: {
-      'X-Razorpay-Signature': sign(
-        process.env.RAZORPAY_WEBHOOK_SECRET,
-        JSON.stringify(body),
-      ),
-    },
-  });
-};
+const webhook = (order) => t.paymentEvent('captured', order);
 
 before(async () => {
   await t.start();

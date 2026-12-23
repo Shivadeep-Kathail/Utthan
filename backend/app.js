@@ -46,6 +46,15 @@ app.use(
 
 app.set('query parser', 'extended');
 
+// Before the rate limit: Razorpay sends all its events from a few addresses,
+// and a refused event could be a payment that is never counted. The signature
+// check turns everyone else away.
+app.use(
+  '/api/webhooks',
+  express.raw({ type: 'application/json' }),
+  webhookRouter,
+);
+
 const apiLimiter = rateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: Number(process.env.RATE_LIMIT_MAX) || 100,
@@ -69,12 +78,6 @@ const authLimiter = (options) =>
 app.post('/api/users/login', authLimiter({ skipSuccessfulRequests: true }));
 app.post('/api/users/signup', authLimiter());
 app.post('/api/users/forgotPassword', authLimiter());
-
-app.use(
-  '/api/webhooks',
-  express.raw({ type: 'application/json' }),
-  webhookRouter,
-);
 
 app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());

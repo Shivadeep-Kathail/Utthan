@@ -46,7 +46,7 @@ const TYPES = [
 
 const itemSchema = z.object({
   name: z.string().trim().min(1, 'Item name is required'),
-  needed: z.coerce.number().int().min(1, 'Must need at least 1'),
+  needed: z.coerce.number().min(1, 'Must need at least 1'),
 });
 
 const locationSchema = z.object({
@@ -178,6 +178,34 @@ const campaignSchema = z.preprocess(
 );
 
 /**
+ * Extra rules for a new campaign. The goal can't be changed afterwards, so
+ * they don't apply when editing: an older campaign could never be fixed.
+ */
+const newCampaignSchema = campaignSchema.superRefine((data, ctx) => {
+  const requireWhole = (value, path) => {
+    if (value !== undefined && !Number.isInteger(value)) {
+      ctx.addIssue({ code: 'custom', path, message: 'Enter a whole number' });
+    }
+  };
+  requireWhole(data.amountNeeded, ['amountNeeded']);
+  requireWhole(data.participantGoal, ['participantGoal']);
+
+  const seen = new Set();
+  data.items?.forEach(({ name, needed }, index) => {
+    requireWhole(needed, ['items', index, 'needed']);
+    const key = name.toLowerCase();
+    if (seen.has(key)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['items', index, 'name'],
+        message: 'This item is already listed',
+      });
+    }
+    seen.add(key);
+  });
+});
+
+/**
  * Recursively flatten react-hook-form's nested errors object into a
  * flat array of { path, message } for the error summary display.
  */
@@ -279,6 +307,7 @@ function CampaignForm({
   note,
 }) {
   const isEdit = mode === 'edit';
+  const schema = isEdit ? campaignSchema : newCampaignSchema;
 
   const {
     register,
@@ -287,7 +316,7 @@ function CampaignForm({
     watch,
     formState: { errors },
   } = useForm({
-    resolver: zodResolver(payoutOnly ? payoutOnlySchema : campaignSchema),
+    resolver: zodResolver(payoutOnly ? payoutOnlySchema : schema),
     defaultValues: buildDefaults(initialData),
   });
 

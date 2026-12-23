@@ -16,9 +16,9 @@ import axiosClient from '@/api/axiosClient';
  *   Request:  { order_id, payment_id, signature }
  *   Response: { status, message, data: { donation } }
  *
- * NOTE: verify-payment sets donation.status = 'captured' AND
- * increments campaign.amountRaised synchronously — the webhook
- * is a redundant/backup path, not the sole source of truth.
+ * NOTE: verify-payment and Razorpay's webhook both confirm a payment, in any
+ * order. The backend counts it once. If verify-payment fails, the money may
+ * still have been paid: never show that as a failed payment.
  */
 
 /**

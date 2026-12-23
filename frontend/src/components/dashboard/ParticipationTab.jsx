@@ -23,6 +23,7 @@ const STATUS_CONFIG = {
   closed: { label: 'Closed', className: 'my-campaigns-status--closed' },
   flagged: { label: 'Flagged', className: 'my-campaigns-status--flagged' },
   rejected: { label: 'Rejected', className: 'my-campaigns-status--rejected' },
+  deleted: { label: 'Removed', className: 'my-campaigns-status--closed' },
 };
 
 /* ── Helpers ───────────────────────────────────────────────────── */
@@ -102,6 +103,11 @@ function ParticipationTab() {
       setLeaveTarget(null);
     } catch (err) {
       toast.error(err?.message ?? 'Failed to leave campaign.');
+      if (err?.status === 409 || err?.status === 404) {
+        // Already left in another tab, or the campaign was removed
+        setLeaveTarget(null);
+        fetchData();
+      }
     } finally {
       setIsLeaving(false);
     }
@@ -172,8 +178,6 @@ function ParticipationTab() {
             const campaign = participation.campaign;
             const hasValidCampaign = campaign?.title && campaign?.slug;
 
-            const isPublic = ['active', 'closed'].includes(campaign?.status);
-
             const statusCfg = hasValidCampaign
               ? STATUS_CONFIG[campaign.status] ?? STATUS_CONFIG.pending
               : null;
@@ -181,8 +185,8 @@ function ParticipationTab() {
             return (
               <article key={participation._id} className="donations-row">
                 <div className="donations-row-main">
-                  {hasValidCampaign && !isPublic ? (
-                    // Its page is hidden while it is reviewed, so don't link to it
+                  {hasValidCampaign && !campaign.isPublic ? (
+                    // Its page is hidden or removed, so don't link to it
                     <span>{campaign.title}</span>
                   ) : hasValidCampaign ? (
                     <Link

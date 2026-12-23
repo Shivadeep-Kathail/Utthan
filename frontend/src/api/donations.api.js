@@ -11,7 +11,9 @@ import axiosClient from '@/api/axiosClient';
  * GET /api/donations/me   (list own monetary donations)
  *   Response: { status, results, data: { donations } }
  *   Each donation: { _id, amount, currency, status, createdAt,
- *     campaign: { _id, title, slug } | null }
+ *     campaign: { _id, title, slug, status, isPublic } | null }
+ *   isPublic says whether the campaign's page can be opened. The campaign is
+ *   null when it was erased.
  *   Status enum: 'created' | 'captured' | 'failed' | 'refunded'
  */
 

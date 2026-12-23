@@ -4,6 +4,7 @@ const AppError = require('../utils/appError');
 const ApiFeatures = require('../utils/apiFeatures');
 const filterObject = require('../utils/filterObj');
 const lifecycle = require('../services/campaignLifecycle');
+const { countPledged } = require('../services/goodsPledges');
 
 const PUBLIC_STATUSES = ['active', 'closed'];
 
@@ -132,10 +133,20 @@ exports.getCampaign = async (req, res, next) => {
     return next(new AppError('No campaign found', 404));
   }
 
+  const result = toPublicCampaign(campaign);
+  if (campaign.type === 'goods-donation') {
+    // Shows donors what is really left, not only what hasn't arrived yet
+    const pledged = await countPledged(campaign._id);
+    result.items = result.items.map((item) => ({
+      ...item,
+      pledged: pledged.get(item.name.trim().toLowerCase()) ?? 0,
+    }));
+  }
+
   res.status(200).json({
     status: 'success',
     data: {
-      campaign: toPublicCampaign(campaign),
+      campaign: result,
     },
   });
 };

@@ -1,50 +1,60 @@
+const mongoose = require('mongoose');
 const Participation = require('../models/participationModel');
 const Campaign = require('../models/campaignModel');
 const AppError = require('../utils/appError');
+const withCampaign = require('../utils/withCampaign');
 
-exports.joinCampaign = async (req, res, next) => {
-  const campaign = await Campaign.findOne({
-    slug: req.params.slug,
-    isDeleted: false,
-  });
-  if (!campaign) {
-    return next(new AppError('Campaign not found.', 404));
-  }
-  if (campaign.status !== 'active') {
-    return next(
-      new AppError('This campaign is not accepting participants.', 400),
-    );
-  }
+const findCampaign = async (slug, session) => {
+  const campaign = await Campaign.findOne({ slug, isDeleted: false }).session(
+    session,
+  );
+  if (!campaign) throw new AppError('Campaign not found.', 404);
   if (campaign.type !== 'participation') {
-    return next(
-      new AppError('You can only join or leave participation campaigns.', 400),
+    throw new AppError(
+      'You can only join or leave participation campaigns.',
+      400,
     );
   }
-  if (campaign.creator.equals(req.user.id)) {
-    return next(new AppError('You cannot join your own campaign.', 400));
-  }
-  if (
-    campaign.participantGoal &&
-    campaign.participantCount >= campaign.participantGoal
-  ) {
-    return next(new AppError('Participant limit reached.', 400));
-  }
+  return campaign;
+};
 
-  const alreadyJoined = await Participation.exists({
-    participant: req.user.id,
-    campaign: campaign._id,
-  });
-  if (alreadyJoined) {
-    return next(new AppError('You have already joined this campaign.', 409));
-  }
+const changeCount = (campaign, by, session) =>
+  Campaign.updateOne(
+    { _id: campaign._id },
+    { $inc: { participantCount: by } },
+    { session, timestamps: false },
+  );
 
-  const participant = await Participation.create({
-    campaign: campaign._id,
-    participant: req.user.id,
-  });
+/*
+ * Joining and leaving change the list of participants and the campaign's
+ * count in one transaction. If two people take the last place at the same
+ * moment, both write to the campaign, so MongoDB retries the second one from
+ * the start. It then sees that the campaign is full.
+ */
+exports.joinCampaign = async (req, res, next) => {
+  const participant = await mongoose.connection.transaction(async (session) => {
+    const campaign = await findCampaign(req.params.slug, session);
+    if (campaign.status !== 'active') {
+      throw new AppError('This campaign is not accepting participants.', 400);
+    }
+    if (campaign.creator.equals(req.user.id)) {
+      throw new AppError('You cannot join your own campaign.', 400);
+    }
 
-  await campaign.updateOne({
-    $inc: { participantCount: 1 },
+    const membership = { campaign: campaign._id, participant: req.user.id };
+    if (await Participation.exists(membership).session(session)) {
+      throw new AppError('You have already joined this campaign.', 409);
+    }
+    if (
+      campaign.participantGoal &&
+      campaign.participantCount >= campaign.participantGoal
+    ) {
+      throw new AppError('Participant limit reached.', 400);
+    }
+
+    await changeCount(campaign, 1, session);
+    const [created] = await Participation.create([membership], { session });
+    return created;
   });
 
   res.status(201).json({
@@ -56,36 +66,19 @@ exports.joinCampaign = async (req, res, next) => {
 };
 
 exports.leaveCampaign = async (req, res, next) => {
-  const campaign = await Campaign.findOne({
-    slug: req.params.slug,
-    isDeleted: false,
-  });
-  if (!campaign) {
-    return next(new AppError('Campaign not found.', 404));
-  }
-  if (campaign.type !== 'participation') {
-    return next(
-      new AppError('You can only join or leave participation campaigns.', 400),
+  await mongoose.connection.transaction(async (session) => {
+    const campaign = await findCampaign(req.params.slug, session);
+    const { deletedCount } = await Participation.deleteOne(
+      { campaign: campaign._id, participant: req.user.id },
+      { session },
     );
-  }
-
-  const alreadyJoined = await Participation.exists({
-    participant: req.user.id,
-    campaign: campaign._id,
-  });
-  if (!alreadyJoined) {
-    return next(
-      new AppError('You cannot leave the campaign without joining it.', 409),
-    );
-  }
-
-  await Participation.findOneAndDelete({
-    participant: req.user.id,
-    campaign: campaign._id,
-  });
-
-  await campaign.updateOne({
-    $inc: { participantCount: -1 },
+    if (deletedCount === 0) {
+      throw new AppError(
+        'You cannot leave the campaign without joining it.',
+        409,
+      );
+    }
+    await changeCount(campaign, -1, session);
   });
 
   res.status(200).json({
@@ -150,14 +143,14 @@ exports.getMyParticipations = async (req, res, next) => {
   const participations = await Participation.find({
     participant: req.user.id,
   })
-    .populate('campaign', 'title slug status')
+    .populate('campaign', withCampaign.FIELDS)
     .sort('-createdAt');
 
   res.status(200).json({
     status: 'success',
     results: participations.length,
     data: {
-      participations,
+      participations: participations.map(withCampaign),
     },
   });
 };

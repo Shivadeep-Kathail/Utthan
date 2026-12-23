@@ -44,13 +44,9 @@ const goodsDonationSchema = new mongoose.Schema(
     },
     preferredCollectionDate: {
       type: Date,
+      // Must be ahead when it is chosen (services/goodsPledges.js), but not
+      // afterwards: goods are often collected on or after this date.
       required: [true, 'Preferred collection date is required'],
-      validate: {
-        validator: function (date) {
-          return date > new Date();
-        },
-        message: 'Preferred collection date must be in the future.',
-      },
     },
   },
   {

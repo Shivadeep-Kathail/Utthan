@@ -1,0 +1,135 @@
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const t = require('./helpers');
+const Participation = require('../models/participationModel');
+
+let creator, people;
+
+before(async () => {
+  await t.start();
+  creator = await t.makeUser('user', { name: 'Creator' });
+  people = await Promise.all(Array.from({ length: 10 }, () => t.makeUser()));
+});
+after(t.stop);
+
+const drive = (participantGoal, fields = {}) =>
+  t.makeCampaign(creator, {
+    type: 'participation',
+    participantGoal,
+    ...fields,
+  });
+const join = (campaign, as) =>
+  t.request('POST', `/campaign/${campaign.slug}/join`, { as });
+const leave = (campaign, as) =>
+  t.request('DELETE', `/campaign/${campaign.slug}/leave`, { as });
+
+/** The number shown, and the people really on the list. */
+const counts = async ({ _id }) => [
+  (await t.Campaign.findById(_id)).participantCount,
+  await Participation.countDocuments({ campaign: _id }),
+];
+const tally = (results) =>
+  results.reduce((sum, { status }) => {
+    sum[status] = (sum[status] ?? 0) + 1;
+    return sum;
+  }, {});
+
+describe('joining', () => {
+  test('ten people and one place: exactly one gets it', async () => {
+    const campaign = await drive(1);
+    const results = await Promise.all(people.map((p) => join(campaign, p)));
+    assert.deepEqual(tally(results), { 201: 1, 400: 9 });
+    assert.deepEqual(await counts(campaign), [1, 1]);
+    const refused = results.find((r) => r.status === 400);
+    assert.match(refused.json.message, /limit reached/);
+  });
+
+  test('ten people and ten places: everyone gets one', async () => {
+    const campaign = await drive(10);
+    const results = await Promise.all(people.map((p) => join(campaign, p)));
+    assert.deepEqual(tally(results), { 201: 10 });
+    assert.deepEqual(await counts(campaign), [10, 10]);
+  });
+
+  test('the same person clicking several times joins once', async () => {
+    const campaign = await drive(5);
+    const results = await Promise.all(
+      [1, 2, 3, 4].map(() => join(campaign, people[0])),
+    );
+    assert.deepEqual(tally(results), { 201: 1, 409: 3 });
+    assert.deepEqual(await counts(campaign), [1, 1]);
+  });
+
+  test('is refused where it makes no sense', async () => {
+    const [person] = people;
+    assert.equal((await join(await drive(5))).status, 401);
+    assert.equal((await join(await drive(5), creator)).status, 400);
+    assert.equal((await join({ slug: 'nothing-here' }, person)).status, 404);
+    const deleted = await drive(5, { isDeleted: true });
+    assert.equal((await join(deleted, person)).status, 404);
+    const money = await t.makeCampaign(creator);
+    assert.equal((await join(money, person)).status, 400);
+    for (const status of ['pending', 'flagged', 'rejected', 'closed']) {
+      const campaign = await drive(5, { status });
+      assert.equal((await join(campaign, person)).status, 400);
+      assert.deepEqual(await counts(campaign), [0, 0]);
+    }
+  });
+});
+
+describe('leaving', () => {
+  test('several clicks lower the count once', async () => {
+    const campaign = await drive(5);
+    await join(campaign, people[0]);
+    await join(campaign, people[1]);
+    const results = await Promise.all(
+      [1, 2, 3, 4].map(() => leave(campaign, people[0])),
+    );
+    assert.deepEqual(tally(results), { 200: 1, 409: 3 });
+    assert.deepEqual(await counts(campaign), [1, 1]);
+  });
+
+  test('frees the place for someone else', async () => {
+    const campaign = await drive(1);
+    await join(campaign, people[0]);
+    assert.equal((await join(campaign, people[1])).status, 400);
+    await leave(campaign, people[0]);
+    assert.equal((await join(campaign, people[1])).status, 201);
+    assert.deepEqual(await counts(campaign), [1, 1]);
+  });
+
+  test('joining and leaving at the same moment keeps the count right', async () => {
+    const campaign = await drive(20);
+    const [stay, go] = [people.slice(0, 5), people.slice(5)];
+    await Promise.all(go.map((p) => join(campaign, p)));
+    await Promise.all([
+      ...stay.map((p) => join(campaign, p)),
+      ...go.map((p) => leave(campaign, p)),
+    ]);
+    assert.deepEqual(await counts(campaign), [5, 5]);
+  });
+
+  test('is possible after the campaign closed', async () => {
+    const campaign = await drive(5);
+    await join(campaign, people[0]);
+    await t.Campaign.updateOne({ _id: campaign._id }, { status: 'closed' });
+    assert.equal((await leave(campaign, people[0])).status, 200);
+    assert.deepEqual(await counts(campaign), [0, 0]);
+  });
+});
+
+test('my participations say whether the campaign can still be opened', async () => {
+  const person = await t.makeUser();
+  const campaigns = [await drive(5), await drive(5), await drive(5)];
+  for (const campaign of campaigns) await join(campaign, person);
+  const [, deleted, erased] = campaigns;
+  await t.Campaign.updateOne({ _id: deleted._id }, { isDeleted: true });
+  await t.Campaign.deleteOne({ _id: erased._id });
+  const res = await t.request('GET', '/campaign/my-participations', {
+    as: person,
+  });
+  assert.deepEqual(
+    res.data.participations.map(({ campaign }) => campaign?.isPublic),
+    [undefined, false, true],
+  );
+});

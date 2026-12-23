@@ -8,6 +8,9 @@
  *   rejected → pending (creator edit)
  *   any      → deleted (delete) → pending (restore)
  *
+ * Approving or reinstating a campaign that has already received everything it
+ * asked for closes it straight away.
+ *
  * Each change is a single database update that also requires the campaign to
  * still be in the state we checked. If two people act at the same moment, one
  * succeeds and the other gets a 409.
@@ -77,6 +80,44 @@ const updateIfUnchanged = async (expected, changes, historyEntry) => {
   return campaign;
 };
 
+// Has the campaign received everything it asked for? A participation campaign
+// is never complete: when it is full, someone can still leave.
+const IS_COMPLETE = {
+  $or: [
+    {
+      type: 'fundraising',
+      $expr: { $gte: ['$amountRaised', '$amountNeeded'] },
+    },
+    {
+      type: 'goods-donation',
+      'items.0': { $exists: true },
+      $expr: {
+        $allElementsTrue: {
+          $map: {
+            input: '$items',
+            in: { $gte: ['$$this.received', '$$this.needed'] },
+          },
+        },
+      },
+    },
+  ],
+};
+
+/**
+ * Close a campaign that has received everything it asked for. Returns the
+ * closed campaign, or null when there was nothing to close.
+ *
+ * Only an active one: a payment can finish after a campaign was flagged or
+ * sent back for review, and closing it then would make it public again.
+ */
+const closeIfComplete = (id, session = null) =>
+  Campaign.findOneAndUpdate(
+    { _id: id, status: 'active', ...IS_COMPLETE },
+    { status: 'closed' },
+    { session, returnDocument: 'after' },
+  ).populate('creator', 'name email');
+exports.closeIfComplete = closeIfComplete;
+
 /**
  * Approve, reject, flag, reinstate or close a campaign.
  *
@@ -103,11 +144,13 @@ exports.moderate = async (action, id, userId, { reason, reviewedAt } = {}) => {
     );
   }
 
-  return updateIfUnchanged(
+  const updated = await updateIfUnchanged(
     { ...expected, status: campaign.status },
     { status: to },
     { ...entry, from: campaign.status },
   );
+  if (to !== 'active') return updated;
+  return (await closeIfComplete(id)) ?? updated;
 };
 
 exports.softDelete = async (id, userId) => {
@@ -158,22 +201,6 @@ exports.flagCampaignsOf = (creatorId, userId, reason, session) =>
       },
     },
     { session },
-  );
-
-/**
- * Close a fundraising campaign that has reached its goal.
- *
- * Only an active one: a payment can finish after a campaign was flagged or
- * sent back for review, and closing it then would make it public again.
- */
-exports.closeIfFunded = (id) =>
-  Campaign.updateOne(
-    {
-      _id: id,
-      status: 'active',
-      $expr: { $gte: ['$amountRaised', '$amountNeeded'] },
-    },
-    { status: 'closed' },
   );
 
 /**

@@ -44,12 +44,12 @@ Every architectural decision in this project is deliberate and documented below,
 - **Moderation panel:** pending, active, flagged, rejected, closed and deleted campaigns with live counts, a review dialog with the campaign's history, and permanent deletion for admins only
 - **User management:** admins can search and filter users, see their activity, change roles, deactivate and recover accounts, and permanently delete accounts that have no history. At least one active admin always remains
 - **Discovery:** filter by type and category, sort, paginate, and limit fields; filters are synced to the URL on the frontend
-- **Payments:** Razorpay orders, HMAC signature verification and a signed webhook, with idempotent confirmation
-- **Goods donations:** pledge, edit, cancel and mark collected; pledges are validated against the quantity still needed, and marking a pledge collected updates the campaign's received counts inside a MongoDB transaction
+- **Payments:** Razorpay orders, HMAC signature verification and a signed webhook. Each payment is counted exactly once, whichever confirmation arrives first
+- **Goods donations:** pledge, edit, cancel and mark collected; pledges can never exceed the quantity still needed, even when made at the same moment, and a campaign closes once every item has been received
 - **Participation:** join and leave with one entry per user, a participant cap, and a creator view of participants
 - **Image uploads:** JPEG, PNG, WebP or GIF up to 5 MB
 - **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search
-- **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts, verifies the payment on success, and refreshes the campaign's progress
+- **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone donates, and a payment that was made but not yet confirmed is never shown as failed
 - **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and a multi-item goods pledge form with collection address and preferred date, with your own pledges listed and cancellable on the same page
 - **Dashboard:** *My Campaigns* (status badges, edit, delete, and a manage dialog), *My Donations* (payments and goods pledges, total donated, cancel a pledge) and *Participation* (campaigns you joined, with leave)
 - **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type, and lets the creator mark pledges as collected
@@ -99,7 +99,13 @@ Only `active` campaigns accept donations, pledges and participants. The public c
 
 ## How a donation works
 
-The client-side verify call gives the donor instant feedback, and Razorpay's server-to-server webhook is the safety net if the browser never reports back. Both paths verify an HMAC signature and only act on a donation that is still in the `created` state, so whichever arrives first confirms the payment and the other is ignored. On the frontend, Checkout is opened with the public key from `VITE_RAZORPAY_KEY_ID`, and the campaign is refetched after a successful verification so the progress bar updates immediately.
+The client-side verify call gives the donor instant feedback, and Razorpay's server-to-server webhook is the safety net if the browser never reports back. Both verify an HMAC signature and then call the same `capture` function ([services/payments.js](backend/services/payments.js)), which works in one MongoDB transaction:
+
+- Only the first confirmation moves the donation to `captured` and adds its amount to the campaign. Later ones change nothing.
+- A successful retry counts even after a failed attempt, and a late failure never undoes a payment.
+- Money that was paid always counts, even if the campaign closed or was hidden in the meantime. The limit is checked before payment, so a total only passes the goal when two people pay at the same moment.
+
+On the frontend, Checkout is opened with the public key from `VITE_RAZORPAY_KEY_ID`, and the campaign is refetched after a successful verification so the progress bar updates immediately.
 
 ```mermaid
 sequenceDiagram
@@ -108,14 +114,14 @@ sequenceDiagram
     participant RP as Razorpay
 
     D->>API: POST /api/payments/create-order
-    API->>API: Fundraising campaign, active, not the donor's own
+    API->>API: Active campaign, not the donor's own, amount still needed
     API->>RP: Create order
     API-->>D: order + donationId (Donation status: created)
     D->>RP: Pay via Razorpay Checkout
     RP-->>D: order_id, payment_id, signature
     D->>API: POST /api/payments/verify-payment
     RP->>API: POST /api/webhooks/razorpay (payment.captured / payment.failed)
-    Note over API: Each path verifies its HMAC signature, then captures only if status is still "created" and increments amountRaised once
+    Note over API: Each path verifies its HMAC signature. The first one captures the donation and increments amountRaised, in one transaction
     Note over API: Campaign closes automatically when amountRaised reaches amountNeeded
 ```
 
@@ -123,11 +129,11 @@ sequenceDiagram
 
 - **One User model for everyone.** Donors and campaign creators are the same account. Relationships live on `Campaign.creator` and `Donation.donor`, so someone is a "fundraiser" or a "donor" purely by activity, not by a stored label.
 - **One Campaign model, three types.** A `type` field (`fundraising`, `participation`, `goods-donation`) switches which fields are required (`amountNeeded`, `participantGoal` or `items`), and virtual fields expose progress for each type.
-- **Idempotent, signature-verified payments.** Razorpay signatures are checked with HMAC on both confirmation paths, the webhook verifies the raw request body, and status guards prevent double-counting.
+- **Idempotent, signature-verified payments.** Razorpay signatures are checked with HMAC on both confirmation paths, the webhook verifies the raw request body, and one atomic step per donation prevents double-counting.
 - **Cookie-based auth.** The JWT is issued as an httpOnly cookie (`Secure` in production). The React client never reads, stores or forwards the token, which removes the usual XSS token-theft path. Signup ignores any client-supplied role, and changing a password invalidates older tokens. The token is never part of a response body.
 - **Composable RBAC.** `protect` and `requireRole(...)` middleware compose per route, so permissions are declared where the route is defined instead of being scattered through controllers.
-- **Transactional goods collection.** When a creator marks a pledge as collected, the status change and the campaign's per-item `received` increments run in one MongoDB transaction using atomic `$inc`, so concurrent collections cannot overwrite each other.
-- **Guard rails on self-dealing.** Creators cannot donate to or join their own campaigns, and participation is capped by `participantGoal` when one is set.
+- **Counters that match their records.** Payments, goods pledges, collections, joining and leaving each change the record and the campaign's total in one MongoDB transaction. Two people going for the last place or the last item conflict on the campaign, so MongoDB retries the second one and it is told that nothing is left.
+- **Guard rails on self-dealing.** Creators cannot donate to, pledge to or join their own campaigns, and participation is capped by `participantGoal` when one is set.
 - **Razorpay as the sole gateway.** Chosen for INR-first support and UPI.
 - **Slugs for public URLs, ObjectIds internally.** A slug is generated once at creation and never changes, so shared links survive title edits. Duplicate titles get a numeric suffix.
 - **One place for moderation rules.** Moderator and admin status changes go through `services/campaignLifecycle.js`, each as a single update that also checks the current status. If two moderators act at once, one succeeds and the other gets a `409`.
@@ -150,7 +156,8 @@ Utthan/
 │   ├── middleware/            # auth (protect, optionalAuth, requireRole), upload (multer)
 │   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation
 │   ├── routes/
-│   ├── scripts/               # dev utilities (approve campaigns, backfill slugs, test signatures)
+│   ├── scripts/               # dev utilities (approve campaigns, backfill slugs, test signatures,
+│   │                          # reconcile totals)
 │   ├── services/              # campaign lifecycle, user lifecycle
 │   ├── tests/                 # API tests (npm test)
 │   ├── uploads/               # locally stored images (git-ignored)
@@ -207,7 +214,7 @@ The user list accepts `search` (part of a name or email), `role`, `state` (`acti
 ### Prerequisites
 
 - Node.js 20.19 or newer (22.12+ also works), as required by Vite 8 and Mongoose 9
-- A MongoDB database. Atlas works out of the box; a local MongoDB must run as a **replica set**, because collecting goods pledges and managing users use transactions
+- A MongoDB database. Atlas works out of the box; a local MongoDB must run as a **replica set**, because payments, pledges, joining and managing users use transactions
 - Razorpay **test-mode** API keys (the key ID is needed by both backend and frontend)
 - A Mailtrap sandbox inbox for password-reset emails
 
@@ -284,7 +291,7 @@ VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend;
 1. Sign up through the UI, then create a campaign at `/create-campaign`. It starts as `pending`, and you can see it, edit it or delete it from the *My Campaigns* tab on your dashboard.
 2. Make another account the first admin by editing its `role` field in MongoDB (signup deliberately ignores any role in the request). After that, admins can change roles at **Admin → Users**.
 3. Sign in as that admin, open **Admin → Campaigns** and approve the campaign so it appears in the public listing.
-4. Sign in with a **second account** to try the supporter side: creators cannot donate to or join their own campaigns. Donate through Razorpay test mode, join a participation campaign, or pledge goods, then watch the activity appear on the dashboards of both accounts.
+4. Sign in with a **second account** to try the supporter side: creators cannot donate to, pledge to or join their own campaigns. Donate through Razorpay test mode, join a participation campaign, or pledge goods, then watch the activity appear on the dashboards of both accounts.
 
 ### Running the tests
 
@@ -299,6 +306,7 @@ The tests start their own temporary MongoDB and delete it afterwards. They never
 
 - **Signed requests without the Razorpay dashboard:** `scripts/generateSignature.js` and `scripts/generateWebhookSignature.js` produce valid HMAC signatures for `verify-payment` and the webhook. Edit the order and payment IDs inside the scripts first.
 - **Real webhooks:** expose the backend with a tunnel (for example `ngrok http 8080`), add `https://<tunnel>/api/webhooks/razorpay` in the Razorpay dashboard, subscribe to `payment.captured` and `payment.failed`, and copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET`.
+- **Check the totals:** `node scripts/reconcile.js` compares every campaign's totals with its actual donations, participants and pledges, and only reports. Add `--fix` to correct them.
 - **Slug behavior checks:** `node scripts/testVerification.js` runs the slug-generation and slug-stability checks against your database.
 
 ## Project status
@@ -314,6 +322,7 @@ The tests start their own temporary MongoDB and delete it afterwards. They never
 - [x] Automated API tests
 - [x] Filtering, sorting, pagination and field limiting
 - [x] Razorpay orders, payment verification and webhook
+- [x] Payments, pledges and participants counted exactly once, with a script that checks the totals
 - [x] Goods donation flow
 - [x] Participation flow
 - [x] Image upload endpoint

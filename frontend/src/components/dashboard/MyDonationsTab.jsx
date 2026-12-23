@@ -5,7 +5,7 @@ import { Heart, Package, Search } from 'lucide-react';
 
 import { getMyDonations } from '@/api/donations.api';
 import { getMyPledges, cancelPledge } from '@/api/goodsDonations.api';
-import { getCampaigns } from '@/api/campaigns.api';
+import { formatCurrency, getDonationStatus } from '@/utils/donations';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -18,13 +18,6 @@ import {
 } from '@/components/ui/dialog';
 
 /* ── Status badge configs ──────────────────────────────────────── */
-
-const DONATION_STATUS = {
-  created: { label: 'Pending', className: 'donations-status--pending' },
-  captured: { label: 'Captured', className: 'donations-status--captured' },
-  failed: { label: 'Failed', className: 'donations-status--failed' },
-  refunded: { label: 'Refunded', className: 'donations-status--refunded' },
-};
 
 const PLEDGE_STATUS = {
   pledged: { label: 'Pledged', className: 'donations-status--pledged' },
@@ -41,42 +34,6 @@ function formatDate(dateStr) {
     month: 'short',
     year: 'numeric',
   });
-}
-
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
-/** Fallback slugifier matching backend slugify(title, { lower: true, strict: true }). */
-function slugify(text) {
-  if (!text) return '';
-  return text
-    .toString()
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
-/** Safely get campaign title from a donation; campaign may be null. */
-function getCampaignTitle(donation) {
-  return donation?.campaign?.title ?? null;
-}
-
-/** Safely get campaign slug from a donation, using slug map or fallback slugify. */
-function getCampaignSlug(donation, slugMap = {}) {
-  if (donation?.campaign?.slug) return donation.campaign.slug;
-  const id = donation?.campaign?._id;
-  if (id && slugMap[id]) return slugMap[id];
-  const title = getCampaignTitle(donation);
-  if (title) return slugify(title);
-  return null;
 }
 
 /* ── Row skeleton (for loading state) ──────────────────────────── */
@@ -96,28 +53,28 @@ function RowSkeleton() {
   );
 }
 
-/* ── Campaign link (handles missing campaign) ──────────────────── */
+/* ── Campaign link ─────────────────────────────────────────────── */
 
-function CampaignLink({ donation, slugMap }) {
-  const title = getCampaignTitle(donation);
-  const slug = getCampaignSlug(donation, slugMap);
-
-  if (!title) {
+/** Links to the campaign, unless its page is hidden or gone. */
+function CampaignLink({ campaign }) {
+  if (!campaign) {
     return <span className="donations-unavailable">Campaign unavailable</span>;
   }
-
-  if (slug) {
+  if (!campaign.isPublic) {
     return (
-      <Link
-        to={`/campaigns/${slug}`}
-        className="donations-campaign-link"
-      >
-        {title}
-      </Link>
+      <span className="donations-campaign-title font-medium text-sm text-foreground">
+        {campaign.title}
+      </span>
     );
   }
-
-  return <span className="donations-campaign-title font-medium text-sm text-foreground">{title}</span>;
+  return (
+    <Link
+      to={`/campaigns/${campaign.slug}`}
+      className="donations-campaign-link"
+    >
+      {campaign.title}
+    </Link>
+  );
 }
 
 /* ── Main component ────────────────────────────────────────────── */
@@ -125,7 +82,6 @@ function CampaignLink({ donation, slugMap }) {
 function MyDonationsTab() {
   const [donations, setDonations] = useState([]);
   const [pledges, setPledges] = useState([]);
-  const [slugMap, setSlugMap] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -138,22 +94,13 @@ function MyDonationsTab() {
       setError(null);
       setIsLoading(true);
 
-      const [donationsRes, pledgesRes, campaignsRes] = await Promise.all([
+      const [donationsRes, pledgesRes] = await Promise.all([
         getMyDonations(),
         getMyPledges(),
-        getCampaigns().catch(() => ({ data: { campaigns: [] } })),
       ]);
 
       setDonations(donationsRes.data?.donations ?? []);
       setPledges(pledgesRes.data?.donations ?? []);
-
-      const map = {};
-      for (const c of campaignsRes.data?.campaigns ?? []) {
-        if (c._id && c.slug) {
-          map[c._id] = c.slug;
-        }
-      }
-      setSlugMap(map);
     } catch (err) {
       setError(err);
     } finally {
@@ -180,6 +127,11 @@ function MyDonationsTab() {
       setCancelTarget(null);
     } catch (err) {
       toast.error(err?.message ?? 'Failed to cancel pledge.');
+      if (err?.status === 409) {
+        // It was collected or cancelled in the meantime
+        setCancelTarget(null);
+        fetchData();
+      }
     } finally {
       setIsCancelling(false);
     }
@@ -290,12 +242,11 @@ function MyDonationsTab() {
           ) : (
             <div className="donations-list">
               {donations.map((donation) => {
-                const statusCfg =
-                  DONATION_STATUS[donation.status] ?? DONATION_STATUS.created;
+                const statusCfg = getDonationStatus(donation);
                 return (
                   <article key={donation._id} className="donations-row">
                     <div className="donations-row-main">
-                      <CampaignLink donation={donation} slugMap={slugMap} />
+                      <CampaignLink campaign={donation.campaign} />
                       <span className="donations-amount">
                         {formatCurrency(donation.amount)}
                       </span>
@@ -339,7 +290,7 @@ function MyDonationsTab() {
                 return (
                   <article key={pledge._id} className="donations-row donations-row--pledge">
                     <div className="donations-row-main">
-                      <CampaignLink donation={pledge} slugMap={slugMap} />
+                      <CampaignLink campaign={pledge.campaign} />
                       <div className="donations-items">
                         {(pledge.items ?? []).map((item, idx) => (
                           <span key={idx} className="donations-item-chip">

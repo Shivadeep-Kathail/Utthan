@@ -35,8 +35,8 @@ import axiosClient from '@/api/axiosClient';
  *   Response: { status, results, data: { donations } }
  *
  * ── Quantity validation (backend mirror) ─────────────────────────
- *   remaining = item.needed - item.received - totalPledgedByOthers
- *   Frontend should validate against (item.needed - item.received) as the conservative max.
+ *   available = item.needed - item.received - item.pledged
+ *   GET /api/campaign/:slug includes `pledged` (open pledges) for each item.
  */
 
 /**
