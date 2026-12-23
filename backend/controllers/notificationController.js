@@ -74,3 +74,46 @@ exports.markAllAsRead = async (req, res) => {
     },
   });
 };
+
+exports.deleteNotification = async (req, res, next) => {
+  const { deletedCount } = await Notification.deleteOne({
+    _id: req.params.id,
+    recipient: req.user.id,
+  });
+  if (deletedCount === 0) {
+    return next(new AppError('Notification not found.', 404));
+  }
+  live.notificationsChanged(req.user.id);
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      unread: await countUnread(req),
+    },
+  });
+};
+
+/**
+ * Delete all of them, or with ?until= only those up to that time. The website
+ * sends the time of the newest one on the screen, so that one that arrives a
+ * moment later isn't deleted before anybody has seen it.
+ */
+exports.deleteAllNotifications = async (req, res, next) => {
+  const mine = { recipient: req.user.id };
+  if (req.query.until !== undefined) {
+    const until = new Date(req.query.until);
+    if (Number.isNaN(until.getTime())) {
+      return next(new AppError('"until" must be a date and time.', 400));
+    }
+    mine.createdAt = { $lte: until };
+  }
+  await Notification.deleteMany(mine);
+  live.notificationsChanged(req.user.id);
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      unread: await countUnread(req),
+    },
+  });
+};

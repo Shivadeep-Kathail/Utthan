@@ -21,7 +21,7 @@ function NotificationsProvider({ children }) {
   const { key: pageKey } = useLocation();
   const { connection } = useLive();
   const [unread, setUnread] = useState(0);
-  const [newest, setNewest] = useState(null);
+  const [latest, setLatest] = useState(null);
 
   const lastSent = useRef(0); // requests are numbered in the order they are sent
   const lastShown = useRef(0);
@@ -48,7 +48,7 @@ function NotificationsProvider({ children }) {
       lastShown.current = lastSent.current;
       lastTime.current = 0;
       setUnread(0);
-      setNewest(null);
+      setLatest(null);
     },
     [userId],
   );
@@ -74,13 +74,13 @@ function NotificationsProvider({ children }) {
       // are newer, the server sends another message.
       lastShown.current = lastSent.current;
       setUnread(message.unread);
-      setNewest(message.newest);
+      setLatest({ newest: message.newest, total: message.total });
     };
     connection.on('notifications', receive);
     return () => connection.off('notifications', receive);
   }, [connection]);
 
-  const value = useMemo(() => ({ unread, newest, track }), [unread, newest, track]);
+  const value = useMemo(() => ({ unread, latest, track }), [unread, latest, track]);
   return (
     <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
   );

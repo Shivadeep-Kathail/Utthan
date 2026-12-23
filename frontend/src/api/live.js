@@ -3,7 +3,7 @@
  *
  * Messages from the server, always with the current values:
  *   progress       { slug, status, amountRaised | participantCount | items }
- *   notifications  { unread, newest }, for the logged-in user only
+ *   notifications  { unread, total, newest }, for the logged-in user only
  *
  * Messages to the server:
  *   watch          the slug of the campaign on the screen, or null

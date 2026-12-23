@@ -412,7 +412,11 @@ describe('notifications', () => {
     return found?._id.toString() ?? null;
   };
   const isUpToDate = async (client, user, unread) =>
-    lastIs(client, 'notifications', { unread, newest: await newest(user) });
+    lastIs(client, 'notifications', {
+      unread,
+      newest: await newest(user),
+      total: await Notification.countDocuments({ recipient: user.id }),
+    });
 
   test('reach that user only, on every open page', async () => {
     await Notification.deleteMany();
@@ -430,6 +434,7 @@ describe('notifications', () => {
       await lastIs(everyone[name], 'notifications', {
         unread: 0,
         newest: null,
+        total: 0,
       });
       everyone[name].received.length = 0;
     }
@@ -468,6 +473,21 @@ describe('notifications', () => {
     await isUpToDate(client, creator, 1);
     ok(await t.request('PATCH', '/notifications/read-all', { as: creator }));
     await isUpToDate(client, creator, 0);
+  });
+
+  test('so does deleting them', async () => {
+    await Notification.deleteMany();
+    const campaign = await people();
+    for (const as of [helper, donor, moderator]) ok(await join(campaign, as));
+    const client = await t.connect(creator);
+    await isUpToDate(client, creator, 3);
+    const id = await newest(creator);
+    ok(await t.request('DELETE', `/notifications/${id}`, { as: creator }));
+    await isUpToDate(client, creator, 2);
+    assert.notEqual(last(client, 'notifications').newest, id);
+    ok(await t.request('DELETE', '/notifications', { as: creator }));
+    await isUpToDate(client, creator, 0);
+    assert.equal(last(client, 'notifications').total, 0);
   });
 });
 

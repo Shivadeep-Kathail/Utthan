@@ -30,3 +30,14 @@ export function markAsRead(id) {
 export function markAllAsRead() {
   return axiosClient.patch('/notifications/read-all').then((res) => res.data);
 }
+
+export function deleteNotification(id) {
+  return axiosClient.delete(`/notifications/${id}`).then((res) => res.data);
+}
+
+/** Delete all of them that were created up to this time (a `createdAt`). */
+export function clearNotifications(until) {
+  return axiosClient
+    .delete('/notifications', { params: { until } })
+    .then((res) => res.data);
+}

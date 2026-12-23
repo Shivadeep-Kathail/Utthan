@@ -4,9 +4,12 @@ import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 import {
   Bell, CheckCheck, CircleCheck, CircleX, Eye, Flag, Heart, Lock, Package, PackageCheck,
-  PackageX, Trophy, UserPlus,
+  PackageX, Trash2, Trophy, UserPlus,
 } from 'lucide-react';
-import { getNotifications, markAllAsRead, markAsRead } from '@/api/notifications.api';
+import {
+  clearNotifications, deleteNotification, getNotifications, markAllAsRead, markAsRead,
+} from '@/api/notifications.api';
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -34,16 +37,34 @@ const MIN_INTERVAL = 10_000;
 
 /** What happened to the user's campaigns, donations and pledges. */
 function NotificationsTab() {
-  const { unread, newest, track } = useNotifications();
+  const { unread, latest, track } = useNotifications();
   const { key: pageKey } = useLocation(); // new when the bell is pressed again
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
+  // Hidden at once, and also when an older answer still has them
+  const [deleted, setDeleted] = useState(() => new Set());
+  // The question before clearing all, about the ones there were at that moment
+  const [question, setQuestion] = useState({ isOpen: false });
+  const [isClearing, setIsClearing] = useState(false);
+  const closeQuestion = () => setQuestion((current) => ({ ...current, isOpen: false }));
   const reload = useCallback(() => setRefreshKey((key) => key + 1), []);
 
   const lastLoad = useRef(0);
+  const newestTime = useRef(null); // of the newest one that was on the screen
+  const showResult = useCallback((response) => {
+    setResult(response);
+    if (response.page === 1) {
+      newestTime.current = response.data.notifications[0]?.createdAt;
+    }
+  }, []);
+
+  const loaded = result?.data.notifications ?? [];
+  const shown = loaded.filter(({ _id }) => !deleted.has(_id));
+  const hiddenCount = loaded.length - shown.length;
+  const total = result ? result.total - hiddenCount : 0;
 
   // The old list stays until the new one is there
   useEffect(() => {
@@ -51,36 +72,56 @@ function NotificationsTab() {
     lastLoad.current = Date.now();
     setError(null);
     track(getNotifications(page))
-      .then((response) => { if (!ignore) setResult(response); })
+      .then((response) => { if (!ignore) showResult(response); })
       .catch((err) => { if (!ignore) setError(err); });
     return () => { ignore = true; };
-  }, [page, pageKey, refreshKey, track]);
+  }, [page, pageKey, refreshKey, track, showResult]);
 
-  // A new one arrived while the first page is open
+  // A new one arrived, or some were deleted in another tab. On later pages a new
+  // one has to wait, because it would move the rows while they are being read.
   const lastSeen = useRef(null);
-  const first = result?.data.notifications[0]?._id;
+  const first = shown[0]?._id ?? null;
   useEffect(() => {
-    const isShown = first === newest || lastSeen.current === newest;
-    if (page !== 1 || !result || !newest || isShown) return undefined;
+    if (!result || !latest || lastSeen.current === latest) return undefined;
+    const isChanged = page === 1
+      ? first !== latest.newest || total !== latest.total
+      : total > latest.total;
+    if (!isChanged) return undefined;
 
     let ignore = false;
     const load = async () => {
       lastLoad.current = Date.now();
       try {
-        const response = await track(getNotifications(1));
-        if (!ignore) setResult(response);
+        const response = await track(getNotifications(page));
+        if (!ignore) showResult(response);
       } catch {
         // The old list is still useful, and the bell shows that there is more
       }
-      if (!ignore) lastSeen.current = newest;
+      if (!ignore) lastSeen.current = latest;
     };
     const wait = lastLoad.current + MIN_INTERVAL - Date.now();
-    const timer = setTimeout(load, Math.max(wait, 0));
+    // After deleting one here, the live connection needs a moment to say so too
+    const timer = setTimeout(load, Math.max(wait, 500));
     return () => {
       ignore = true;
       clearTimeout(timer);
     };
-  }, [page, result, first, newest, track]);
+  }, [page, result, first, total, latest, track, showResult]);
+
+  // After deleting, the ones from the next page move up. Wait a moment, because
+  // people often delete several.
+  const hasNextPage = result !== null && result.page < result.totalPages;
+  useEffect(() => {
+    if (hiddenCount === 0 || !hasNextPage) return undefined;
+    const timer = setTimeout(reload, 1000);
+    return () => clearTimeout(timer);
+  }, [hiddenCount, hasNextPage, reload]);
+
+  // Nothing is left on the last page
+  const isPageEmpty = result?.page === page && shown.length === 0;
+  useEffect(() => {
+    if (isPageEmpty && page > 1) setPage(page - 1);
+  }, [isPageEmpty, page]);
 
   /** Show the notifications that `matches` accepts as read. */
   const showAsRead = (matches) => {
@@ -122,6 +163,49 @@ function NotificationsTab() {
     }
   };
 
+  const handleDelete = async (event, { _id }) => {
+    // The next one moves up, so the second click of a double click would
+    // delete that one too
+    if (event.detail > 1) return;
+
+    // Keep the keyboard's place in the list
+    const row = event.currentTarget.closest('li');
+    const next = row.nextElementSibling ?? row.previousElementSibling;
+    (next ?? row.closest('[role="tabpanel"]')).focus();
+
+    setDeleted((ids) => new Set(ids).add(_id));
+    try {
+      await track(deleteNotification(_id));
+    } catch (err) {
+      if (err.status === 404) return; // already deleted in another tab
+      setDeleted((ids) => new Set([...ids].filter((id) => id !== _id)));
+      toast.error(err.message);
+    }
+  };
+
+  const handleAsk = (event) => {
+    const panel = event.currentTarget.closest('[role="tabpanel"]');
+    setQuestion({ isOpen: true, until: newestTime.current, total, panel });
+  };
+
+  const handleClear = async () => {
+    setIsClearing(true);
+    try {
+      await track(clearNotifications(question.until));
+      question.panel.focus(); // the button disappears with the list
+      // One that came in after the question was asked is still there
+      const cleared = loaded.filter(({ createdAt }) => createdAt <= question.until);
+      setDeleted((ids) => new Set([...ids, ...cleared.map(({ _id }) => _id)]));
+      setPage(1);
+      reload();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setIsClearing(false);
+      closeQuestion();
+    }
+  };
+
   const handleOpen = (event, { _id, readAt }) => {
     // The second click of a double click on "Mark as read" lands here, because
     // that button is gone after the first
@@ -148,7 +232,8 @@ function NotificationsTab() {
     );
   }
 
-  if (!result) {
+  // Also while the page that was emptied is loaded again
+  if (!result || (shown.length === 0 && total > 0)) {
     return (
       <div className="notifications" aria-busy="true">
         {Array.from({ length: 4 }, (_, i) => (
@@ -164,16 +249,15 @@ function NotificationsTab() {
     );
   }
 
-  const { total, totalPages, data: { notifications } } = result;
-  if (total === 0) {
+  if (shown.length === 0) {
     return (
       <div className="my-campaigns-empty">
         <div className="my-campaigns-empty-icon">
           <Bell className="size-8 text-muted-foreground/50" aria-hidden="true" />
         </div>
         <p className="max-w-sm text-center text-sm text-muted-foreground">
-          Nothing yet. You will hear about your campaigns, donations, pledges and the
-          campaigns you join here.
+          No notifications. You will hear about your campaigns, donations, pledges and
+          the campaigns you join here.
         </p>
       </div>
     );
@@ -181,37 +265,44 @@ function NotificationsTab() {
 
   return (
     <>
-      <div className="mb-3 flex min-h-8 items-center justify-between gap-3">
+      <div className="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <p className="text-sm text-muted-foreground" role="status">
           {unread > 0 ? `${unread} unread` : 'You have read everything'}
         </p>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={unread === 0}
-          loading={isMarkingAll}
-          onClick={handleMarkAll}
-        >
-          <CheckCheck className="size-4" aria-hidden="true" />
-          Mark all as read
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={unread === 0}
+            loading={isMarkingAll}
+            onClick={handleMarkAll}
+          >
+            <CheckCheck className="size-4" aria-hidden="true" />
+            Mark all as read
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleAsk}>
+            <Trash2 className="size-4" aria-hidden="true" />
+            Clear all
+          </Button>
+        </div>
       </div>
 
       <ul className="notifications" aria-label="Notifications">
-        {notifications.map((notification) => (
+        {shown.map((notification) => (
           <Notification
             key={notification._id}
             notification={notification}
             onOpen={handleOpen}
             onMark={handleMark}
+            onDelete={handleDelete}
           />
         ))}
       </ul>
 
-      {totalPages > 1 && (
+      {result.totalPages > 1 && (
         <Pager
           page={result.page}
-          totalPages={totalPages}
+          totalPages={result.totalPages}
           total={total}
           noun="notification"
           onChange={setPage}
@@ -220,11 +311,23 @@ function NotificationsTab() {
       <p className="mt-3 text-xs text-muted-foreground">
         Notifications are kept for 90 days.
       </p>
+
+      <ConfirmDialog
+        open={question.isOpen}
+        onOpenChange={(open) => { if (!open) closeQuestion(); }}
+        title="Clear all notifications?"
+        description="They are deleted on all your devices, and you can't get them back. Your campaigns, donations and pledges stay as they are."
+        subject={{ label: 'Notifications', name: question.total }}
+        confirmLabel="Clear all"
+        destructive
+        loading={isClearing}
+        onConfirm={handleClear}
+      />
     </>
   );
 }
 
-function Notification({ notification, onOpen, onMark }) {
+function Notification({ notification, onOpen, onMark, onDelete }) {
   const { type, title, text, link, readAt, createdAt } = notification;
   const Icon = ICONS[type] ?? Bell;
   // Never "in 2 minutes", when the clock of this device is behind
@@ -266,6 +369,15 @@ function Notification({ notification, onOpen, onMark }) {
           Mark as read
         </Button>
       )}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="notification-delete"
+        aria-label={`Delete: ${title}`}
+        onClick={(event) => onDelete(event, notification)}
+      >
+        <Trash2 className="size-4" aria-hidden="true" />
+      </Button>
     </li>
   );
 }

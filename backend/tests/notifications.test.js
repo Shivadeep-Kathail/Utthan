@@ -411,12 +411,14 @@ describe('texts', () => {
   });
 });
 
-describe('reading them', () => {
+describe('reading and deleting them', () => {
   const PATHS = (id) => [
     ['GET', '/notifications'],
     ['GET', '/notifications/unread-count'],
     ['PATCH', '/notifications/read-all'],
     ['PATCH', `/notifications/${id}/read`],
+    ['DELETE', `/notifications/${id}`],
+    ['DELETE', '/notifications'],
   ];
   const make = (user, count = 1, fields = {}) =>
     Notification.create(
@@ -434,6 +436,10 @@ describe('reading them', () => {
     ok(await t.request('GET', `/notifications${query}`, { as })).json;
   const read = (as, id) =>
     t.request('PATCH', `/notifications/${id}/read`, { as });
+  const remove = (as, id) =>
+    t.request('DELETE', `/notifications/${id}`, { as });
+  const clear = (as, query = '') =>
+    t.request('DELETE', `/notifications${query}`, { as });
 
   test('needs a login', async () => {
     const [mine] = await make(donor);
@@ -505,9 +511,73 @@ describe('reading them', () => {
     assert.equal((await list(helper)).data.unread, 1);
   });
 
+  test('deleting one, also twice at once', async () => {
+    const [first, second] = await make(donor, 3);
+    ok(await read(donor, second._id));
+    const results = await Promise.all([
+      remove(donor, first._id),
+      remove(donor, first._id),
+    ]);
+    assert.deepEqual(results.map(({ status }) => status).sort(), [200, 404]);
+    const { data } = results.find(({ status }) => status === 200);
+    assert.deepEqual(data, { unread: 1 });
+
+    const res = ok(await remove(donor, second._id)); // was not unread
+    assert.deepEqual(res.data, { unread: 1 });
+    const left = await list(donor);
+    assert.deepEqual(
+      left.data.notifications.map(({ text }) => text),
+      ['Number 2'],
+    );
+  });
+
+  test("nobody can delete someone else's", async () => {
+    const [theirs] = await make(donor);
+    for (const as of [creator, helper, moderator, admin]) {
+      const res = await remove(as, theirs._id);
+      assert.equal(res.status, 404);
+      assert.doesNotMatch(res.text, /For Donor/);
+      ok(await clear(as));
+      ok(await clear(as, `?recipient=${donor.id}`));
+    }
+    assert.equal((await only()).recipient.toString(), donor.id);
+  });
+
+  test('clearing all, except what came after the last one seen', async () => {
+    await make(helper);
+    await make(donor, 25);
+    const seen = (await list(donor)).data.notifications[0].createdAt;
+    const later = new Date(new Date(seen).getTime() + 1);
+    await make(donor, 2, { createdAt: later });
+
+    const res = ok(await clear(donor, `?until=${seen}`));
+    assert.deepEqual(res.data, { unread: 2 });
+    assert.equal((await list(donor)).total, 2);
+    assert.deepEqual(ok(await clear(donor)).data, { unread: 0 });
+    assert.equal((await list(donor)).total, 0);
+    assert.deepEqual(ok(await clear(donor)).data, { unread: 0 }); // again
+    assert.equal((await list(helper)).total, 1);
+  });
+
+  test('clearing until something that is not a time deletes nothing', async () => {
+    await make(donor);
+    for (const query of [
+      '?until=',
+      '?until=yesterday',
+      '?until[$gte]=2020-01-01',
+      '?until[gte]=2020-01-01',
+      '?until=2099-01-01&until=2099-01-01',
+    ]) {
+      assert.equal((await clear(donor, query)).status, 400, query);
+    }
+    await only();
+  });
+
   test('wrong and unknown ids', async () => {
-    assert.equal((await read(donor, 'nonsense')).status, 400);
-    assert.equal((await read(donor, '64b000000000000000000000')).status, 404);
+    for (const act of [read, remove]) {
+      assert.equal((await act(donor, 'nonsense')).status, 400);
+      assert.equal((await act(donor, '64b000000000000000000000')).status, 404);
+    }
   });
 
   test('newest first, page by page', async () => {

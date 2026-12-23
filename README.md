@@ -50,7 +50,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Participation:** join and leave with one entry per user, a participant cap, and a creator view of participants
 - **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name
 - **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list or on a map. The location is only asked for after a click, and it is never stored
-- **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges, new participants and reached goals; donors hear when a payment is confirmed or a pledge collected; participants hear when a moderator closes a campaign they joined. A bell shows how many are unread, and the dashboard lists them. One about a pledge opens the campaign page at that pledge. They are deleted after 90 days
+- **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges, new participants and reached goals; donors hear when a payment is confirmed or a pledge collected; participants hear when a moderator closes a campaign they joined. A bell shows how many are unread, and the dashboard lists them. One about a pledge opens the campaign page at that pledge. People can delete one or clear all; the rest are deleted after 90 days
 - **Live updates:** the progress on an open campaign page and the notification bell change by themselves, over a WebSocket. After an interruption the page gets the current values again, and without a connection everything still works with a reload
 - **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search
 - **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone donates, and a payment that was made but not yet confirmed is never shown as failed
@@ -209,7 +209,7 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Payments | `/payments` | `POST /create-order` · `POST /verify-payment` |
 | Webhook | `/webhooks/razorpay` | `POST` (signature-verified, raw body) |
 | Goods donations | `/goods-donations` | `POST /campaigns/:slug` · `GET /my` · `GET /campaigns/:slug` · `GET /:id` · `PATCH /:id` · `PATCH /:id/cancel` · `PATCH /:id/collect` |
-| Notifications | `/notifications` | `GET /` · `GET /unread-count` · `PATCH /read-all` · `PATCH /:id/read` (always only your own) |
+| Notifications | `/notifications` | `GET /` · `GET /unread-count` · `PATCH /read-all` · `PATCH /:id/read` · `DELETE /` (all, or with `?until=` those up to that time) · `DELETE /:id` (always only your own) |
 | Uploads | `/upload` | `POST /` (multipart field `image`) |
 | Statistics | `/stats` | `GET /` (public, at most five minutes old) |
 | Admin: statistics | `/admin/stats` | `GET /` (admin, moderator) |
@@ -222,7 +222,7 @@ Live updates use Socket.IO on the same server, over WebSocket only (`/socket.io`
 | --- | --- | --- |
 | `watch` | to the server | The slug of the campaign on the screen, or `null`. Answers `{ watching }`, which is `false` when the campaign isn't public |
 | `progress` | to everyone watching that campaign | `{ slug, status }` with `amountRaised`, `participantCount` or `items`, depending on the type |
-| `notifications` | to that user only | `{ unread, newest }`: how many are unread, and the ID of the newest one |
+| `notifications` | to that user only | `{ unread, total, newest }`: how many are unread, how many there are, and the ID of the newest one |
 
 The campaign lists accept `type`, `category`, `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
 
@@ -329,7 +329,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Twenty-two browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications and the pledges they open, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Twenty-four browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -365,7 +365,7 @@ npm run lint
 - [x] Image upload endpoint that checks the real file content
 - [x] Security middleware and centralized error handling
 - [x] Nearby / within-radius discovery endpoint
-- [x] Stored notifications, deleted after 90 days
+- [x] Stored notifications, deleted by their owner or after 90 days
 - [x] Live progress and notifications with Socket.IO
 - [ ] Gemini Vision trust scorer
 - [ ] Auto-tagger and personalized feed

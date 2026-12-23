@@ -3371,7 +3371,7 @@ span.nearby-marker,
     font-weight: 700;
 }
 
-/* The link covers the whole row, except for the button */
+/* The link covers the whole row, except for the buttons */
 .notification-link::after {
     content: '';
     position: absolute;
@@ -3396,9 +3396,19 @@ span.nearby-marker,
     color: var(--muted-foreground);
 }
 
-.notification-mark {
+.notification-mark,
+.notification-delete {
     position: relative;
     z-index: 1;
+}
+
+.notification-delete {
+    flex-shrink: 0;
+    color: var(--muted-foreground);
+}
+
+.notification-delete:hover {
+    color: var(--destructive);
 }
 
 @media (max-width: 640px) {
@@ -3406,11 +3416,13 @@ span.nearby-marker,
         flex-wrap: wrap;
     }
 
+    /* Icon, text and delete button in one row, "Mark as read" below them */
     .notification-body {
-        flex-basis: calc(100% - 3rem);
+        flex-basis: calc(100% - 6rem);
     }
 
     .notification-mark {
+        order: 1;
         margin-left: 2.375rem;
     }
 }

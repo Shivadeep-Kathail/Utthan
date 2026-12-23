@@ -5,7 +5,9 @@ export const NotificationsContext = createContext(null);
 
 /**
  *   unread  the number for the bell
- *   newest  the id of the newest one, when the live connection told us
+ *   latest  { newest, total } from the live connection, null until it told us:
+ *           the id of the newest one (null when there are none), and how many
+ *           there are
  *   track   wrap a request from notifications.api.js in this, so that its
  *           answer also updates that number
  */

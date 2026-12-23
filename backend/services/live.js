@@ -2,7 +2,8 @@
  * Live updates: open pages are told what has changed, over a WebSocket.
  *
  *   progress       the totals of the campaign somebody is looking at
- *   notifications  how many unread ones a user has, and the id of the newest
+ *   notifications  how many a user has and how many are unread, and the id of
+ *                  the newest
  *
  * A message always has the current values, never "5 more". So nothing is lost
  * when one doesn't arrive: a page that reconnects gets the values of that
@@ -70,18 +71,19 @@ exports.campaignChanged = sender('progress', campaignRoom, (id) =>
   progress.read(id),
 );
 
-/** Call this after adding notifications for a user, or marking them read. */
+/** Call this after adding, reading or deleting notifications of a user. */
 exports.notificationsChanged = sender(
   'notifications',
   userRoom,
   async (userId) => {
-    const [unread, newest] = await Promise.all([
+    const [unread, total, newest] = await Promise.all([
       Notification.countDocuments({ recipient: userId, readAt: null }),
+      Notification.countDocuments({ recipient: userId }),
       Notification.findOne({ recipient: userId })
         .sort('-createdAt -_id')
         .select('_id'),
     ]);
-    return { unread, newest: newest?._id ?? null };
+    return { unread, total, newest: newest?._id ?? null };
   },
 );
 

@@ -17,7 +17,7 @@ const REASON_MIN = 10;
 const REASON_MAX = 500;
 
 /**
- * Confirmation dialog for admin actions.
+ * Confirmation dialog for admin actions, and for clearing all notifications.
  *
  * - subject:       what the action applies to, as { label, name }
  * - children:      extra fields; use `disabled` while they are incomplete
