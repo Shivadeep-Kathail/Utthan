@@ -46,6 +46,7 @@ function NotificationsTab() {
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   // Hidden at once, and also when an older answer still has them
   const [deleted, setDeleted] = useState(() => new Set());
+  const [deletingCount, setDeletingCount] = useState(0); // not saved yet
   // The question before clearing all, about the ones there were at that moment
   const [question, setQuestion] = useState({ isOpen: false });
   const [isClearing, setIsClearing] = useState(false);
@@ -117,8 +118,10 @@ function NotificationsTab() {
     return () => clearTimeout(timer);
   }, [hiddenCount, hasNextPage, reload]);
 
-  // Nothing is left on the last page
-  const isPageEmpty = result?.page === page && shown.length === 0;
+  // Nothing is left on the last page. The page before is loaded once the last
+  // one is really deleted, or it would still count it.
+  const isPageEmpty =
+    result?.page === page && shown.length === 0 && deletingCount === 0;
   useEffect(() => {
     if (isPageEmpty && page > 1) setPage(page - 1);
   }, [isPageEmpty, page]);
@@ -174,12 +177,15 @@ function NotificationsTab() {
     (next ?? row.closest('[role="tabpanel"]')).focus();
 
     setDeleted((ids) => new Set(ids).add(_id));
+    setDeletingCount((count) => count + 1);
     try {
       await track(deleteNotification(_id));
     } catch (err) {
       if (err.status === 404) return; // already deleted in another tab
       setDeleted((ids) => new Set([...ids].filter((id) => id !== _id)));
       toast.error(err.message);
+    } finally {
+      setDeletingCount((count) => count - 1);
     }
   };
 

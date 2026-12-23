@@ -15,6 +15,7 @@ const AppError = require('../utils/appError');
 const { ADDRESS, getMessage } = require('../utils/maxLength');
 const { closeIfComplete } = require('./campaignLifecycle');
 const { countPledged, toKey } = require('./campaignProgress');
+const { findVisible } = require('./campaignAccess');
 const live = require('./live');
 const notifications = require('./notifications');
 
@@ -111,7 +112,7 @@ const reserve = async (campaign, totals, session, except) => {
   });
 };
 
-exports.create = async (slug, donorId, body) => {
+exports.create = async (slug, donor, body) => {
   const totals = readItems(body?.items);
   const address = readAddress(body.address);
   const preferredCollectionDate = readCollectionDate(
@@ -119,10 +120,7 @@ exports.create = async (slug, donorId, body) => {
   );
 
   const pledge = await mongoose.connection.transaction(async (session) => {
-    const campaign = await Campaign.findOne({
-      slug,
-      isDeleted: false,
-    }).session(session);
+    const campaign = await findVisible(slug, donor, { session });
     requireOpen(campaign);
     if (campaign.type !== 'goods-donation') {
       throw new AppError(
@@ -130,14 +128,14 @@ exports.create = async (slug, donorId, body) => {
         400,
       );
     }
-    if (campaign.creator.equals(donorId)) {
+    if (campaign.creator.equals(donor._id)) {
       throw new AppError('You cannot pledge to your own campaign.', 400);
     }
 
     const [created] = await GoodsDonation.create(
       [
         {
-          donor: donorId,
+          donor: donor._id,
           campaign: campaign._id,
           address,
           items: await reserve(campaign, totals, session),

@@ -41,6 +41,7 @@ describe('editing a live campaign', () => {
         saved.moderationHistory.map((h) => [h.action, h.from, h.to]),
         [['edit', 'active', 'pending']],
       );
+      assert.deepEqual([...saved.moderationHistory[0].changed], [field]);
       const page = await t.request('GET', `/campaign/${campaign.slug}`);
       assert.equal(page.status, 404);
     });
@@ -108,6 +109,28 @@ describe('editing a live campaign', () => {
     assert.equal(saved.status, 'active');
     assert.equal(saved.payoutDetails.upiId, 'other@testbank');
     assert.equal(saved.location.address, 'Mumbai');
+  });
+
+  test('moderators can see who changed the payout details or location', async () => {
+    const campaign = await t.makeCampaign(creator);
+    await edit(campaign, {
+      payoutDetails: { method: 'upi', upiId: 'other@testbank' },
+      location: { coordinates: [72.87, 19.07], address: 'Mumbai' },
+    });
+    const res = await t.request('GET', `/admin/campaigns/${campaign._id}`, {
+      as: moderator,
+    });
+    const history = res.data.campaign.moderationHistory;
+    assert.deepEqual(
+      history.map((h) => [h.action, h.from, h.to, h.by.name]),
+      [['edit', 'active', 'active', creator.name]],
+    );
+    assert.deepEqual(history[0].changed.toSorted(), [
+      'location',
+      'payoutDetails',
+    ]);
+    // Which details changed, but not what they are
+    assert.doesNotMatch(res.text, /testbank/);
   });
 
   test('money and participants are kept while it is reviewed again', async () => {
@@ -202,8 +225,53 @@ describe('editing in other states', () => {
       assert.equal(saved.status, status);
       assert.equal(saved.title, campaign.title);
       assert.equal(saved.payoutDetails.upiId, 'other@testbank');
+      assert.deepEqual(
+        saved.moderationHistory.map((h) => [h.action, h.from, h.to]),
+        [['edit', status, status]],
+      );
     });
   }
+
+  const BANK = {
+    method: 'bank',
+    accountHolderName: 'Asha Rao',
+    accountNumber: '123456789012',
+    ifsc: 'HDFC0001234',
+  };
+  for (const [name, payoutDetails, sent] of [
+    ['UPI', t.UPI, { ...t.UPI, accountHolderName: '', ifsc: '' }],
+    ['bank', BANK, { ...BANK, ifsc: ' hdfc0001234 ', upiId: 'old@testbank' }],
+  ]) {
+    test(`saving unchanged ${name} details is not an edit`, async () => {
+      const campaign = await t.makeCampaign(creator, {
+        status: 'pending',
+        payoutDetails,
+      });
+      const body = { title: campaign.title, payoutDetails: sent };
+      for (const as of [creator, admin]) {
+        const res = await edit(campaign, body, as);
+        assert.equal(res.status, 200, res.text);
+      }
+      assert.equal((await reload(campaign)).moderationHistory.length, 0);
+      // The moderator who has it open can still approve it
+      const res = await t.request(
+        'PATCH',
+        `/admin/campaigns/${campaign._id}/approve`,
+        { as: moderator, body: { reviewedAt: campaign.updatedAt } },
+      );
+      assert.equal(res.status, 200, res.text);
+    });
+  }
+
+  test('older payout details that are no longer valid do not block other changes', async () => {
+    const campaign = await t.makeCampaign(creator, { status: 'pending' });
+    await t.Campaign.collection.updateOne(
+      { _id: campaign._id },
+      { $set: { payoutDetails: { method: 'upi', upiId: 'not valid' } } },
+    );
+    const res = await edit(campaign, { title: KEY_CHANGES.title });
+    assert.equal(res.status, 200, res.text);
+  });
 
   test('older campaigns without payout details can be edited', async () => {
     const campaign = await t.makeCampaign(creator, { status: 'pending' });

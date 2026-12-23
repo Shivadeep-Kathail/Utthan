@@ -2750,6 +2750,17 @@ span.nearby-marker,
     display: block;
 }
 
+.image-upload-missing {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 12rem;
+    padding: 1.5rem 3rem;
+    text-align: center;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+}
+
 .image-upload-remove {
     position: absolute;
     top: 0.5rem;
@@ -2762,7 +2773,7 @@ span.nearby-marker,
     border-radius: 50%;
     border: none;
     background: color-mix(in oklch, var(--foreground) 70%, transparent);
-    color: white;
+    color: var(--background);
     cursor: pointer;
     transition: background-color 0.15s ease, transform 0.15s ease;
     backdrop-filter: blur(4px);

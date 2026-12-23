@@ -189,15 +189,19 @@ const campaignSchema = z.preprocess(
         return true;
       },
       { message: 'At least one item is required', path: ['items'] },
-    )
-    .refine(
-      (data) => {
-        if (data.type !== 'fundraising') return true;
-        return data.payoutDetails != null;
-      },
-      { message: 'Payout details are required for fundraising campaigns', path: ['payoutDetails'] },
     ),
 );
+
+/**
+ * Used when the saved payout details could not be loaded. Fields that are
+ * still empty then mean "keep them", so they are neither checked nor sent.
+ */
+const keepUnknownPayoutSchema = z.preprocess((values) => {
+  const { method: _, ...fields } = values.payoutDetails;
+  return Object.values(fields).some((text) => text?.trim())
+    ? values
+    : { ...values, payoutDetails: undefined };
+}, campaignSchema);
 
 /**
  * Extra rules for a new campaign. The goal can't be changed afterwards, so
@@ -320,6 +324,7 @@ function buildDefaults(initialData) {
  * - onSubmit:    async (validatedData) => void
  * - isSubmitting: boolean
  * - payoutOnly:  show and submit only the payout details (edit mode)
+ * - payoutUnknown: the saved payout details could not be loaded (edit mode)
  * - note:        text under the submit button
  */
 function CampaignForm({
@@ -328,10 +333,12 @@ function CampaignForm({
   onSubmit,
   isSubmitting,
   payoutOnly = false,
+  payoutUnknown = false,
   note,
 }) {
   const isEdit = mode === 'edit';
-  const schema = isEdit ? campaignSchema : newCampaignSchema;
+  const editSchema = payoutUnknown ? keepUnknownPayoutSchema : campaignSchema;
+  const schema = isEdit ? editSchema : newCampaignSchema;
 
   const {
     register,

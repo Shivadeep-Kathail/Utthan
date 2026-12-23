@@ -187,7 +187,7 @@ function AdminCampaignsPage() {
                   <CampaignRow
                     key={campaign._id}
                     campaign={campaign}
-                    role={user?.role}
+                    user={user}
                     onAction={askToConfirm}
                     onReview={() => setReviewId(campaign._id)}
                   />
@@ -228,7 +228,7 @@ function AdminCampaignsPage() {
       {reviewId && (
         <CampaignReviewDialog
           campaignId={reviewId}
-          role={user?.role}
+          user={user}
           onClose={() => setReviewId(null)}
           onAction={askToConfirm}
         />
@@ -262,7 +262,7 @@ function CampaignTable({ children }) {
 }
 
 /** Campaign table row */
-function CampaignRow({ campaign, role, onAction, onReview }) {
+function CampaignRow({ campaign, user, onAction, onReview }) {
   const badge = CAMPAIGN_STATUS[campaign.status] ?? CAMPAIGN_STATUS.pending;
 
   return (
@@ -311,7 +311,7 @@ function CampaignRow({ campaign, role, onAction, onReview }) {
           >
             <Eye className="size-4" />
           </Button>
-          {getValidActions(campaign, role).map((name) => {
+          {getValidActions(campaign, user).map((name) => {
             const { icon: Icon, label, destructive } = ACTIONS[name];
             return (
               <Button

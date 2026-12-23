@@ -59,6 +59,11 @@ export function ImageUpload({ value, onChange, onUploadingChange, error }) {
             address={value}
             alt="Campaign cover preview"
             className="image-upload-preview"
+            fallback={
+              <p className="image-upload-missing">
+                This image can&apos;t be shown. Remove it to choose another one.
+              </p>
+            }
           />
           <button
             type="button"

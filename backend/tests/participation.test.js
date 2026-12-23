@@ -69,9 +69,14 @@ describe('joining', () => {
     assert.equal((await join(deleted, person)).status, 404);
     const money = await t.makeCampaign(creator);
     assert.equal((await join(money, person)).status, 400);
-    for (const status of ['pending', 'flagged', 'rejected', 'closed']) {
+    for (const [status, answer] of [
+      ['pending', 404],
+      ['flagged', 404],
+      ['rejected', 404],
+      ['closed', 400],
+    ]) {
       const campaign = await drive(5, { status });
-      assert.equal((await join(campaign, person)).status, 400);
+      assert.equal((await join(campaign, person)).status, answer, status);
       assert.deepEqual(await counts(campaign), [0, 0]);
     }
   });
@@ -87,6 +92,21 @@ describe('leaving', () => {
     );
     assert.deepEqual(tally(results), { 200: 1, 409: 3 });
     assert.deepEqual(await counts(campaign), [1, 1]);
+  });
+
+  test('is still possible when the campaign was hidden', async () => {
+    const campaign = await drive(5);
+    const [person] = people;
+    await join(campaign, person);
+    await t.Campaign.updateOne({ _id: campaign._id }, { status: 'flagged' });
+    const path = `/campaign/${campaign.slug}/participation`;
+    const res = await t.request('GET', path, { as: person });
+    assert.equal(res.data?.joined, true, res.text);
+    assert.equal((await leave(campaign, person)).status, 200);
+    assert.deepEqual(await counts(campaign), [0, 0]);
+    // From now on it is hidden from them, too
+    assert.equal((await leave(campaign, person)).status, 404);
+    assert.equal((await t.request('GET', path, { as: person })).status, 404);
   });
 
   test('frees the place for someone else', async () => {

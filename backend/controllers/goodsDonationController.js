@@ -1,5 +1,5 @@
 const GoodsDonation = require('../models/GoodsDonationModel');
-const Campaign = require('../models/campaignModel');
+const { findVisible } = require('../services/campaignAccess');
 const AppError = require('../utils/appError');
 const withCampaign = require('../utils/withCampaign');
 const goodsPledges = require('../services/goodsPledges');
@@ -7,7 +7,7 @@ const goodsPledges = require('../services/goodsPledges');
 exports.createGoodsDonation = async (req, res, next) => {
   const donation = await goodsPledges.create(
     req.params.slug,
-    req.user.id,
+    req.user,
     req.body,
   );
 
@@ -67,13 +67,7 @@ exports.getGoodsDonation = async (req, res, next) => {
 };
 
 exports.viewCampaignGoodsDonations = async (req, res, next) => {
-  const campaign = await Campaign.findOne({
-    slug: req.params.slug,
-    isDeleted: false,
-  });
-  if (!campaign) {
-    return next(new AppError('Campaign not found.', 404));
-  }
+  const campaign = await findVisible(req.params.slug, req.user);
   if (!campaign.creator.equals(req.user.id) && req.user.role !== 'admin') {
     return next(
       new AppError(

@@ -89,7 +89,10 @@ function MyCampaignsTab() {
     if (!deleteTarget) return;
     setIsDeleting(true);
     try {
-      await deleteCampaign(deleteTarget.slug);
+      await deleteCampaign(deleteTarget.slug).catch((err) => {
+        // Already deleted, in another tab for example
+        if (err.code !== 'NOT_FOUND') throw err;
+      });
       // Remove from local list immediately — no refetch needed
       setCampaigns((prev) =>
         prev.filter((c) => c.slug !== deleteTarget.slug),

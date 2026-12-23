@@ -1,5 +1,4 @@
 const Campaign = require('../models/campaignModel');
-const Donation = require('../models/donationModel');
 const AppError = require('../utils/appError');
 const ApiFeatures = require('../utils/apiFeatures');
 const lifecycle = require('../services/campaignLifecycle');
@@ -142,40 +141,7 @@ exports.restoreCampaign = async (req, res) => {
 };
 
 // Permanently Delete Campaign (admins only, see the route)
-exports.permanentlyDeleteCampaign = async (req, res, next) => {
-  const campaign = await Campaign.findById(req.params.id);
-  if (!campaign) {
-    return next(new AppError('No campaign found!', 404));
-  }
-  if (!campaign.isDeleted) {
-    return next(
-      new AppError('Only deleted campaigns can be permanently deleted.', 409),
-    );
-  }
-
-  const receivedMoney = await Donation.exists({
-    campaign: campaign._id,
-    status: { $in: ['captured', 'refunded'] },
-  });
-  if (receivedMoney) {
-    return next(
-      new AppError(
-        'This campaign has received donations, so its record must be kept.',
-        409,
-      ),
-    );
-  }
-
-  // Still deleted? It may have been restored since it was loaded.
-  const { deletedCount } = await Campaign.deleteOne({
-    _id: campaign._id,
-    isDeleted: true,
-  });
-  if (deletedCount === 0) {
-    return next(
-      new AppError('Only deleted campaigns can be permanently deleted.', 409),
-    );
-  }
-
+exports.permanentlyDeleteCampaign = async (req, res) => {
+  await lifecycle.purge(req.params.id);
   res.status(204).end();
 };

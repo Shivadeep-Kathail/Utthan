@@ -6,11 +6,12 @@
  *              closed (close, or goal reached), pending (creator edit)
  *   flagged  → active (reinstate), rejected (reject)
  *   rejected → pending (creator edit)
- *   any      → deleted (delete) → pending (restore)
+ *   any      → deleted (delete) → pending (restore), erased (purge)
  *
  * Approving or reinstating a campaign that has already received everything it
  * asked for closes it straight away. Both are refused while the creator's
- * account is deactivated, because nobody would be running the campaign.
+ * account is deactivated, because nobody would be running the campaign, and to
+ * the creator themselves: someone else has to look at it first.
  *
  * Each change is a single database update that also requires the campaign to
  * still be in the state we checked. If two people act at the same moment, one
@@ -18,6 +19,7 @@
  */
 const mongoose = require('mongoose');
 const Campaign = require('../models/campaignModel');
+const Donation = require('../models/donationModel');
 const User = require('../models/userModel');
 const AppError = require('../utils/appError');
 const live = require('./live');
@@ -25,6 +27,10 @@ const notifications = require('./notifications');
 
 const REASON_MIN = 10;
 const REASON_MAX = 500;
+
+// How long a payment can still arrive after it was started. Razorpay reports
+// one again for 24 hours, and a payment window can be open for a while.
+const PAYMENT_WINDOW = 48 * 60 * 60 * 1000;
 
 const TRANSITIONS = {
   approve: { from: ['pending'], to: 'active', done: 'approved' },
@@ -175,9 +181,16 @@ exports.moderate = async (action, id, userId, { reason, reviewedAt } = {}) => {
     );
   }
 
+  const goesLive = to === 'active';
+  if (goesLive && campaign.creator.equals(userId)) {
+    throw new AppError(
+      `Your own campaign has to be ${done} by another moderator or admin.`,
+      403,
+    );
+  }
+
   const { updated, closed } = await mongoose.connection.transaction(
     async (session) => {
-      const goesLive = to === 'active';
       if (goesLive) await requireActiveCreator(campaign.creator, done, session);
       return {
         updated: await updateIfUnchanged(
@@ -222,6 +235,43 @@ exports.restore = async (id, userId) => {
     { action: 'restore', from: 'deleted', to: 'pending', by: userId },
   );
 };
+
+/**
+ * Erase a deleted campaign for good, unless money was or may still be given.
+ *
+ * A payment writes to its campaign, so one at the same moment conflicts with
+ * this. MongoDB then retries the second one, which sees the first.
+ */
+exports.purge = (id) =>
+  mongoose.connection.transaction(async (session) => {
+    const campaign = await Campaign.findById(id).session(session);
+    if (!campaign) throw new AppError('No campaign found!', 404);
+    if (!campaign.isDeleted) {
+      throw new AppError(
+        'Only deleted campaigns can be permanently deleted.',
+        409,
+      );
+    }
+
+    const hasDonation = (filter) =>
+      Donation.exists({ campaign: campaign._id, ...filter }).session(session);
+    if (await hasDonation({ status: { $in: ['captured', 'refunded'] } })) {
+      throw new AppError(
+        'This campaign has received donations, so its record must be kept.',
+        409,
+      );
+    }
+    const started = { $gt: new Date(Date.now() - PAYMENT_WINDOW) };
+    if (await hasDonation({ createdAt: started })) {
+      throw new AppError(
+        'Someone may still be paying for this campaign. Please try again in two days.',
+        409,
+      );
+    }
+
+    // Restoring it at the same moment conflicts as well
+    await Campaign.deleteOne({ _id: campaign._id }, { session });
+  });
 
 /**
  * Hide a user's live campaigns when their account is deactivated, so nobody

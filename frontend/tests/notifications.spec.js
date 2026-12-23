@@ -149,6 +149,11 @@ test('deleting notifications one by one', async ({ openAs }) => {
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(items).toHaveCount(2);
   await expect(items.last()).toContainText('Campaign approved');
+  // Also when the server needs a moment to delete them
+  await page.route('**/api/notifications/*', async (route) => {
+    if (route.request().method() === 'DELETE') await page.waitForTimeout(700);
+    await route.fallback();
+  });
   await remove(items.last()).press('Enter');
   await expect(items).toHaveCount(1);
   await expect(items).toBeFocused(); // the keyboard keeps its place
@@ -203,8 +208,8 @@ test('a session that ended does not interrupt reading a public page', async ({ o
     page.waitForResponse((res) => res.url().includes('/notifications/unread-count'));
 
   // End the session on a public page. The dashboard would ask for a new login.
-  const [counted] = await Promise.all([nextCount(), page.goto('/')]);
-  expect(counted.status()).toBe(200);
+  await page.goto('/', { waitUntil: 'commit' }); // no more answers for the page before
+  expect((await nextCount()).status()).toBe(200);
   await page.context().clearCookies();
 
   // The bell looks again after a minute

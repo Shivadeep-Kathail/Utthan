@@ -1,5 +1,5 @@
 const Donation = require('../models/donationModel');
-const Campaign = require('../models/campaignModel');
+const { findVisible } = require('../services/campaignAccess');
 const ApiFeatures = require('../utils/apiFeatures');
 const AppError = require('../utils/appError');
 const filterObject = require('../utils/filterObj');
@@ -113,13 +113,7 @@ exports.getSingleDonation = async (req, res, next) => {
 };
 
 exports.viewDonations = async (req, res, next) => {
-  const campaign = await Campaign.findOne({
-    slug: req.params.slug,
-    isDeleted: false,
-  });
-  if (!campaign) {
-    return next(new AppError('Campaign not found.', 404));
-  }
+  const campaign = await findVisible(req.params.slug, req.user);
   if (!campaign.creator.equals(req.user.id) && req.user.role !== 'admin') {
     return next(
       new AppError(

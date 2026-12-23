@@ -126,6 +126,33 @@ export async function createCampaign(page, title, type, fields = {}) {
   return (await created.json()).data.campaign;
 }
 
+export const PHOTO = {
+  name: 'photo.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==',
+    'base64',
+  ),
+};
+
+/** Open the page for a new fundraiser and fill in everything it needs. */
+export async function fillNewCampaign(
+  page, title, description = 'A description that is long enough. '.repeat(3),
+) {
+  await page.goto('/create-campaign');
+  await page.getByLabel('Campaign Title').fill(title);
+  await page.getByLabel('Description').fill(description);
+  await page.getByLabel('Category').click();
+  await page.getByRole('option', { name: 'Education' }).click();
+  await page.getByLabel('Amount Needed').fill('500');
+  await page.getByLabel('UPI ID').fill('creator@testbank');
+  await page.getByLabel('Cover Image').setInputFiles(PHOTO);
+  await expect(page.getByAltText('Campaign cover preview')).toBeVisible();
+  await page.getByLabel('Campaign Location').fill('Nagpur');
+  await page.getByLabel('Campaign Location').press('Enter');
+  await page.getByRole('button', { name: 'Nagpur, India' }).click();
+}
+
 /** Sign up someone only this test uses, and open the website as them. */
 export async function openNewcomer(openAs, name) {
   const page = await openAs();

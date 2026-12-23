@@ -96,16 +96,19 @@ const ACTIONS_BY_STATUS = {
   closed: ['delete'],
 };
 
-// Refused while the creator's account is deactivated
-const NEEDS_ACTIVE_CREATOR = ['approve', 'reinstate'];
+// Refused while the creator's account is deactivated, and to the creator
+const GOES_LIVE = ['approve', 'reinstate'];
+
+export const isOwn = (campaign, user) =>
+  Boolean(user) && campaign.creator?._id === user._id;
 
 /** Names of the actions this user can take on this campaign. */
-export function getValidActions(campaign, role) {
+export function getValidActions(campaign, user) {
   if (campaign.isDeleted) {
-    return role === 'admin' ? ['restore', 'purge'] : ['restore'];
+    return user?.role === 'admin' ? ['restore', 'purge'] : ['restore'];
   }
   const actions = ACTIONS_BY_STATUS[campaign.status] ?? [];
-  return campaign.creator?.isDeleted
-    ? actions.filter((name) => !NEEDS_ACTIVE_CREATOR.includes(name))
+  return campaign.creator?.isDeleted || isOwn(campaign, user)
+    ? actions.filter((name) => !GOES_LIVE.includes(name))
     : actions;
 }

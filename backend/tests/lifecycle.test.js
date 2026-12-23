@@ -21,6 +21,8 @@ const act = (campaign, action, as = moderator, body = { reason: REASON }) =>
     as,
     body,
   });
+const remove = (campaign, as) =>
+  t.request('DELETE', `/admin/campaigns/${campaign._id}`, { as });
 const reload = (campaign) =>
   t.Campaign.findById(campaign._id).select('+moderationHistory');
 
@@ -326,9 +328,6 @@ describe('two people at once', () => {
 });
 
 describe('deleting and restoring', () => {
-  const remove = (campaign, as) =>
-    t.request('DELETE', `/admin/campaigns/${campaign._id}`, { as });
-
   test('soft delete, then restore to pending', async () => {
     const campaign = await t.makeCampaign(creator, { status: 'closed' });
     assert.equal((await act(campaign, 'restore')).status, 409);
@@ -397,6 +396,91 @@ describe('deleting and restoring', () => {
       });
       assert.equal((await remove(campaign, admin)).status, 409);
       assert.ok(await reload(campaign));
+    }
+  });
+});
+
+describe('erasing a campaign someone is paying for', () => {
+  const HOUR = 3600 * 1000;
+  const orderFor = async (campaign, status, hoursAgo) => {
+    const order = { id: `order_${campaign._id}`, amount: 500, currency: 'INR' };
+    await t.Donation.collection.insertOne({
+      donor: new t.mongoose.Types.ObjectId(stranger.id),
+      campaign: campaign._id,
+      amount: 5,
+      currency: 'INR',
+      status,
+      razorpayOrderId: order.id,
+      createdAt: new Date(Date.now() - hoursAgo * HOUR),
+    });
+    return order;
+  };
+
+  for (const status of ['created', 'failed']) {
+    test(`waits while a ${status} payment can still arrive`, async () => {
+      const recent = await t.makeCampaign(creator, { isDeleted: true });
+      await orderFor(recent, status, 47);
+      const res = await remove(recent, admin);
+      assert.equal(res.status, 409, res.text);
+      assert.match(res.json.message, /still be paying/);
+      assert.ok(await reload(recent));
+
+      const old = await t.makeCampaign(creator, { isDeleted: true });
+      await orderFor(old, status, 49);
+      assert.equal((await remove(old, admin)).status, 204);
+    });
+  }
+
+  test('a payment at the last moment stops it', async (context) => {
+    const campaign = await t.makeCampaign(creator, { isDeleted: true });
+    const order = await orderFor(campaign, 'created', 49);
+    // It arrives after the check for payments, just before the deletion
+    const { deleteOne } = t.Campaign;
+    let paid;
+    context.mock.method(t.Campaign, 'deleteOne', function (...args) {
+      const erase = () => deleteOne.apply(this, args);
+      if (paid) return erase();
+      return t.verifyPayment(stranger, order).then((res) => {
+        paid = res;
+        return erase();
+      });
+    });
+    const res = await remove(campaign, admin);
+    assert.equal(paid.status, 200, paid.text);
+    assert.equal(res.status, 409, res.text);
+    assert.equal((await reload(campaign)).amountRaised, 5);
+  });
+});
+
+describe('your own campaign', () => {
+  for (const [role, action, status] of [
+    ['moderator', 'approve', 'pending'],
+    ['admin', 'approve', 'pending'],
+    ['moderator', 'reinstate', 'flagged'],
+    ['admin', 'reinstate', 'flagged'],
+  ]) {
+    test(`${role}: cannot ${action} it, but someone else can`, async () => {
+      const own = role === 'admin' ? admin : moderator;
+      const other = role === 'admin' ? moderator : admin;
+      const campaign = await t.makeCampaign(own, { status });
+      const res = await act(campaign, action, own);
+      assert.equal(res.status, 403, res.text);
+      assert.match(res.json.message, /your own campaign/i);
+      const saved = await reload(campaign);
+      assert.equal(saved.status, status);
+      assert.equal(saved.moderationHistory.length, 0);
+      assert.equal((await act(campaign, action, other)).status, 200);
+    });
+  }
+
+  test('it can still be flagged, closed, deleted and restored', async () => {
+    for (const action of ['flag', 'close', 'soft-delete']) {
+      const campaign = await t.makeCampaign(moderator);
+      const res = await act(campaign, action, moderator);
+      assert.equal(res.status, 200, res.text);
+      if (action !== 'soft-delete') continue;
+      const back = await act(campaign, 'restore', moderator);
+      assert.equal(back.data.campaign.status, 'pending');
     }
   });
 });

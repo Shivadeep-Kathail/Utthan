@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { ACTIONS, getValidActions } from '@/components/admin/campaignActions';
+import { ACTIONS, getValidActions, isOwn } from '@/components/admin/campaignActions';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { CAMPAIGN_STATUS } from '@/utils/campaigns';
 import { formatCurrency, formatDateTime, formatLabel } from '@/utils/format';
@@ -82,6 +82,17 @@ const HISTORY_LABELS = {
   resubmit: 'Edited and resubmitted',
 };
 
+/** What the fields of a campaign are called there */
+const FIELD_LABELS = {
+  title: 'title',
+  description: 'description',
+  category: 'category',
+  coverImage: 'cover image',
+  images: 'gallery',
+  location: 'location',
+  payoutDetails: 'payout details',
+};
+
 /** Who changed the campaign's status, when and why. Newest first. */
 function History({ entries }) {
   if (!entries?.length) return null;
@@ -101,6 +112,12 @@ function History({ entries }) {
                 by {entry.by?.name ?? 'a deleted user'} · {formatDateTime(entry.at)}
               </span>
             </p>
+            {entry.changed?.length > 0 && (
+              <p className="text-muted-foreground">
+                Changed:{' '}
+                {entry.changed.map((field) => FIELD_LABELS[field] ?? field).join(', ')}
+              </p>
+            )}
             {entry.reason && (
               <p className="break-words whitespace-pre-wrap text-muted-foreground">
                 {entry.reason}
@@ -123,12 +140,12 @@ function History({ entries }) {
  * For fundraising campaigns, admins also see the payout details. Moderators
  * don't have access to them. They are never logged or cached.
  */
-function CampaignReviewDialog({ campaignId, role, onClose, onAction }) {
+function CampaignReviewDialog({ campaignId, user, onClose, onAction }) {
   const [campaign, setCampaign] = useState(null);
   const [error, setError] = useState(null);
   const [payout, setPayout] = useState({ loading: true });
 
-  const isAdmin = role === 'admin';
+  const isAdmin = user?.role === 'admin';
   const isFundraising = campaign?.type === 'fundraising';
 
   useEffect(() => {
@@ -216,6 +233,12 @@ function CampaignReviewDialog({ campaignId, role, onClose, onAction }) {
               {campaign.creator?.isDeleted && ['pending', 'flagged'].includes(campaign.status) && (
                 <p className="text-sm text-muted-foreground">
                   This campaign can&apos;t go live until an admin recovers the account.
+                </p>
+              )}
+              {isOwn(campaign, user) && ['pending', 'flagged'].includes(campaign.status) && (
+                <p className="text-sm text-muted-foreground">
+                  This is your own campaign, so another moderator or admin has
+                  to {campaign.status === 'pending' ? 'approve' : 'reinstate'} it.
                 </p>
               )}
             </div>
@@ -331,7 +354,7 @@ function CampaignReviewDialog({ campaignId, role, onClose, onAction }) {
 
         <DialogFooter className="sticky -bottom-4 flex-row flex-wrap justify-end bg-muted">
           {campaign &&
-            getValidActions(campaign, role).map((name) => (
+            getValidActions(campaign, user).map((name) => (
               <Button
                 key={name}
                 variant={ACTIONS[name].destructive ? 'destructive' : 'default'}

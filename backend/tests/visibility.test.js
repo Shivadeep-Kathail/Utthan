@@ -205,6 +205,51 @@ describe('campaign page', () => {
     }
   });
 
+  test('nothing else tells a stranger that a hidden campaign exists', async () => {
+    const requests = [
+      ['GET', '/campaign/SLUG/participation'],
+      ['GET', '/campaign/SLUG/participants'],
+      ['GET', '/campaign/SLUG/donations'],
+      ['GET', '/campaign/SLUG/payout-details'],
+      ['GET', '/goods-donations/campaigns/SLUG'],
+      ['POST', '/campaign/SLUG/join'],
+      ['DELETE', '/campaign/SLUG/leave'],
+      ['PATCH', '/campaign/SLUG', { title: 'A title of someone else' }],
+      ['DELETE', '/campaign/SLUG'],
+      [
+        'POST',
+        '/goods-donations/campaigns/SLUG',
+        {
+          items: [{ item: 'Rice', quantity: 1 }],
+          address: 'Nagpur',
+          preferredCollectionDate: new Date(Date.now() + 864e5),
+        },
+      ],
+    ];
+    for (const type of ['fundraising', 'participation', 'goods-donation']) {
+      for (const status of ['pending', 'flagged', 'rejected']) {
+        const hidden = await t.makeCampaign(creator, {
+          title: `A ${status} ${type} campaign`,
+          type,
+          status,
+        });
+        for (const [method, path, body] of requests) {
+          const ask = (slug) =>
+            t.request(method, path.replace('SLUG', slug), {
+              as: stranger,
+              body,
+            });
+          const [found, missing] = [
+            await ask(hidden.slug),
+            await ask('nothing-here'),
+          ];
+          assert.equal(found.status, 404, `${status} ${method} ${path}`);
+          assert.equal(found.text, missing.text);
+        }
+      }
+    }
+  });
+
   test('a broken or outdated login cookie still shows public pages', async () => {
     const bad = { token: 'not.a.token' };
     assert.equal((await open('active', bad)).status, 200);

@@ -6,6 +6,7 @@ import { PenLine, AlertCircle } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getCampaignBySlug, updateCampaign, getPayoutDetails } from '@/api/campaigns.api';
 import { CampaignForm } from '@/components/campaigns/CampaignForm';
+import { useNavigateWhileOpen } from '@/hooks/useNavigateWhileOpen';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -59,12 +60,12 @@ function EditCampaignPage() {
  * Admins editing someone else's campaign don't trigger a review.
  */
 function EditCampaign({ slug }) {
-  const navigate = useNavigate();
+  const navigate = useNavigateWhileOpen();
   const { user } = useAuth();
   const [campaign, setCampaign] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  const [payoutLoadError, setPayoutLoadError] = useState(null);
+  const [isPayoutUnknown, setIsPayoutUnknown] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form data waiting for the creator to confirm a new review
@@ -84,11 +85,7 @@ function EditCampaign({ slug }) {
             const payoutRes = await getPayoutDetails(slug);
             campaignData.payoutDetails = payoutRes.data.payoutDetails;
           } catch {
-            if (!cancelled) {
-              setPayoutLoadError(
-                'Could not load existing payout details. You can still add or update them.',
-              );
-            }
+            if (!cancelled) setIsPayoutUnknown(true);
           }
         }
 
@@ -200,11 +197,14 @@ function EditCampaign({ slug }) {
       </div>
 
       {/* Payout details load warning */}
-      {payoutLoadError && (
+      {isPayoutUnknown && (
         <div className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 mb-4">
           <AlertCircle className="size-4 shrink-0 text-amber-800 dark:text-amber-400 mt-0.5" aria-hidden="true" />
           <p className="text-xs text-amber-700 dark:text-amber-300">
-            {payoutLoadError}
+            The saved payout details could not be loaded.{' '}
+            {isLocked
+              ? 'You can still enter new ones.'
+              : 'Leave the fields empty to keep them, or enter new ones.'}
           </p>
         </div>
       )}
@@ -215,6 +215,7 @@ function EditCampaign({ slug }) {
         onSubmit={handleSubmit}
         isSubmitting={isSubmitting}
         payoutOnly={isLocked}
+        payoutUnknown={isPayoutUnknown}
         note={
           (isCreator && SAVE_NOTES[campaign.status]) ||
           'Your changes will be saved immediately.'

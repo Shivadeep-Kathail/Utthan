@@ -45,6 +45,9 @@ const moderationEntrySchema = new mongoose.Schema(
     from: { type: String, required: true },
     to: { type: String, required: true },
     reason: { type: String, trim: true, maxlength: 500 },
+    // The fields an edit changed. Never their contents: only admins may see
+    // payout details, but moderators read the history too.
+    changed: { type: [String], default: undefined },
     by: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

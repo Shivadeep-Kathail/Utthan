@@ -1,15 +1,7 @@
 import {
-  API, createCampaign, expect, logIn, moderate, openCampaign, openCreator, PASSWORD, test,
+  API, createCampaign, expect, fillNewCampaign, logIn, moderate, openCampaign, openCreator,
+  PASSWORD, PHOTO, test,
 } from './helpers.js';
-
-const PHOTO = {
-  name: 'photo.png',
-  mimeType: 'image/png',
-  buffer: Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==',
-    'base64',
-  ),
-};
 
 test('sign up, log out and log in', async ({ openAs }) => {
   const page = await openAs();
@@ -40,22 +32,13 @@ test('create a campaign and approve it', async ({ openAs }) => {
     ['creator', 'moderator', undefined].map(openAs),
   );
 
-  await creator.goto('/create-campaign');
-  await creator.getByLabel('Campaign Title').fill(title);
-  await creator
-    .getByLabel('Description')
-    .fill(`First paragraph.\n\nSecond paragraph. ${'More about it. '.repeat(4)}`);
-  await creator.getByLabel('Category').click();
-  await creator.getByRole('option', { name: 'Education' }).click();
-  await creator.getByLabel('Amount Needed').fill('500');
-  await creator.getByLabel('UPI ID').fill('creator@testbank');
-  await creator.getByLabel('Cover Image').setInputFiles(PHOTO);
-  await expect(creator.getByAltText('Campaign cover preview')).toBeVisible();
+  await fillNewCampaign(
+    creator,
+    title,
+    `First paragraph.\n\nSecond paragraph. ${'More about it. '.repeat(4)}`,
+  );
   await creator.getByLabel('Add gallery photos').setInputFiles([PHOTO, PHOTO]);
   await expect(creator.getByAltText('Gallery photo 2')).toBeVisible();
-  await creator.getByLabel('Campaign Location').fill('Nagpur');
-  await creator.getByLabel('Campaign Location').press('Enter');
-  await creator.getByRole('button', { name: 'Nagpur, India' }).click();
   await creator.getByRole('button', { name: 'Create Campaign' }).click();
   await expect(creator.getByRole('heading', { level: 1 })).toHaveText(title);
   const address = new URL(creator.url()).pathname;

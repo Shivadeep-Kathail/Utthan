@@ -292,9 +292,14 @@ describe('pledging', () => {
     assert.equal((await send({ slug: 'nothing-here' }, body)).status, 404);
     const deleted = await goodsCampaign(undefined, { isDeleted: true });
     assert.equal((await send(deleted, body)).status, 404);
-    for (const status of ['pending', 'flagged', 'rejected', 'closed']) {
+    for (const [status, answer] of [
+      ['pending', 404],
+      ['flagged', 404],
+      ['rejected', 404],
+      ['closed', 400],
+    ]) {
       const campaign = await goodsCampaign(undefined, { status });
-      assert.equal((await send(campaign, body)).status, 400);
+      assert.equal((await send(campaign, body)).status, answer, status);
     }
   });
 

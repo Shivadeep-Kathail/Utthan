@@ -91,12 +91,13 @@ stateDiagram-v2
     rejected --> pending: Creator edits and resubmits
 ```
 
-Only `active` campaigns accept donations, pledges and participants. The public can see `active` and `closed` campaigns. In any other state, a campaign is only visible to its creator, moderators and admins.
+Only `active` campaigns accept donations, pledges and participants. The public can see `active` and `closed` campaigns. In any other state, a campaign is only visible to its creator, moderators and admins. Everyone else gets the same `404` as for a campaign that doesn't exist, except that people who joined it can still leave.
 
-- Changing the title, description, category or images of a live campaign sends it back to `pending`. Location and payout details can change without a new review.
+- Changing the title, description, category or images of a live campaign sends it back to `pending`. Location and payout details can change without a new review. The history that moderators and admins see says who changed which fields, but never shows payout details.
 - On a `flagged` or `closed` campaign, the creator can only change the payout details.
 - While a creator's account is deactivated, their campaigns can't be approved or reinstated.
-- Any campaign can be soft-deleted, and a restored one returns to `pending`. Only an admin can delete one permanently, and never one that has received money.
+- Moderators and admins can't approve or reinstate their own campaigns. Someone else on the team has to.
+- Any campaign can be soft-deleted, and a restored one returns to `pending`. Only an admin can delete one permanently, and never one that has received money, or for which a payment was started in the last two days.
 
 ## How a donation works
 
@@ -317,7 +318,7 @@ VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend;
 
 1. Sign up through the UI, then create a campaign at `/create-campaign`. It starts as `pending`, and you can see it, edit it or delete it from the *My Campaigns* tab on your dashboard.
 2. Make another account the first admin by editing its `role` field in MongoDB (signup deliberately ignores any role in the request). After that, admins can change roles at **Admin → Users**.
-3. Sign in as that admin, open **Admin → Campaigns** and approve the campaign so it appears in the public listing.
+3. Sign in as that admin, open **Admin → Campaigns** and approve the campaign so it appears in the public listing. It has to belong to another account, because nobody can approve their own.
 4. Sign in with a **second account** to try the supporter side: creators cannot donate to, pledge to or join their own campaigns. Donate through Razorpay test mode, join a participation campaign, or pledge goods, then watch the activity appear on the dashboards of both accounts.
 
 ### Running the tests
@@ -330,7 +331,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Thirty-one browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down or the creator's account is deactivated, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Thirty-six browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend

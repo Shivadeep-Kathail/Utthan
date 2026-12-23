@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PenLine } from 'lucide-react';
 
 import { createCampaign } from '@/api/campaigns.api';
 import { CampaignForm } from '@/components/campaigns/CampaignForm';
+import { useNavigateWhileOpen } from '@/hooks/useNavigateWhileOpen';
 
 /**
  * CreateCampaignPage — campaign creation page.
@@ -15,7 +15,7 @@ import { CampaignForm } from '@/components/campaigns/CampaignForm';
  * to /campaigns/:slug so the creator can view their pending campaign.
  */
 function CreateCampaignPage() {
-  const navigate = useNavigate();
+  const navigate = useNavigateWhileOpen();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (data) => {

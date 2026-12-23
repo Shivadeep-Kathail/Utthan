@@ -2,15 +2,32 @@ const mongoose = require('mongoose');
 const Participation = require('../models/participationModel');
 const Campaign = require('../models/campaignModel');
 const AppError = require('../utils/appError');
+const { canSee, notFound } = require('../services/campaignAccess');
 const live = require('../services/live');
 const notifications = require('../services/notifications');
 const withCampaign = require('../utils/withCampaign');
 
-const findCampaign = async (slug, session) => {
+/**
+ * The campaign at this address. Someone who joined it still knows about it
+ * after it was hidden, and may want to leave.
+ */
+const findCampaign = async (slug, user, session = null) => {
   const campaign = await Campaign.findOne({ slug, isDeleted: false }).session(
     session,
   );
-  if (!campaign) throw new AppError('Campaign not found.', 404);
+  const isKnown =
+    campaign &&
+    (canSee(campaign, user) ||
+      (await Participation.exists({
+        campaign: campaign._id,
+        participant: user._id,
+      }).session(session)));
+  if (!isKnown) throw notFound();
+  return campaign;
+};
+
+const findJoinable = async (slug, user, session) => {
+  const campaign = await findCampaign(slug, user, session);
   if (campaign.type !== 'participation') {
     throw new AppError(
       'You can only join or leave participation campaigns.',
@@ -36,7 +53,7 @@ const changeCount = (campaign, by, session) =>
  */
 exports.joinCampaign = async (req, res, next) => {
   const result = await mongoose.connection.transaction(async (session) => {
-    const campaign = await findCampaign(req.params.slug, session);
+    const campaign = await findJoinable(req.params.slug, req.user, session);
     if (campaign.status !== 'active') {
       throw new AppError('This campaign is not accepting participants.', 400);
     }
@@ -77,7 +94,7 @@ exports.joinCampaign = async (req, res, next) => {
 
 exports.leaveCampaign = async (req, res, next) => {
   const left = await mongoose.connection.transaction(async (session) => {
-    const campaign = await findCampaign(req.params.slug, session);
+    const campaign = await findJoinable(req.params.slug, req.user, session);
     const { deletedCount } = await Participation.deleteOne(
       { campaign: campaign._id, participant: req.user.id },
       { session },
@@ -99,13 +116,7 @@ exports.leaveCampaign = async (req, res, next) => {
 };
 
 exports.viewParticipants = async (req, res, next) => {
-  const campaign = await Campaign.findOne({
-    slug: req.params.slug,
-    isDeleted: false,
-  });
-  if (!campaign) {
-    return next(new AppError('Campaign not found.', 404));
-  }
+  const campaign = await findCampaign(req.params.slug, req.user);
   if (!campaign.creator.equals(req.user.id) && req.user.role !== 'admin') {
     return next(
       new AppError(
@@ -128,14 +139,8 @@ exports.viewParticipants = async (req, res, next) => {
   });
 };
 
-exports.checkParticipation = async (req, res, next) => {
-  const campaign = await Campaign.findOne({
-    slug: req.params.slug,
-    isDeleted: false,
-  });
-  if (!campaign) {
-    return next(new AppError('Campaign not found.', 404));
-  }
+exports.checkParticipation = async (req, res) => {
+  const campaign = await findCampaign(req.params.slug, req.user);
 
   const joined = !!(await Participation.exists({
     participant: req.user.id,
