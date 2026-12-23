@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
-import { formatCurrency, formatLabel } from '@/utils/format';
+import { formatCurrency, formatDistance, formatLabel } from '@/utils/format';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 
 /**
@@ -55,9 +55,10 @@ function getProgressInfo(campaign) {
  * Reusable campaign card — used on both the /campaigns grid and
  * the homepage's Featured Campaigns section.
  *
- * Shows: cover image, type badge, category, title, progress bar,
- * and location address. The title is the link; it is stretched over the
- * card, so a click anywhere on it opens the campaign.
+ * Shows: cover image, type badge, category, title, progress bar and location
+ * address, with the distance when campaigns were searched by place. The title
+ * is the link; it is stretched over the card, so a click anywhere on it opens
+ * the campaign.
  */
 function CampaignCard({ campaign }) {
   const config = TYPE_CONFIG[campaign.type] ?? TYPE_CONFIG.fundraising;
@@ -106,6 +107,11 @@ function CampaignCard({ campaign }) {
         {campaign.location?.address && (
           <div className="campaign-card-location">
             <MapPin className="campaign-card-location-icon" aria-hidden="true" />
+            {campaign.distance !== undefined && (
+              <span className="campaign-card-distance">
+                {formatDistance(campaign.distance)}
+              </span>
+            )}
             <span>{campaign.location.address}</span>
           </div>
         )}

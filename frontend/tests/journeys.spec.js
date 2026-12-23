@@ -52,6 +52,7 @@ test('create a campaign and approve it', async ({ openAs }) => {
   await creator.getByLabel('Add gallery photos').setInputFiles([PHOTO, PHOTO]);
   await expect(creator.getByAltText('Gallery photo 2')).toBeVisible();
   await creator.getByLabel('Campaign Location').fill('Nagpur');
+  await creator.getByLabel('Campaign Location').press('Enter');
   await creator.getByRole('button', { name: 'Nagpur, India' }).click();
   await creator.getByRole('button', { name: 'Create Campaign' }).click();
   await expect(creator.getByRole('heading', { level: 1 })).toHaveText(title);

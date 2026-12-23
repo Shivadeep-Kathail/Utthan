@@ -4,6 +4,7 @@ const AppError = require('../utils/appError');
 const ApiFeatures = require('../utils/apiFeatures');
 const filterObject = require('../utils/filterObj');
 const lifecycle = require('../services/campaignLifecycle');
+const nearby = require('../services/nearbyCampaigns');
 const { countPledged } = require('../services/goodsPledges');
 
 const { PUBLIC_STATUSES } = Campaign;
@@ -208,6 +209,36 @@ exports.getAllCampaigns = async (req, res, next) => {
     ...paging,
     data: {
       campaigns: rows.map(toPublicCampaign),
+    },
+  });
+};
+
+/** Active campaigns around ?lng=&lat=, within ?radius= km. */
+exports.getNearbyCampaigns = async (req, res) => {
+  const place = nearby.readPlace(req.query);
+  const match = {};
+  for (const field of ['type', 'category']) {
+    const value = req.query[field];
+    if (typeof value === 'string' && value !== '') match[field] = value;
+  }
+
+  const { results, total } = await nearby.find(
+    place,
+    LIST_OPTIONS.fields,
+    match,
+  );
+
+  // The address holds the visitor's location, so browsers must not keep it
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json({
+    status: 'success',
+    results: results.length,
+    total,
+    data: {
+      campaigns: results.map(({ campaign, distance }) => ({
+        ...toPublicCampaign(campaign),
+        distance,
+      })),
     },
   });
 };

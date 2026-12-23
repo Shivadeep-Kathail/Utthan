@@ -29,6 +29,18 @@ export function getCampaigns(params = {}) {
 }
 
 /**
+ * Active campaigns around a place (public), nearest first, each with its
+ * `distance` in km. At most 100; `total` counts all of them.
+ *
+ * params: lng, lat, radius (1 to 200 km, default 25), type, category
+ */
+export function getNearbyCampaigns(params) {
+  return axiosClient
+    .get('/campaign/nearby', { params })
+    .then((res) => res.data);
+}
+
+/**
  * Get a single campaign by slug. Active and closed campaigns are public;
  * others are 404 unless you are the creator, a moderator or an admin.
  * Backend populates creator with name only.

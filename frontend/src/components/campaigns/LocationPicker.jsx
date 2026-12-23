@@ -1,9 +1,8 @@
-import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
+import { useRef, useCallback, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Search, MapPin } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { AddressSearch } from '@/components/campaigns/AddressSearch';
 
 /**
  * Fix Leaflet's default marker icon paths that break under bundlers.
@@ -24,27 +23,6 @@ L.Icon.Default.mergeOptions({
 const DEFAULT_CENTER = [20.5937, 78.9629]; // [lat, lng] — Leaflet order
 const DEFAULT_ZOOM = 5;
 const SELECTED_ZOOM = 15;
-
-/**
- * Debounce helper — returns a debounced version of `fn`.
- */
-function useDebouncedCallback(fn, delay) {
-  const timeoutRef = useRef(null);
-
-  const debounced = useCallback(
-    (...args) => {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = setTimeout(() => fn(...args), delay);
-    },
-    [fn, delay],
-  );
-
-  useEffect(() => {
-    return () => clearTimeout(timeoutRef.current);
-  }, []);
-
-  return debounced;
-}
 
 /**
  * Inner component — handles map click events to reposition marker.
@@ -98,11 +76,6 @@ function DraggableMarker({ position, onDragEnd }) {
  * Leaflet uses [latitude, longitude] internally — this component handles the swap.
  */
 export function LocationPicker({ value, onChange, error }) {
-  const [query, setQuery] = useState(value?.address ?? '');
-  const [suggestions, setSuggestions] = useState([]);
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchError, setSearchError] = useState('');
-  const lastSearch = useRef(0);
   const mapRef = useRef(null);
 
   // Convert GeoJSON [lng, lat] → Leaflet [lat, lng]
@@ -126,61 +99,7 @@ export function LocationPicker({ value, onChange, error }) {
     [onChange, value?.address],
   );
 
-  /**
-   * Geocode an address string via Nominatim.
-   */
-  const geocode = useCallback(async (searchQuery) => {
-    // Answers can arrive in another order than the searches were sent
-    const thisSearch = ++lastSearch.current;
-    const isLatest = () => lastSearch.current === thisSearch;
-
-    setSearchError('');
-    if (!searchQuery || searchQuery.trim().length < 3) {
-      setSuggestions([]);
-      setIsSearching(false);
-      return;
-    }
-
-    setIsSearching(true);
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery)}&limit=5`,
-        {
-          headers: {
-            'User-Agent': 'Utthan/1.0 (utthan-campaign-app)',
-          },
-        },
-      );
-      if (!res.ok) throw new Error(`Search failed: ${res.status}`);
-      const data = await res.json();
-      if (isLatest()) setSuggestions(data);
-    } catch {
-      if (!isLatest()) return;
-      setSuggestions([]);
-      setSearchError(
-        'The address search is not available right now. You can click the map instead.',
-      );
-    } finally {
-      if (isLatest()) setIsSearching(false);
-    }
-  }, []);
-
-  const debouncedGeocode = useDebouncedCallback(geocode, 500);
-
-  const handleInputChange = (e) => {
-    const val = e.target.value;
-    setQuery(val);
-    debouncedGeocode(val);
-  };
-
-  const handleSuggestionClick = (suggestion) => {
-    const lat = parseFloat(suggestion.lat);
-    const lng = parseFloat(suggestion.lon);
-    const address = suggestion.display_name;
-
-    setQuery(address);
-    setSuggestions([]);
-
+  const handleAddressSelect = ({ lat, lng, address }) => {
     updatePosition({ lat, lng }, address);
 
     // Fly the map to the selected location
@@ -205,57 +124,15 @@ export function LocationPicker({ value, onChange, error }) {
 
   return (
     <div className="location-picker">
-      {/* Address search */}
-      <div className="location-picker-search">
-        <label htmlFor="location-search" className="form-label">
-          <MapPin className="inline size-4 mr-1" aria-hidden="true" />
-          Campaign Location
-        </label>
-        <div className="location-picker-input-wrap">
-          <Search
-            className="location-picker-search-icon"
-            aria-hidden="true"
-          />
-          <Input
-            id="location-search"
-            type="text"
-            placeholder="Search for an address..."
-            value={query}
-            onChange={handleInputChange}
-            className="location-picker-input"
-            aria-describedby={error ? 'location-error' : undefined}
-            aria-invalid={!!error}
-            autoComplete="off"
-          />
-          {isSearching && (
-            <span className="location-picker-searching">Searching…</span>
-          )}
-        </div>
-
-        {searchError && (
-          <p className="text-xs text-muted-foreground" role="status">
-            {searchError}
-          </p>
-        )}
-
-        {/* Suggestions dropdown */}
-        {suggestions.length > 0 && (
-          <ul className="location-picker-suggestions" aria-label="Matching addresses">
-            {suggestions.map((s) => (
-              <li key={s.place_id}>
-                <button
-                  type="button"
-                  className="location-picker-suggestion"
-                  onClick={() => handleSuggestionClick(s)}
-                >
-                  <MapPin className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span>{s.display_name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <AddressSearch
+        id="location-search"
+        label="Campaign Location"
+        initialText={value?.address}
+        fallback="You can click the map instead."
+        invalid={error}
+        describedBy={error ? 'location-error' : undefined}
+        onSelect={handleAddressSelect}
+      />
 
       {/* Map */}
       <div className="location-picker-map-wrap">

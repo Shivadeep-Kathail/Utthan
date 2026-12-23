@@ -178,12 +178,16 @@ describe('bad input never causes a server error', () => {
       'createdAt[gte]',
       'amountNeeded',
       'amountNeeded[gt]',
+      'lng',
+      'lat',
+      'radius',
       '__proto__',
       'constructor',
       'toString',
     ];
     const lists = [
       '/campaign',
+      '/campaign/nearby',
       '/admin/campaigns',
       '/admin/campaigns/pending',
       '/admin/users',
@@ -193,6 +197,10 @@ describe('bad input never causes a server error', () => {
     const paths = [
       ...lists.flatMap((list) =>
         queries.flatMap((key) => values.map((v) => `${list}?${key}=${v}`)),
+      ),
+      // With a valid location, so that the search itself runs
+      ...['type', 'category', 'radius', 'status'].flatMap((key) =>
+        values.map((v) => `/campaign/nearby?lng=79&lat=21&${key}=${v}`),
       ),
       ...[
         '/campaign/:v',

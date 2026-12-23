@@ -15,6 +15,14 @@ export function formatNumber(value) {
   return new Intl.NumberFormat('en-IN').format(value);
 }
 
+/** 3.24 → 3.2 km away */
+export function formatDistance(km) {
+  if (km < 1) return 'Less than 1 km away';
+  const digits = km < 10 ? 1 : 0;
+  const number = new Intl.NumberFormat('en-IN', { maximumFractionDigits: digits });
+  return `${number.format(km)} km away`;
+}
+
 /** 12 Dec 2026 */
 export function formatDate(value) {
   if (!value) return '—';

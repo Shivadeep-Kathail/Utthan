@@ -49,6 +49,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Goods donations:** pledge, edit, cancel and mark collected; pledges can never exceed the quantity still needed, even when made at the same moment, and a campaign closes once every item has been received
 - **Participation:** join and leave with one entry per user, a participant cap, and a creator view of participants
 - **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name
+- **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list or on a map. The location is only asked for after a click, and it is never stored
 - **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search
 - **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone donates, and a payment that was made but not yet confirmed is never shown as failed
 - **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and a multi-item goods pledge form with collection address and preferred date, with your own pledges listed and cancellable on the same page
@@ -62,7 +63,6 @@ Every architectural decision in this project is deliberate and documented below,
 **In progress and planned**
 
 - Real-time notifications (the dashboard tab is a placeholder)
-- Nearby-campaign discovery using MongoDB geospatial queries
 - Live campaign progress over WebSockets
 - AI-assisted verification of campaign documents with Gemini Vision
 - Campaign auto-tagging and a personalized feed
@@ -74,7 +74,7 @@ Every architectural decision in this project is deliberate and documented below,
 | **Frontend** | React 19, Vite, JavaScript, Tailwind CSS v4, shadcn/ui (Base UI primitives, Nova preset, Geist font), React Router, Axios, react-hook-form + zod, Leaflet / react-leaflet, date-fns, Sonner, Oxlint, Playwright |
 | **Backend** | Node.js, Express 5, MongoDB with Mongoose 9, JWT in httpOnly cookies, bcryptjs, multer, Nodemailer (Mailtrap in development), ESLint, Prettier |
 | **Payments** | Razorpay (orders, HMAC verification, webhooks) |
-| **Planned** | Google Gemini Vision, Socket.io (dependency installed), MongoDB `2dsphere` queries with Haversine distance |
+| **Planned** | Google Gemini Vision, Socket.io (dependency installed) |
 
 ## Campaign lifecycle
 
@@ -141,7 +141,7 @@ sequenceDiagram
 - **Allowlisted queries.** Each list endpoint names the fields that can be filtered, sorted and returned. Anything else in the query string is ignored, so private fields such as payout details can't be requested.
 - **Soft deletes.** Campaigns and users are marked rather than removed, and admins can restore them. Permanent deletion is refused for campaigns that received money and for users with any campaigns, donations, pledges or participations.
 - **Images behind a small interface.** `services/imageStorage.js` saves and serves images, and campaigns store relative addresses such as `/uploads/...`. Moving to cloud storage only changes that one file.
-- **Geo-ready schema.** Campaign locations are GeoJSON points with a `2dsphere` index, ready for nearby search.
+- **Nearby search without keeping locations.** Campaign locations are GeoJSON points with a `2dsphere` index, and MongoDB's `$geoNear` finds and measures the nearest ones ([services/nearbyCampaigns.js](backend/services/nearbyCampaigns.js)). A visitor's place is rounded to about 100 metres, and is never saved, logged or put in the page's address.
 - **Planned AI trust scorer.** Category-specific document verification with Gemini Vision: extract structured fields from an uploaded document, cross-validate them against the campaign's claims, and produce an authenticity confidence score.
 
 ## Project structure
@@ -160,7 +160,8 @@ Utthan/
 │   ├── routes/
 │   ├── scripts/               # dev utilities (approve campaigns, test signatures, reconcile totals,
 │   │                          # repair older data)
-│   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics
+│   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
+│   │                          # nearby campaigns
 │   ├── tests/                 # API tests (npm test), server for the browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
@@ -173,8 +174,8 @@ Utthan/
 │       ├── components/
 │       │   ├── admin/         # statistics, campaign review, user details, confirmations, actions
 │       │   ├── auth/          # route guards, auth layout
-│       │   ├── campaigns/     # card, form, image uploads, location picker,
-│       │   │                  # progress, donate and pledge dialogs
+│       │   ├── campaigns/     # card, form, image uploads, location picker, nearby
+│       │   │                  # list and map, progress, donate and pledge dialogs
 │       │   ├── dashboard/     # my campaigns, my donations, participation,
 │       │   │                  # manage dialog, account settings forms
 │       │   ├── home/          # hero, stats, campaign types, featured campaigns
@@ -184,7 +185,7 @@ Utthan/
 │       ├── context/           # AuthContext
 │       ├── pages/             # home, campaigns, campaign detail, create, edit,
 │       │                      # dashboard, profile, admin, auth pages
-│       ├── hooks/             # joining and leaving a campaign
+│       ├── hooks/             # joining and leaving a campaign, the visitor's place
 │       ├── utils/             # formatting, images, theme, API errors
 │       └── router.jsx
 ├── LICENSE
@@ -198,7 +199,7 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Area | Base path | Endpoints |
 | --- | --- | --- |
 | Users | `/users` | `POST /signup` `/login` `/logout` `/forgotPassword` · `PATCH /resetPassword/:token` · `GET /me` · `PATCH /updateMe` `/updatePassword` · `DELETE /deleteMe` |
-| Campaigns | `/campaign` | `GET /` (public) · `POST /` · `GET /my-campaigns` · `GET /my-participations` · `GET /:slug` (public when active or closed) · `PATCH /:slug` · `DELETE /:slug` |
+| Campaigns | `/campaign` | `GET /` (public) · `GET /nearby` (public) · `POST /` · `GET /my-campaigns` · `GET /my-participations` · `GET /:slug` (public when active or closed) · `PATCH /:slug` · `DELETE /:slug` |
 | Campaign sub-resources | `/campaign/:slug` | `POST /join` · `DELETE /leave` · `GET /participation` (am I joined?) · `GET /participants` (creator or admin) · `GET /donations` (creator or admin) · `GET /payout-details` (creator or admin) |
 | Donations | `/donations` | `GET /me` · `GET /:id` · `GET /admin` (admin, moderator) |
 | Payments | `/payments` | `POST /create-order` · `POST /verify-payment` |
@@ -211,6 +212,8 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Admin: users | `/admin/users` | `GET /` `/deleted` `/:id` · `PATCH /:id/role` `/deactivate` `/recover` · `DELETE /:id` (admin only) |
 
 The campaign lists accept `type`, `category`, `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
+
+`/campaign/nearby` needs `lng` and `lat`, and accepts `radius` in km (1 to 200, default 25), `type` and `category`. It returns at most the 100 nearest active campaigns, each with its `distance` in km, and `total` counts all of them.
 
 The user list accepts `search` (part of a name or email), `role`, `state` (`active` or `deactivated`), `sort`, `page` and `limit`.
 
@@ -313,7 +316,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Seven browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, and the numbers on the home page. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Ten browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, the numbers on the home page, and finding campaigns nearby with and without sharing a location. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -348,7 +351,7 @@ npm run lint
 - [x] Participation flow
 - [x] Image upload endpoint that checks the real file content
 - [x] Security middleware and centralized error handling
-- [ ] Nearby / within-radius discovery endpoint (schema and `2dsphere` index are ready)
+- [x] Nearby / within-radius discovery endpoint
 - [ ] Live progress with Socket.io
 - [ ] Gemini Vision trust scorer
 - [ ] Auto-tagger and personalized feed
@@ -378,7 +381,7 @@ npm run lint
 - [x] Central session-expiry handling
 - [x] Pages loaded on demand, error screen, accessibility basics
 - [x] Browser tests for the main journeys
-- [ ] Nearby-campaign map discovery
+- [x] Nearby-campaign map discovery
 - [x] Live stats on the landing page and in the admin panel
 
 ### Deployment
@@ -389,7 +392,7 @@ npm run lint
 
 ## Roadmap
 
-1. Add nearby discovery, notifications and real-time progress.
+1. Add notifications and real-time progress.
 2. Add the AI features in this order: auto-tagger, trust scorer, personalized feed.
 3. Deploy, and publish API documentation.
 

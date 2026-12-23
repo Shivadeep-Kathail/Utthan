@@ -1097,6 +1097,22 @@
     text-overflow: ellipsis;
 }
 
+/* The address. The box around it can't shorten it, because it is a flexbox */
+.campaign-card-location > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.campaign-card-distance {
+    flex-shrink: 0;
+    font-weight: 600;
+    color: var(--foreground);
+}
+
+.campaign-card-distance::after {
+    content: ' ·';
+}
+
 .campaign-card-location-icon {
     width: 0.875rem;
     height: 0.875rem;
@@ -1192,6 +1208,162 @@
     .campaigns-grid {
         grid-template-columns: repeat(3, 1fr);
     }
+}
+
+/* Campaigns near a place */
+.nearby-picker {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    max-width: 28rem;
+    min-height: 40vh;
+    margin: 0 auto;
+    padding: 2rem 0;
+    text-align: center;
+}
+
+.nearby-picker .location-picker-search {
+    width: 100%;
+    text-align: left;
+}
+
+.nearby-picker-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--text-muted);
+    color: var(--muted-foreground);
+}
+
+.nearby-bar,
+.nearby-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.nearby-bar {
+    justify-content: space-between;
+    margin-bottom: 1rem;
+}
+
+.nearby-place {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+    max-width: 32rem;
+    font-size: var(--text-muted);
+    color: var(--foreground);
+}
+
+.nearby-summary {
+    margin-bottom: 1rem;
+    font-size: var(--text-muted);
+    color: var(--muted-foreground);
+}
+
+.nearby-map {
+    width: 100%;
+    height: min(32rem, 65vh);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    /* Below the menus, which the map would otherwise cover */
+    z-index: 0;
+}
+
+.nearby-map--message {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    text-align: center;
+    font-size: var(--text-muted);
+    color: var(--muted-foreground);
+}
+
+.nearby-map-circle {
+    stroke: oklch(0.47 0.135 62);
+    stroke-width: 2;
+    fill: oklch(0.47 0.135 62);
+    fill-opacity: 0.08;
+}
+
+.nearby-map-center {
+    stroke: white;
+    stroke-width: 2;
+    fill: oklch(0.5 0.2 260);
+    fill-opacity: 1;
+}
+
+/* The map is light in both themes, so its markers don't change either */
+span.nearby-marker,
+.leaflet-container .nearby-marker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid white;
+    border-radius: 50%;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+    color: white;
+    font-size: 0.8125rem;
+    font-weight: 700;
+}
+
+.nearby-marker:focus-visible {
+    outline: 3px solid oklch(0.5 0.2 260);
+    outline-offset: 1px;
+}
+
+.nearby-marker--fundraising { background: oklch(0.47 0.135 62); }
+.nearby-marker--participation { background: oklch(0.46 0.13 250); }
+.nearby-marker--goods-donation { background: oklch(0.48 0.14 152); }
+.nearby-marker--mixed { background: oklch(0.3 0 0); }
+
+.nearby-popup {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    font-family: var(--font-sans);
+}
+
+.nearby-popup li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+
+.leaflet-container .nearby-popup a {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: oklch(0.47 0.135 62);
+}
+
+.nearby-popup span {
+    font-size: 0.75rem;
+    color: #555;
+}
+
+.nearby-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    margin-top: 0.75rem;
+    font-size: var(--text-metadata);
+    color: var(--muted-foreground);
+}
+
+.nearby-legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.nearby-legend .nearby-marker {
+    width: 1.75rem;
+    height: 1.75rem;
 }
 
 /* Pagination */
@@ -2402,8 +2574,14 @@
     position: relative;
 }
 
+.location-picker-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
 .location-picker-input-wrap {
     position: relative;
+    flex: 1;
 }
 
 .location-picker-search-icon {
@@ -2419,15 +2597,6 @@
 
 .location-picker-input {
     padding-left: 2rem !important;
-}
-
-.location-picker-searching {
-    position: absolute;
-    right: 0.625rem;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 0.75rem;
-    color: var(--muted-foreground);
 }
 
 .location-picker-suggestions {

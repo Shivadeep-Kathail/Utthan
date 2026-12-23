@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SlidersHorizontal, SearchX, ChevronLeft, ChevronRight } from 'lucide-react';
-import * as campaignsApi from '@/api/campaigns.api';
-import { CampaignCard } from '@/components/campaigns/CampaignCard';
-import { CardSkeleton } from '@/components/feedback/CardSkeleton';
-import { PageError } from '@/components/feedback/PageError';
+import { LocateFixed, SlidersHorizontal } from 'lucide-react';
+import { AllCampaigns } from '@/components/campaigns/AllCampaigns';
+import { NearbyCampaigns } from '@/components/campaigns/NearbyCampaigns';
+import { usePlace } from '@/hooks/usePlace';
 import {
   Select,
   SelectContent,
@@ -13,9 +12,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
-
-/** Items per page for the campaigns grid. */
-const PAGE_LIMIT = 12;
 
 /** Backend type enum values → display labels. */
 const TYPE_OPTIONS = [
@@ -49,18 +45,15 @@ const SORT_OPTIONS = [
 ];
 
 /**
- * Campaign discovery page — browsable grid with type/category filters,
- * sort control, and page-based pagination.
+ * Campaign discovery page — type and category filters above either all
+ * campaigns (sorted, page by page) or the ones near a place (?near=1).
  *
  * Filter state is synced with URL search params so links from
  * CampaignTypes (e.g. /campaigns?type=fundraising) work on arrival.
  */
 function CampaignsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [campaigns, setCampaigns] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [hasMore, setHasMore] = useState(false);
+  const location = usePlace();
 
   // Derive filter state from URL search params
   const type = searchParams.get('type') || '';
@@ -68,58 +61,40 @@ function CampaignsPage() {
   const sort = searchParams.get('sort') || '-createdAt';
   const page = Math.max(Number(searchParams.get('page')) || 1, 1);
 
-  // Stable key for useEffect dependency (re-fetch when URL changes)
-  const queryKey = searchParams.toString();
+  const isNearby = searchParams.get('near') === '1';
 
-  /** Update a single URL param, resetting page to 1 for filter/sort changes. */
-  const updateParam = useCallback(
-    (key, value, resetPage = true) => {
-      const params = new URLSearchParams(searchParams);
-      if (value) {
-        params.set(key, value);
-      } else {
-        params.delete(key);
-      }
-      if (resetPage && key !== 'page') {
-        params.delete('page');
-      }
-      setSearchParams(params, { replace: true });
+  /** Change the URL. Anything other than a page change goes back to page 1. */
+  const updateParams = useCallback(
+    (changes) => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          Object.entries({ page: '', ...changes }).forEach(([name, value]) => {
+            if (value) next.set(name, value);
+            else next.delete(name);
+          });
+          return next;
+        },
+        { replace: true },
+      );
     },
-    [searchParams, setSearchParams],
+    [setSearchParams],
   );
-
-  /** Fetch campaigns based on current URL params. */
-  const fetchCampaigns = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = { page, limit: PAGE_LIMIT, sort };
-      if (type) params.type = type;
-      if (category) params.category = category;
-
-      const res = await campaignsApi.getCampaigns(params);
-      const items = res.data?.campaigns ?? [];
-      setCampaigns(items);
-      setHasMore(page < res.totalPages);
-    } catch (err) {
-      setError(err);
-      setCampaigns([]);
-    } finally {
-      setLoading(false);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryKey]);
-
-  useEffect(() => {
-    fetchCampaigns();
-  }, [fetchCampaigns]);
-
-  // ── Render helpers ───────────────────────────────────────────
 
   const hasActiveFilters = type || category;
 
-  const clearFilters = () => {
-    setSearchParams({}, { replace: true });
+  // The order of the campaigns goes back to normal too, but not the place
+  const clearFilters = () => updateParams({ type: '', category: '', sort: '' });
+
+  const toggleNearby = (event) => {
+    // A double click would switch it on and off again
+    if (event.detail > 1) return;
+    if (isNearby) {
+      updateParams({ near: '', radius: '', view: '' });
+    } else {
+      updateParams({ near: '1' });
+      location.locate();
+    }
   };
 
   // ── UI ───────────────────────────────────────────────────────
@@ -147,7 +122,7 @@ function CampaignsPage() {
           />
 
           {/* Type filter */}
-          <Select items={TYPE_OPTIONS} value={type} onValueChange={(val) => updateParam('type', val)}>
+          <Select items={TYPE_OPTIONS} value={type} onValueChange={(val) => updateParams({ type: val })}>
             <SelectTrigger className="campaigns-select-trigger" aria-label="Filter by type">
               <SelectValue placeholder="All types" />
             </SelectTrigger>
@@ -164,7 +139,7 @@ function CampaignsPage() {
           <Select
             items={CATEGORY_OPTIONS}
             value={category}
-            onValueChange={(val) => updateParam('category', val)}
+            onValueChange={(val) => updateParams({ category: val })}
           >
             <SelectTrigger className="campaigns-select-trigger" aria-label="Filter by category">
               <SelectValue placeholder="All categories" />
@@ -178,19 +153,26 @@ function CampaignsPage() {
             </SelectContent>
           </Select>
 
-          {/* Sort */}
-          <Select items={SORT_OPTIONS} value={sort} onValueChange={(val) => updateParam('sort', val)}>
-            <SelectTrigger className="campaigns-select-trigger" aria-label="Sort campaigns">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SORT_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {/* Sort. Nearby campaigns always start with the nearest */}
+          {!isNearby && (
+            <Select items={SORT_OPTIONS} value={sort} onValueChange={(val) => updateParams({ sort: val })}>
+              <SelectTrigger className="campaigns-select-trigger" aria-label="Sort campaigns">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SORT_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
+          <Button variant="outline" onClick={toggleNearby}>
+            {!isNearby && <LocateFixed className="size-4" aria-hidden="true" />}
+            {isNearby ? 'Show all campaigns' : 'Near me'}
+          </Button>
         </div>
 
         {hasActiveFilters && (
@@ -204,72 +186,24 @@ function CampaignsPage() {
         )}
       </div>
 
-      {/* ── Content area ── */}
-      {error ? (
-        <PageError error={error} onRetry={fetchCampaigns} />
-      ) : loading ? (
-        <div className="campaigns-grid" aria-busy="true">
-          {Array.from({ length: PAGE_LIMIT }).map((_, i) => (
-            <CardSkeleton key={i} />
-          ))}
-        </div>
-      ) : campaigns.length === 0 ? (
-        /* Empty state */
-        <div className="campaigns-empty" role="status">
-          <div className="campaigns-empty-icon-wrapper">
-            <SearchX
-              className="campaigns-empty-icon"
-              aria-hidden="true"
-            />
-          </div>
-          <h2 className="campaigns-empty-title">No campaigns found</h2>
-          <p className="campaigns-empty-text">
-            {hasActiveFilters
-              ? 'No campaigns match your current filters. Try adjusting your criteria or clear all filters.'
-              : 'There are no campaigns available right now. Check back soon!'}
-          </p>
-          {hasActiveFilters && (
-            <Button variant="outline" onClick={clearFilters}>
-              Clear all filters
-            </Button>
-          )}
-        </div>
+      {isNearby ? (
+        <NearbyCampaigns
+          location={location}
+          type={type}
+          category={category}
+          params={searchParams}
+          onChange={updateParams}
+          onClearFilters={clearFilters}
+        />
       ) : (
-        <>
-          {/* Campaign grid */}
-          <div className="campaigns-grid">
-            {campaigns.map((campaign) => (
-              <CampaignCard key={campaign._id} campaign={campaign} />
-            ))}
-          </div>
-
-          {/* Pagination */}
-          <nav className="campaigns-pagination" aria-label="Campaign pages">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => updateParam('page', String(page - 1), false)}
-            >
-              <ChevronLeft className="size-4" aria-hidden="true" />
-              Previous
-            </Button>
-
-            <span className="campaigns-pagination-info">
-              Page {page}
-            </span>
-
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!hasMore}
-              onClick={() => updateParam('page', String(page + 1), false)}
-            >
-              Next
-              <ChevronRight className="size-4" aria-hidden="true" />
-            </Button>
-          </nav>
-        </>
+        <AllCampaigns
+          type={type}
+          category={category}
+          sort={sort}
+          page={page}
+          onPageChange={(next) => updateParams({ page: String(next) })}
+          onClearFilters={clearFilters}
+        />
       )}
     </section>
   );
