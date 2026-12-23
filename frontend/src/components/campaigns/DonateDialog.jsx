@@ -137,10 +137,11 @@ function DonateDialog({ campaign, open, onOpenChange, onChange }) {
     <Dialog
       open={open && phase !== 'checkout'}
       onOpenChange={(next) => {
-        if (!next && !isBusy) close();
+        if (!next) close();
       }}
+      isBusy={isBusy}
     >
-      <DialogContent showCloseButton={!isBusy}>
+      <DialogContent>
         {isPaid ? (
           <>
             <DialogHeader>

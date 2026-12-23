@@ -8,6 +8,9 @@
  *   Text     Food &lt;3                          →  Food <3
  *   Slugs    missing, empty or reserved ones      →  made from the title
  *
+ * It also gives back what closed accounts still hold (open pledges and places
+ * in campaigns), and removes entries for joining a campaign that was erased.
+ *
  * Older versions also removed "$" and line breaks from text. Nothing in the
  * database shows where they were, so those can't be put back.
  */
@@ -15,7 +18,9 @@ const path = require('path');
 const mongoose = require('mongoose');
 const Campaign = require('../models/campaignModel');
 const GoodsDonation = require('../models/GoodsDonationModel');
+const Participation = require('../models/participationModel');
 const User = require('../models/userModel');
+const { findAllOf, releaseAllOf } = require('../services/promises');
 const { createSlug, isReserved } = require('../utils/slug');
 
 const repairText = (text) =>
@@ -79,6 +84,57 @@ const save = (Model, _id, repairs) =>
     { $set: Object.fromEntries(repairs.map((r) => [r.field, r.after])) },
   );
 
+const removed = ({ _id, campaign }) => ({
+  record: `Participation ${_id}`,
+  field: 'campaign',
+  before: String(campaign),
+  after: '(removed)',
+});
+
+/** Entries for joining a campaign that doesn't exist any more. */
+const repairErased = async (fix) => {
+  const entries = await Participation.aggregate([
+    {
+      $lookup: {
+        from: Campaign.collection.name,
+        localField: 'campaign',
+        foreignField: '_id',
+        as: 'found',
+      },
+    },
+    { $match: { found: [] } },
+    { $project: { campaign: 1 } },
+  ]);
+  if (fix) {
+    await Participation.deleteMany({
+      _id: { $in: entries.map(({ _id }) => _id) },
+    });
+  }
+  return entries.map(removed);
+};
+
+/** Open pledges and places in campaigns of people whose account is closed. */
+const repairPromises = async (fix) => {
+  const report = [];
+  for (const { _id } of await User.find({ isDeleted: true }).select('_id')) {
+    const { pledges, places } = fix
+      ? await mongoose.connection.transaction((session) =>
+          releaseAllOf(_id, session),
+        )
+      : await findAllOf(_id);
+    report.push(
+      ...pledges.map((pledge) => ({
+        record: `GoodsDonation ${pledge._id}`,
+        field: 'status',
+        before: 'pledged',
+        after: 'cancelled',
+      })),
+      ...places.map(removed),
+    );
+  }
+  return report;
+};
+
 const isPrivate = (field) => field.startsWith('payoutDetails.');
 
 const repairData = async ({ fix = false } = {}) => {
@@ -115,6 +171,11 @@ const repairData = async ({ fix = false } = {}) => {
       );
     }
   }
+
+  const erased = await repairErased(fix);
+  const known = new Set(erased.map(({ record }) => record));
+  const promises = await repairPromises(fix);
+  report.push(...erased, ...promises.filter((row) => !known.has(row.record)));
   return report;
 };
 
@@ -150,8 +211,8 @@ const main = async () => {
   );
   console.log(
     fix
-      ? `Repaired ${report.length} field(s).`
-      : `${report.length} field(s) need a repair. Nothing was changed. ` +
+      ? `Repaired ${report.length} record(s) or field(s).`
+      : `${report.length} record(s) or field(s) need a repair. Nothing was changed. ` +
           'Run again with --fix to save the corrections.',
   );
 };

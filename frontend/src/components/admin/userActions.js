@@ -40,7 +40,7 @@ export const USER_ACTIONS = {
     icon: UserX,
     destructive: true,
     description:
-      'They will be logged out and unable to log in. Their live campaigns will be flagged. You can recover the account later.',
+      'They will be logged out and unable to log in. Their live campaigns will be flagged, their open pledges cancelled, and their places in campaigns freed. You can recover the account later, but not the pledges and places.',
     done: 'User deactivated.',
     run: (user) => deactivateUser(user._id),
   },

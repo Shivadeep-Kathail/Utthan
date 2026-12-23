@@ -20,6 +20,7 @@
 const mongoose = require('mongoose');
 const Campaign = require('../models/campaignModel');
 const Donation = require('../models/donationModel');
+const Participation = require('../models/participationModel');
 const User = require('../models/userModel');
 const AppError = require('../utils/appError');
 const live = require('./live');
@@ -271,6 +272,8 @@ exports.purge = (id) =>
 
     // Restoring it at the same moment conflicts as well
     await Campaign.deleteOne({ _id: campaign._id }, { session });
+    // Donations and pledges stay in the lists of the people who made them
+    await Participation.deleteMany({ campaign: campaign._id }, { session });
   });
 
 /**

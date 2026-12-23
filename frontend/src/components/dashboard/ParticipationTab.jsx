@@ -193,7 +193,7 @@ function ParticipationTab() {
                   <span className="donations-date">
                     Joined {formatDate(participation.createdAt)}
                   </span>
-                  {hasValidCampaign && campaign.status === 'active' && (
+                  {hasValidCampaign && (
                     <Button
                       variant="destructive"
                       size="sm"
@@ -215,6 +215,7 @@ function ParticipationTab() {
         onOpenChange={(open) => {
           if (!open) setLeaveTarget(null);
         }}
+        isBusy={isLeaving}
       >
         <DialogContent>
           <DialogHeader>
@@ -224,7 +225,10 @@ function ParticipationTab() {
               <strong>
                 &quot;{leaveTarget?.campaign?.title ?? 'this campaign'}&quot;
               </strong>
-              ? You can rejoin later if the campaign is still active.
+              ?{' '}
+              {leaveTarget?.campaign?.status === 'active'
+                ? 'You can join it again while it has free places.'
+                : 'It is not active, so you can’t join it again at the moment.'}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

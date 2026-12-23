@@ -6,6 +6,7 @@ import { getMyPledges } from '@/api/goodsDonations.api';
 import { useParticipation } from '@/hooks/useParticipation';
 import { getAvailable } from '@/utils/campaigns';
 import { getAmountRemaining } from '@/utils/donations';
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { DonateDialog } from '@/components/campaigns/DonateDialog';
 import { MyPledges } from '@/components/campaigns/MyPledges';
@@ -31,6 +32,7 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
   const location = useLocation();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isAsking, setIsAsking] = useState(false); // whether to leave for good
   const [pledges, setPledges] = useState([]);
   const participation = useParticipation({ campaign, setCampaign, onChange });
   const { hasJoined } = participation;
@@ -68,7 +70,9 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
     } else if (campaign.type !== 'participation') {
       setIsDialogOpen(true);
     } else if (hasJoined) {
-      participation.leave();
+      // There is no way back into a campaign that has ended
+      if (campaign.status === 'active') participation.leave();
+      else setIsAsking(true);
     } else {
       participation.join();
     }
@@ -79,9 +83,15 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
     const { label, icon } = ACTIONS[campaign.type] ?? ACTIONS.fundraising;
     const disabled = (text, reason) => ({ disabled: true, label: text, reason, icon });
 
-    if (campaign.status === 'closed') {
-      return disabled('Campaign closed', 'This campaign has ended. Thank you to everyone who took part.');
+    const ended = 'This campaign has ended. Thank you to everyone who took part.';
+    if (hasJoined) {
+      return {
+        label: 'Leave campaign',
+        icon: LogOut,
+        reason: campaign.status === 'closed' ? ended : '',
+      };
     }
+    if (campaign.status === 'closed') return disabled('Campaign closed', ended);
     if (campaign.status !== 'active') {
       return disabled('Campaign not active', 'This campaign is not live at the moment.');
     }
@@ -98,7 +108,6 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
       return disabled('Goal reached', 'This campaign has received everything it asked for.');
     }
     if (campaign.type === 'participation') {
-      if (hasJoined) return { label: 'Leave campaign', icon: LogOut };
       if (
         campaign.participantGoal &&
         (campaign.participantCount ?? 0) >= campaign.participantGoal
@@ -145,6 +154,22 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
         <MyPledges pledges={pledges} onChange={handlePledgeChange} />
       )}
 
+      {isAsking && (
+        <ConfirmDialog
+          open
+          onOpenChange={setIsAsking}
+          title="Leave this campaign?"
+          description="It is not active, so you can't join it again."
+          subject={{ label: 'Campaign', name: campaign.title }}
+          confirmLabel="Leave campaign"
+          cancelLabel="Stay"
+          destructive
+          onConfirm={() => {
+            setIsAsking(false);
+            participation.leave();
+          }}
+        />
+      )}
       {campaign.type === 'fundraising' && (
         <DonateDialog
           campaign={campaign}

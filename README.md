@@ -46,17 +46,17 @@ Every architectural decision in this project is deliberate and documented below,
 - **User management:** admins can search and filter users, see their activity, change roles, deactivate and recover accounts, and permanently delete accounts that have no history. At least one active admin always remains
 - **Discovery:** filter by type and category, sort, paginate, and limit fields; filters are synced to the URL on the frontend
 - **Payments:** Razorpay orders, HMAC signature verification and a signed webhook. Each payment is counted exactly once, whichever confirmation arrives first
-- **Goods donations:** pledge, edit, cancel and mark collected; pledges can never exceed the quantity still needed, even when made at the same moment, and a campaign closes once every item has been received
+- **Goods donations:** pledge, edit, cancel and mark collected; pledges can never exceed the quantity still needed, even when made at the same moment, and a campaign closes once every item has been received. Creators can release a pledge that won't be handed over, so others can pledge the items
 - **Participation:** join and leave with one entry per user, a participant cap, and a creator view of participants
 - **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name
 - **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list or on a map. The location is only asked for after a click, and it is never stored
-- **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges, new participants and reached goals; donors hear when a payment is confirmed or a pledge collected; participants hear when a moderator closes a campaign they joined. A bell shows how many are unread, and the dashboard lists them. One about a pledge opens the campaign page at that pledge. People can delete one or clear all; the rest are deleted after 90 days
+- **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges and changes to them, new participants and reached goals; donors hear when a payment is confirmed, or a pledge collected or released; participants hear when a moderator closes a campaign they joined. A bell shows how many are unread, and the dashboard lists them. One about a pledge opens the campaign page at that pledge. People can delete one or clear all; the rest are deleted after 90 days
 - **Live updates:** the progress on an open campaign page and the notification bell change by themselves, over a WebSocket. After an interruption the page gets the current values again, and without a connection everything still works with a reload
 - **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search. When the search is down, people can type the address and click the map
 - **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone donates, and a payment that was made but not yet confirmed is never shown as failed
 - **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and a multi-item goods pledge form with collection address and preferred date, with your own pledges listed and cancellable on the same page
 - **Dashboard:** *My Campaigns* (status badges, edit, delete, and a manage dialog), *My Donations* (payments and goods pledges, total donated, cancel a pledge), *Participation* (campaigns you joined, with leave) and *Notifications*
-- **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected in either place. The dashboard says how many are waiting
+- **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected or release them in either place. The dashboard says how many are waiting
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
 - **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, signup and password reset), request size limits, centralized error handling, maximum lengths, and an input check that refuses database operators and repeated parameters. Text is stored exactly as typed, and React escapes it when it is shown
@@ -96,6 +96,9 @@ Only `active` campaigns accept donations, pledges and participants. The public c
 - Changing the title, description, category or images of a live campaign sends it back to `pending`. Location and payout details can change without a new review. The history that moderators and admins see says who changed which fields, but never shows payout details.
 - On a `flagged` or `closed` campaign, the creator can only change the payout details.
 - While a creator's account is deactivated, their campaigns can't be approved or reinstated.
+- When an account is deactivated or deleted, its open pledges are cancelled and its places in campaigns that haven't closed are free again. Recovering the account doesn't bring them back.
+- Pledged goods can be collected from the next day up to 90 days ahead. Until they are, the donor can cancel the pledge and the creator can release it.
+- People can leave a campaign they joined at any time, also after it was closed, hidden or deleted.
 - Moderators and admins can't approve or reinstate their own campaigns. Someone else on the team has to.
 - Any campaign can be soft-deleted, and a restored one returns to `pending`. Only an admin can delete one permanently, and never one that has received money, or for which a payment was started in the last two days.
 
@@ -210,7 +213,7 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Donations | `/donations` | `GET /me` · `GET /:id` · `GET /admin` (admin, moderator) |
 | Payments | `/payments` | `POST /create-order` · `POST /verify-payment` |
 | Webhook | `/webhooks/razorpay` | `POST` (signature-verified, raw body) |
-| Goods donations | `/goods-donations` | `POST /campaigns/:slug` · `GET /my` · `GET /campaigns/:slug` · `GET /:id` · `PATCH /:id` · `PATCH /:id/cancel` · `PATCH /:id/collect` |
+| Goods donations | `/goods-donations` | `POST /campaigns/:slug` · `GET /my` · `GET /campaigns/:slug` · `GET /:id` · `PATCH /:id` · `PATCH /:id/cancel` · `PATCH /:id/collect` · `PATCH /:id/release` |
 | Notifications | `/notifications` | `GET /` · `GET /unread-count` · `PATCH /read-all` · `PATCH /:id/read` · `DELETE /` (all, or with `?until=` those up to that time) · `DELETE /:id` (always only your own) |
 | Uploads | `/upload` | `POST /` (multipart field `image`) |
 | Statistics | `/stats` | `GET /` (public, at most five minutes old) |
@@ -331,7 +334,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Thirty-six browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Forty-two browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -345,7 +348,7 @@ npm run lint
 - **Signed requests without the Razorpay dashboard:** `scripts/generateSignature.js` and `scripts/generateWebhookSignature.js` produce valid HMAC signatures for `verify-payment` and the webhook. Edit the order and payment IDs inside the scripts first.
 - **Real webhooks:** expose the backend with a tunnel (for example `ngrok http 8080`), add `https://<tunnel>/api/webhooks/razorpay` in the Razorpay dashboard, subscribe to `payment.captured` and `payment.failed`, and copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET`.
 - **Check the totals:** `node scripts/reconcile.js` compares every campaign's totals with its actual donations, participants and pledges, and only reports. Add `--fix` to correct them.
-- **Data from older versions:** `node scripts/repairData.js` finds full image addresses, text saved as `&lt;` and missing campaign addresses, and only reports. Add `--fix` to correct them.
+- **Data from older versions:** `node scripts/repairData.js` finds full image addresses, text saved as `&lt;`, missing campaign addresses, and pledges and places still held by deactivated accounts, and only reports. Add `--fix` to correct them.
 - **Slug behavior checks:** `node scripts/testVerification.js` runs the slug-generation and slug-stability checks against your database.
 
 ## Project status

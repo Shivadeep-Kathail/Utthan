@@ -138,6 +138,44 @@ describe('leaving', () => {
   });
 });
 
+test('a deleted campaign can still be left, but not joined', async () => {
+  const campaign = await drive(5);
+  const [person, other] = people;
+  await join(campaign, person);
+  await t.Campaign.updateOne({ _id: campaign._id }, { isDeleted: true });
+  assert.equal((await join(campaign, other)).status, 404);
+  assert.equal((await join(campaign, person)).status, 404);
+  assert.equal((await leave(campaign, other)).status, 404);
+  assert.deepEqual(await counts(campaign), [1, 1]);
+
+  const res = await leave(campaign, person);
+  assert.equal(res.status, 200, res.text);
+  assert.deepEqual(await counts(campaign), [0, 0]);
+  assert.equal((await leave(campaign, person)).status, 404);
+});
+
+test('the creator sees who joined last first', async () => {
+  const campaign = await drive(5);
+  const ages = [2, 5, 1]; // in days, not in the order they are stored
+  for (const [i, days] of ages.entries()) {
+    await join(campaign, people[i]);
+    const { modifiedCount } = await Participation.collection.updateOne(
+      {
+        campaign: campaign._id,
+        participant: new t.mongoose.Types.ObjectId(people[i].id),
+      },
+      { $set: { createdAt: new Date(Date.now() - days * 864e5) } },
+    );
+    assert.equal(modifiedCount, 1);
+  }
+  const path = `/campaign/${campaign.slug}/participants`;
+  const { participants } = (await t.request('GET', path, { as: creator })).data;
+  assert.deepEqual(
+    participants.map(({ participant }) => participant._id),
+    [people[2].id, people[0].id, people[1].id],
+  );
+});
+
 test('my participations say whether the campaign can still be opened', async () => {
   const person = await t.makeUser();
   const campaigns = [await drive(5), await drive(5), await drive(5)];

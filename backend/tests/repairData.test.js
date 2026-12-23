@@ -2,6 +2,7 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const t = require('./helpers');
 const GoodsDonation = require('../models/GoodsDonationModel');
+const Participation = require('../models/participationModel');
 const repairData = require('../scripts/repairData');
 
 let user;
@@ -13,6 +14,7 @@ beforeEach(async () => {
     t.User.collection.deleteMany({}),
     t.Campaign.collection.deleteMany({}),
     GoodsDonation.collection.deleteMany({}),
+    Participation.collection.deleteMany({}),
   ]);
   user = await t.makeUser();
 });
@@ -129,6 +131,73 @@ test('gives campaigns without a usable address a new one', async () => {
   assert.match((await read(empty)).slug, /^campaign-[a-z0-9]{8}$/);
   assert.equal((await read(reserved)).slug, 'my-campaigns-2');
   assert.equal((await read(missing)).slug, 'books-for-rampur');
+});
+
+test('frees what deactivated accounts still hold, and forgets erased campaigns', async () => {
+  const [gone, here] = [
+    await t.makeUser('user', { isDeleted: true }),
+    await t.makeUser(),
+  ];
+  const goods = await t.makeCampaign(user, { type: 'goods-donation' });
+  const drive = (fields) =>
+    t.makeCampaign(user, {
+      type: 'participation',
+      participantCount: 2,
+      ...fields,
+    });
+  const [open, closed, erased] = [
+    await drive(),
+    await drive({ status: 'closed' }),
+    await drive(),
+  ];
+  const pledges = [];
+  const places = [];
+  for (const { id } of [gone, here]) {
+    pledges.push(
+      await GoodsDonation.create({
+        donor: id,
+        campaign: goods._id,
+        address: 'Nagpur',
+        items: [{ item: 'Rice', quantity: 1 }],
+        preferredCollectionDate: new Date(Date.now() + 86400000),
+      }),
+    );
+    for (const { _id } of [open, closed, erased]) {
+      places.push(
+        await Participation.create({ participant: id, campaign: _id }),
+      );
+    }
+  }
+  await t.Campaign.collection.deleteOne({ _id: erased._id });
+
+  const [goneOpen, , goneErased, , , hereErased] = places;
+  const expected = [
+    [`GoodsDonation ${pledges[0].id}`, 'status', 'pledged', 'cancelled'],
+    ...[goneOpen, goneErased, hereErased].map((place) => [
+      `Participation ${place.id}`,
+      'campaign',
+      place.campaign.toString(),
+      '(removed)',
+    ]),
+  ].sort();
+  const rows = (report) =>
+    report
+      .map(({ record, field, before, after }) => [record, field, before, after])
+      .sort();
+
+  assert.deepEqual(rows(await repairData()), expected);
+  assert.equal(await Participation.countDocuments(), 6);
+
+  assert.deepEqual(rows(await repairData({ fix: true })), expected);
+  const statuses = async () =>
+    Promise.all(
+      pledges.map(async ({ id }) => (await GoodsDonation.findById(id)).status),
+    );
+  assert.deepEqual(await statuses(), ['cancelled', 'pledged']);
+  assert.equal(await Participation.countDocuments(), 3);
+  assert.equal((await t.Campaign.findById(open._id)).participantCount, 1);
+  assert.equal((await t.Campaign.findById(closed._id)).participantCount, 2);
+  assert.deepEqual(await repairData(), []);
 });
 
 test('only reports without --fix, and is finished after one run', async () => {

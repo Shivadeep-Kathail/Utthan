@@ -5,7 +5,16 @@ const AppError = require('../utils/appError');
 const { canSee, notFound } = require('../services/campaignAccess');
 const live = require('../services/live');
 const notifications = require('../services/notifications');
+const { requireActive } = require('../services/promises');
 const withCampaign = require('../utils/withCampaign');
+
+const hasJoined = async (campaign, user, session = null) =>
+  Boolean(
+    await Participation.exists({
+      campaign: campaign._id,
+      participant: user._id,
+    }).session(session),
+  );
 
 /**
  * The campaign at this address. Someone who joined it still knows about it
@@ -17,24 +26,28 @@ const findCampaign = async (slug, user, session = null) => {
   );
   const isKnown =
     campaign &&
-    (canSee(campaign, user) ||
-      (await Participation.exists({
-        campaign: campaign._id,
-        participant: user._id,
-      }).session(session)));
+    (canSee(campaign, user) || (await hasJoined(campaign, user, session)));
   if (!isKnown) throw notFound();
   return campaign;
 };
 
-const findJoinable = async (slug, user, session) => {
-  const campaign = await findCampaign(slug, user, session);
+/** The same, but someone who joined it finds it even after it was deleted. */
+const findToLeave = async (slug, user, session) => {
+  const deleted = await Campaign.findOne({ slug, isDeleted: true }).session(
+    session,
+  );
+  return deleted && (await hasJoined(deleted, user, session))
+    ? deleted
+    : findCampaign(slug, user, session);
+};
+
+const requireParticipation = (campaign) => {
   if (campaign.type !== 'participation') {
     throw new AppError(
       'You can only join or leave participation campaigns.',
       400,
     );
   }
-  return campaign;
 };
 
 /** Returns the campaign with its new count. */
@@ -45,6 +58,21 @@ const changeCount = (campaign, by, session) =>
     { session, timestamps: false, returnDocument: 'after' },
   );
 
+/**
+ * Is the campaign full for the first time? When someone leaves and the place
+ * is taken again, that is no news. A goal that was raised later is.
+ */
+const reachesGoal = async (campaign, session) => {
+  const { _id, participantCount, participantGoal } = campaign;
+  if (participantCount !== participantGoal) return false;
+  const { modifiedCount } = await Campaign.updateOne(
+    { _id, announcedGoal: { $ne: participantGoal } },
+    { announcedGoal: participantGoal },
+    { session, timestamps: false },
+  );
+  return modifiedCount === 1;
+};
+
 /*
  * Joining and leaving change the list of participants and the campaign's
  * count in one transaction. If two people take the last place at the same
@@ -53,7 +81,9 @@ const changeCount = (campaign, by, session) =>
  */
 exports.joinCampaign = async (req, res, next) => {
   const result = await mongoose.connection.transaction(async (session) => {
-    const campaign = await findJoinable(req.params.slug, req.user, session);
+    await requireActive(req.user._id, session);
+    const campaign = await findCampaign(req.params.slug, req.user, session);
+    requireParticipation(campaign);
     if (campaign.status !== 'active') {
       throw new AppError('This campaign is not accepting participants.', 400);
     }
@@ -61,8 +91,7 @@ exports.joinCampaign = async (req, res, next) => {
       throw new AppError('You cannot join your own campaign.', 400);
     }
 
-    const membership = { campaign: campaign._id, participant: req.user.id };
-    if (await Participation.exists(membership).session(session)) {
+    if (await hasJoined(campaign, req.user, session)) {
       throw new AppError('You have already joined this campaign.', 409);
     }
     if (
@@ -73,16 +102,21 @@ exports.joinCampaign = async (req, res, next) => {
     }
 
     const joined = await changeCount(campaign, 1, session);
-    const [participant] = await Participation.create([membership], { session });
-    return { campaign: joined, participant };
+    const [participant] = await Participation.create(
+      [{ campaign: campaign._id, participant: req.user.id }],
+      { session },
+    );
+    return {
+      campaign: joined,
+      participant,
+      isGoalReached: await reachesGoal(joined, session),
+    };
   });
 
-  const { campaign, participant } = result;
+  const { campaign, participant, isGoalReached } = result;
   live.campaignChanged(campaign._id);
   await notifications.participantJoined(campaign, req.user);
-  if (campaign.participantCount === campaign.participantGoal) {
-    await notifications.goalReached(campaign);
-  }
+  if (isGoalReached) await notifications.goalReached(campaign);
 
   res.status(201).json({
     status: 'success',
@@ -94,7 +128,8 @@ exports.joinCampaign = async (req, res, next) => {
 
 exports.leaveCampaign = async (req, res, next) => {
   const left = await mongoose.connection.transaction(async (session) => {
-    const campaign = await findJoinable(req.params.slug, req.user, session);
+    const campaign = await findToLeave(req.params.slug, req.user, session);
+    requireParticipation(campaign);
     const { deletedCount } = await Participation.deleteOne(
       { campaign: campaign._id, participant: req.user.id },
       { session },
@@ -128,7 +163,9 @@ exports.viewParticipants = async (req, res, next) => {
 
   const participants = await Participation.find({
     campaign: campaign._id,
-  }).populate('participant', 'name');
+  })
+    .populate('participant', 'name')
+    .sort('-createdAt -_id');
 
   res.status(200).json({
     status: 'success',
@@ -142,10 +179,7 @@ exports.viewParticipants = async (req, res, next) => {
 exports.checkParticipation = async (req, res) => {
   const campaign = await findCampaign(req.params.slug, req.user);
 
-  const joined = !!(await Participation.exists({
-    participant: req.user.id,
-    campaign: campaign._id,
-  }));
+  const joined = await hasJoined(campaign, req.user);
 
   res.status(200).json({
     status: 'success',

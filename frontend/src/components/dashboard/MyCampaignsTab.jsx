@@ -294,6 +294,7 @@ function MyCampaignsTab() {
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
         }}
+        isBusy={isDeleting}
       >
         <DialogContent>
           <DialogHeader>

@@ -189,11 +189,38 @@ exports.pledgeCreated = pledgeNotifier((name, items, title) => ({
   text: `${name} pledged ${items} for "${title}". Open it to see where and when to collect.`,
 }));
 
+exports.pledgeChanged = pledgeNotifier((name, items, title) => ({
+  type: 'pledge-changed',
+  title: 'Pledge changed',
+  text: `${name} changed a pledge for "${title}". It is now ${items}. Open it to see where and when to collect.`,
+}));
+
 exports.pledgeCancelled = pledgeNotifier((name, items, title) => ({
   type: 'pledge-cancelled',
   title: 'Pledge cancelled',
   text: `${name} cancelled a pledge of ${items} for "${title}".`,
 }));
+
+const pledgeLost = pledgeNotifier((name, items, title) => ({
+  type: 'pledge-cancelled',
+  title: 'Pledge cancelled',
+  text: `A pledge of ${items} for "${title}" was cancelled, because the account of ${name} was closed.`,
+}));
+
+/** Pledges were cancelled because their donor's account was closed. */
+exports.pledgesLost = async (pledges) => {
+  for (const pledge of pledges) await pledgeLost(pledge);
+};
+
+exports.pledgeReleased = notifier(async (pledge, campaign) => [
+  {
+    recipient: pledge.donor,
+    type: 'pledge-released',
+    title: 'Pledge released',
+    text: `The creator of "${campaign.title}" released your pledge of ${listItems(pledge.items)}. It won't be collected, and others can pledge these items now.`,
+    link: MY_DONATIONS,
+  },
+]);
 
 exports.pledgeCollected = notifier(async (pledge, campaign) => [
   {

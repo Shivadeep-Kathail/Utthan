@@ -127,7 +127,8 @@ exports.viewDonations = async (req, res, next) => {
     campaign: campaign._id,
   })
     .select('amount status paidAt createdAt')
-    .populate('donor', 'name');
+    .populate('donor', 'name')
+    .sort('-createdAt -_id');
 
   res.status(200).json({
     status: 'success',

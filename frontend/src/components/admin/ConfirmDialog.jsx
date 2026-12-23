@@ -17,13 +17,14 @@ const REASON_MIN = 10;
 const REASON_MAX = 500;
 
 /**
- * Confirmation dialog for admin actions, and for clearing all notifications.
+ * Asks before something that can't be undone easily, like most admin actions.
  *
  * - subject:       what the action applies to, as { label, name }
  * - children:      extra fields; use `disabled` while they are incomplete
  * - destructive:   shows a stronger warning
  * - needsReason:   asks for a reason, which is passed to onConfirm
  * - typeToConfirm: a word that must be typed before confirming
+ * - loading:       it is being done, so the dialog can't be closed
  *
  * What was typed is kept in this component, so give it a new `key` for every
  * action to start empty.
@@ -37,6 +38,7 @@ function ConfirmDialog({
   children,
   disabled = false,
   confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
   destructive = false,
   needsReason = false,
   typeToConfirm = '',
@@ -58,7 +60,7 @@ function ConfirmDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} isBusy={loading}>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={handleSubmit} className="grid min-w-0 grid-cols-1 gap-4">
           <DialogHeader>
@@ -123,7 +125,7 @@ function ConfirmDialog({
             <DialogClose
               render={<Button type="button" variant="outline" disabled={loading} />}
             >
-              Cancel
+              {cancelLabel}
             </DialogClose>
             <Button
               type="submit"

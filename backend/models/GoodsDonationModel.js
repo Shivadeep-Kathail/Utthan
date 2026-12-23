@@ -39,7 +39,8 @@ const goodsDonationSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pledged', 'collected', 'cancelled'],
+      // What they mean: services/goodsPledges.js
+      enum: ['pledged', 'collected', 'released', 'cancelled'],
       default: 'pledged',
     },
     preferredCollectionDate: {

@@ -50,7 +50,7 @@ function DeleteAccountSection() {
         </p>
       </div>
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={setOpen} isBusy={isDeleting}>
         <DialogTrigger
           render={<Button variant="destructive" size="sm" />}
         >
@@ -61,8 +61,9 @@ function DeleteAccountSection() {
             <DialogTitle>Are you absolutely sure?</DialogTitle>
             <DialogDescription>
               You&apos;ll be logged out and won&apos;t be able to log in again.
-              Your live campaigns will be hidden. Records of your campaigns and
-              donations are kept.
+              Your live campaigns will be hidden, your open pledges cancelled,
+              and your places in campaigns given to others. Records of your
+              campaigns and donations are kept.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

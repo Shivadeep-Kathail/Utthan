@@ -232,6 +232,141 @@ describe('deactivate and recover', () => {
     }
   });
 
+  describe('what the user promised', () => {
+    const goodsPledge = (user, campaign, fields) =>
+      GoodsDonation.create({
+        donor: user.id,
+        campaign: campaign._id,
+        address: 'Nagpur',
+        items: [{ item: 'Rice', quantity: 10 }],
+        preferredCollectionDate: new Date(Date.now() + 86400000),
+        ...fields,
+      });
+    const pledgeRequest = (campaign, as) =>
+      t.request('POST', `/goods-donations/campaigns/${campaign.slug}`, {
+        as,
+        body: {
+          address: 'Nagpur',
+          items: [{ item: 'Rice', quantity: 10 }],
+          preferredCollectionDate: new Date(Date.now() + 86400000),
+        },
+      });
+    const join = (campaign, as) =>
+      t.request('POST', `/campaign/${campaign.slug}/join`, { as });
+    const deleteMe = (user) =>
+      t.request('DELETE', '/users/deleteMe', { as: user });
+
+    for (const [name, leaves] of [
+      ['is deactivated', (user) => act(admin, user, 'deactivate')],
+      ['deletes their account', deleteMe],
+    ]) {
+      test(`is free again when someone ${name}`, async () => {
+        const [owner, user, other] = await Promise.all(
+          [1, 2, 3].map(() => t.makeUser('user')),
+        );
+        const [goods, full, closed] = [
+          await t.makeCampaign(owner, { type: 'goods-donation' }),
+          await t.makeCampaign(owner, {
+            type: 'participation',
+            participantGoal: 1,
+          }),
+          await t.makeCampaign(owner, { type: 'participation' }),
+        ];
+        const open = await goodsPledge(user, goods);
+        const collected = await goodsPledge(user, goods, {
+          status: 'collected',
+        });
+        assert.equal((await join(full, user)).status, 201);
+        assert.equal((await join(closed, user)).status, 201);
+        await t.Campaign.updateOne({ _id: closed._id }, { status: 'closed' });
+        assert.equal((await pledgeRequest(goods, other)).status, 400);
+        assert.equal((await join(full, other)).status, 400);
+
+        assert.ok((await leaves(user)).status < 300);
+        const status = async ({ _id }) =>
+          (await GoodsDonation.findById(_id)).status;
+        assert.equal(await status(open), 'cancelled');
+        assert.equal(await status(collected), 'collected');
+        assert.equal((await pledgeRequest(goods, other)).status, 201);
+        assert.equal((await join(full, other)).status, 201);
+
+        // Who took part in a finished campaign stays on record
+        const places = async ({ _id }) => [
+          (await t.Campaign.findById(_id)).participantCount,
+          await Participation.countDocuments({ campaign: _id }),
+        ];
+        assert.deepEqual(await places(full), [1, 1]);
+        assert.deepEqual(await places(closed), [1, 1]);
+      });
+    }
+
+    describe('nothing is left behind when the account is closed', () => {
+      const promises = {
+        pledging: {
+          Model: GoodsDonation,
+          type: 'goods-donation',
+          send: pledgeRequest,
+          left: (user) => ({ donor: user.id, status: 'pledged' }),
+        },
+        joining: {
+          Model: Participation,
+          type: 'participation',
+          send: join,
+          left: (user) => ({ participant: user.id }),
+        },
+      };
+      for (const [name, { Model, type, send, left }] of Object.entries(
+        promises,
+      )) {
+        const prepare = async () => {
+          const [owner, user] = [
+            await t.makeUser('user'),
+            await t.makeUser('user'),
+          ];
+          return [user, await t.makeCampaign(owner, { type })];
+        };
+        const check = async (user, campaign) => {
+          assert.equal(await Model.countDocuments(left(user)), 0);
+          const saved = await t.Campaign.findById(campaign._id);
+          assert.equal(saved.participantCount, 0);
+        };
+
+        test(`just before ${name}`, async (ctx) => {
+          const [user, campaign] = await prepare();
+          const { connection } = t.mongoose;
+          const { transaction } = connection;
+          // The request was already let in
+          ctx.mock.method(connection, 'transaction', async function (...args) {
+            ctx.mock.restoreAll();
+            assert.equal((await act(admin, user, 'deactivate')).status, 200);
+            return transaction.apply(this, args);
+          });
+          const res = await send(campaign, user);
+          assert.equal(res.status, 401, res.text);
+          await check(user, campaign);
+        });
+
+        test(`while ${name}`, async (ctx) => {
+          const [user, campaign] = await prepare();
+          const { create } = Model;
+          let closing;
+          ctx.mock.method(Model, 'create', async function (...args) {
+            ctx.mock.restoreAll();
+            const created = await create.apply(this, args);
+            closing = act(admin, user, 'deactivate');
+            // Time enough to finish, if it doesn't have to wait for this
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            return created;
+          });
+          const res = await send(campaign, user);
+          assert.equal(res.status, 201, res.text);
+          assert.equal((await closing).status, 200);
+          await check(user, campaign);
+        });
+      }
+    });
+  });
+
   test('refuses yourself, other admins and repeats', async () => {
     const [other, user] = await Promise.all([
       t.makeUser('admin'),

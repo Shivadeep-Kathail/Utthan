@@ -81,7 +81,8 @@ exports.viewCampaignGoodsDonations = async (req, res, next) => {
     campaign: campaign._id,
   })
     .select('donor items address status preferredCollectionDate createdAt')
-    .populate('donor', 'name');
+    .populate('donor', 'name')
+    .sort('-createdAt -_id');
 
   res.status(200).json({
     status: 'success',
@@ -109,6 +110,17 @@ exports.updateGoodsDonation = async (req, res, next) => {
 
 exports.cancelGoodsDonation = async (req, res, next) => {
   const donation = await goodsPledges.cancel(req.params.id, req.user.id);
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      donation,
+    },
+  });
+};
+
+exports.releaseGoodsDonation = async (req, res, next) => {
+  const donation = await goodsPledges.release(req.params.id, req.user.id);
 
   res.status(200).json({
     status: 'success',

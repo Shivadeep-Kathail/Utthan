@@ -4,7 +4,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 import {
   Bell, CheckCheck, CircleCheck, CircleX, Eye, Flag, Heart, Lock, Package, PackageCheck,
-  PackageX, Trash2, Trophy, UserPlus,
+  PackageOpen, PackageX, Trash2, Trophy, UserPlus,
 } from 'lucide-react';
 import {
   clearNotifications, deleteNotification, getNotifications, markAllAsRead, markAsRead,
@@ -26,8 +26,10 @@ const ICONS = {
   'donation-received': Heart,
   'donation-confirmed': Heart,
   'pledge-received': Package,
+  'pledge-changed': Package,
   'pledge-cancelled': PackageX,
   'pledge-collected': PackageCheck,
+  'pledge-released': PackageOpen,
   'participant-joined': UserPlus,
   'joined-campaign-closed': Lock,
 };

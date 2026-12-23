@@ -1,6 +1,7 @@
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const t = require('./helpers');
+const Participation = require('../models/participationModel');
 
 const REASON = 'The description does not match the photos.';
 let creator, stranger, moderator, admin;
@@ -381,6 +382,26 @@ describe('deleting and restoring', () => {
     assert.equal((await remove(deleted, admin)).status, 204);
     assert.equal(await reload(deleted), null);
     assert.equal((await remove(deleted, admin)).status, 404);
+  });
+
+  test('deleting one permanently also removes who joined it', async () => {
+    const person = await t.makeUser();
+    const [erased, kept] = [
+      await t.makeCampaign(creator, { type: 'participation' }),
+      await t.makeCampaign(creator, { type: 'participation' }),
+    ];
+    for (const { slug } of [erased, kept]) {
+      const path = `/campaign/${slug}/join`;
+      assert.equal((await t.request('POST', path, { as: person })).status, 201);
+    }
+    const joined = async () =>
+      (await Participation.find({ participant: person.id })).map(
+        ({ campaign }) => campaign.toString(),
+      );
+    await act(erased, 'soft-delete');
+    assert.equal((await joined()).length, 2); // it can be restored
+    assert.equal((await remove(erased, admin)).status, 204);
+    assert.deepEqual(await joined(), [kept._id.toString()]);
   });
 
   test('a campaign that received money can never be deleted permanently', async () => {

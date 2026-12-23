@@ -315,6 +315,7 @@ function MyDonationsTab() {
         onOpenChange={(open) => {
           if (!open) setCancelTarget(null);
         }}
+        isBusy={isCancelling}
       >
         <DialogContent>
           <DialogHeader>

@@ -1,7 +1,9 @@
 /**
  * Pledges of goods, from the promise to the pick-up.
  *
- *   pledged → collected (by the campaign's creator) or cancelled (by the donor)
+ *   pledged → collected (by the campaign's creator)
+ *           → released (by the creator, when it will not be handed over)
+ *           → cancelled (by the donor, or because their account was closed)
  *
  * What is still available = needed − received − open pledges. Creating,
  * editing and collecting run in a transaction that also writes to the
@@ -18,6 +20,12 @@ const { countPledged, toKey } = require('./campaignProgress');
 const { findVisible } = require('./campaignAccess');
 const live = require('./live');
 const notifications = require('./notifications');
+const { requireActive } = require('./promises');
+
+const DAY = 24 * 60 * 60 * 1000;
+// Items are set aside until they are collected, so not for longer than this.
+// The website has the same number.
+const MAX_DAYS_AHEAD = 90;
 
 /**
  * Check the items of a request and add up the ones listed twice.
@@ -64,6 +72,13 @@ const readCollectionDate = (value) => {
   if (Number.isNaN(date.getTime()) || date <= new Date()) {
     throw new AppError(
       'Preferred collection date must be a valid future date.',
+      400,
+    );
+  }
+  // One day more, because it may already be tomorrow where the donor lives
+  if (date > new Date(Date.now() + (MAX_DAYS_AHEAD + 1) * DAY)) {
+    throw new AppError(
+      `Preferred collection date can be at most ${MAX_DAYS_AHEAD} days ahead.`,
       400,
     );
   }
@@ -120,6 +135,7 @@ exports.create = async (slug, donor, body) => {
   );
 
   const pledge = await mongoose.connection.transaction(async (session) => {
+    await requireActive(donor._id, session);
     const campaign = await findVisible(slug, donor, { session });
     requireOpen(campaign);
     if (campaign.type !== 'goods-donation') {
@@ -173,13 +189,22 @@ const requirePledged = (pledge, action) => {
   }
 };
 
+/** Everything a donor can change, to see whether they did. */
+const describe = ({ address, items, preferredCollectionDate }) =>
+  JSON.stringify([
+    address,
+    preferredCollectionDate,
+    items.map(({ item, quantity }) => [item, quantity]),
+  ]);
+
 /** Change the address, items or date. Fields left out stay as they are. */
 exports.update = async (id, donorId, body) => {
-  const updated = await mongoose.connection.transaction(async (session) => {
+  const result = await mongoose.connection.transaction(async (session) => {
     const { address, items, preferredCollectionDate } = body ?? {};
     const pledge = await findPledge(id, session);
     requireDonor(pledge, donorId, 'update');
     requirePledged(pledge, 'updated');
+    const before = describe(pledge);
 
     const campaign = await Campaign.findOne({
       _id: pledge.campaign,
@@ -205,10 +230,13 @@ exports.update = async (id, donorId, body) => {
         pledge._id,
       );
     }
-    return pledge.save({ session });
+    await pledge.save({ session });
+    return { updated: pledge, isChanged: describe(pledge) !== before };
   });
 
+  const { updated, isChanged } = result;
   live.campaignChanged(updated.campaign);
+  if (isChanged) await notifications.pledgeChanged(updated);
   return updated;
 };
 
@@ -243,20 +271,43 @@ exports.cancel = async (id, donorId) => {
   return pledge;
 };
 
-/** The creator picked the items up, so they count as received. */
-exports.collect = async (id, creatorId) => {
-  const { campaign: campaignId } = await findPledge(id);
+/** The campaign of a pledge, if this user is its creator. */
+const findOwnCampaign = async (pledgeId, creatorId, action) => {
+  const pledge = await findPledge(pledgeId);
   const campaign = await Campaign.findOne({
-    _id: campaignId,
+    _id: pledge.campaign,
     isDeleted: false,
   });
   if (!campaign) throw new AppError('Campaign not found.', 404);
   if (!campaign.creator.equals(creatorId)) {
-    throw new AppError(
-      'Only campaign creator can mark this donation collected.',
-      403,
-    );
+    throw new AppError(`Only campaign creator can ${action}.`, 403);
   }
+  return campaign;
+};
+
+/**
+ * The creator gives up on a pledge, for example when nobody was at the
+ * address. Its items can be pledged again.
+ */
+exports.release = async (id, creatorId) => {
+  const campaign = await findOwnCampaign(
+    id,
+    creatorId,
+    'release this donation',
+  );
+  const pledge = await finish(id, 'released');
+  live.campaignChanged(campaign._id);
+  await notifications.pledgeReleased(pledge, campaign);
+  return pledge;
+};
+
+/** The creator picked the items up, so they count as received. */
+exports.collect = async (id, creatorId) => {
+  const campaign = await findOwnCampaign(
+    id,
+    creatorId,
+    'mark this donation collected',
+  );
 
   const result = await mongoose.connection.transaction(async (session) => {
     // Claim the pledge first. Its items are the ones saved at this moment,

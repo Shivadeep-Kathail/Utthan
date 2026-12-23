@@ -1,5 +1,6 @@
 /** Helpers for showing donations, shared by donors and creators. */
 
+import { addDays, format } from 'date-fns';
 import { formatCurrency } from '@/utils/format';
 
 /**
@@ -46,9 +47,26 @@ export function getDonationStatus({ status, createdAt }) {
   return STATUS[status] ?? STATUS.created;
 }
 
+/** A list of pledged items as text: 4 × Rice, 2 × Lentils */
+export const listItems = (items) =>
+  (items ?? []).map(({ item, quantity }) => `${quantity} × ${item}`).join(', ');
+
+// The server has the same number
+const MAX_DAYS_AHEAD = 90;
+
+/**
+ * The first and last day on which pledged goods can be collected, as a date
+ * field needs them: 2026-12-31. In the time zone of the visitor.
+ */
+export function getCollectionDays() {
+  const inDays = (days) => format(addDays(new Date(), days), 'yyyy-MM-dd');
+  return { first: inDays(1), last: inDays(MAX_DAYS_AHEAD) };
+}
+
 /** Label and style for each status of a goods pledge. */
 export const PLEDGE_STATUS = {
   pledged: { label: 'Pledged', className: 'donations-status--pledged' },
   collected: { label: 'Collected', className: 'donations-status--collected' },
+  released: { label: 'Released', className: 'donations-status--cancelled' },
   cancelled: { label: 'Cancelled', className: 'donations-status--cancelled' },
 };

@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertCircle, Calendar, CheckCircle2, Inbox, MapPin, RefreshCw, User } from 'lucide-react';
-import { markCollected } from '@/api/goodsDonations.api';
+import {
+  AlertCircle, Calendar, CheckCircle2, Inbox, MapPin, PackageOpen, RefreshCw, User,
+} from 'lucide-react';
+import { markCollected, releasePledge } from '@/api/goodsDonations.api';
 import { useCampaignPledges } from '@/hooks/useCampaignPledges';
-import { PLEDGE_STATUS } from '@/utils/donations';
+import { listItems, PLEDGE_STATUS } from '@/utils/donations';
 import { formatDate } from '@/utils/format';
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -12,7 +15,7 @@ import {
 } from '@/components/ui/dialog';
 
 const SHOWN_FIRST = 10;
-const ORDER = { pledged: 0, collected: 1, cancelled: 2 };
+const ORDER = { pledged: 0, collected: 1, released: 2, cancelled: 2 };
 
 const getDonorName = (pledge) => pledge.donor?.name || 'Anonymous donor';
 
@@ -21,13 +24,16 @@ const getDonorName = (pledge) => pledge.donor?.name || 'Anonymous donor';
  * creator may see this: on the campaign page, and in ManageCampaignDialog.
  *
  *   chosenId  the pledge to scroll to, when a notification was opened
- *   onChange  called after one was collected, so the totals are loaded again
+ *   onChange  called after one was collected or released, so the totals are
+ *             loaded again
  */
 function CampaignPledges({ campaign, chosenId, onChange }) {
-  const { pledges, error, reload, showCollected } = useCampaignPledges(campaign);
+  const { pledges, error, reload, showStatus } = useCampaignPledges(campaign);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [toCollect, setToCollect] = useState(null); // the pledge to confirm
-  const [isCollecting, setIsCollecting] = useState(false);
+  // The pledge to confirm
+  const [toCollect, setToCollect] = useState(null);
+  const [toRelease, setToRelease] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   // What still has to be collected comes first, and then the newest
   const sorted = [...(pledges ?? [])].sort(
@@ -47,22 +53,27 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
     chosen.current.focus({ preventScroll: true });
   }, [chosenId, isChosenShown]);
 
-  const handleCollect = async () => {
-    setIsCollecting(true);
+  const finish = async ({ _id }, status, request, message) => {
+    setIsSaving(true);
     try {
-      await markCollected(toCollect._id);
-      showCollected(toCollect._id);
-      toast.success('Pledge marked as collected.');
+      await request(_id);
+      showStatus(_id, status);
+      toast.success(message);
       onChange();
     } catch (err) {
-      toast.error(err?.message ?? 'Failed to mark pledge as collected.');
-      // The donor cancelled it, or it was collected in another tab
+      toast.error(err?.message ?? 'Failed to change the pledge.');
+      // The donor cancelled it, or it was finished in another tab
       if (err?.status === 409) reload();
     } finally {
-      setIsCollecting(false);
+      setIsSaving(false);
       setToCollect(null);
+      setToRelease(null);
     }
   };
+  const handleCollect = () =>
+    finish(toCollect, 'collected', markCollected, 'Pledge marked as collected.');
+  const handleRelease = () =>
+    finish(toRelease, 'released', releasePledge, 'Pledge released.');
 
   if (!pledges && error) {
     return (
@@ -121,6 +132,7 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
             pledge={pledge}
             chosenRef={pledge._id === chosenId ? chosen : null}
             onCollect={() => setToCollect(pledge)}
+            onRelease={() => setToRelease(pledge)}
           />
         ))}
       </div>
@@ -130,7 +142,25 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
         </Button>
       )}
 
-      <Dialog open={toCollect !== null} onOpenChange={(open) => { if (!open) setToCollect(null); }}>
+      {toRelease && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => { if (!open) setToRelease(null); }}
+          title="Release this pledge?"
+          description={`Do this when the goods will not be handed over. Others can pledge the items then, and ${getDonorName(toRelease)} is told. You can't undo this.`}
+          subject={{ label: 'Pledge', name: listItems(toRelease.items) }}
+          confirmLabel="Release pledge"
+          destructive
+          loading={isSaving}
+          onConfirm={handleRelease}
+        />
+      )}
+
+      <Dialog
+        open={toCollect !== null}
+        onOpenChange={(open) => { if (!open) setToCollect(null); }}
+        isBusy={isSaving}
+      >
         {toCollect && (
           <DialogContent className="z-[60] sm:max-w-md">
             <DialogHeader>
@@ -144,7 +174,7 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
             <div className="space-y-1.5 rounded-lg bg-muted/60 p-3 text-xs break-words">
               <p className="font-semibold text-foreground">Items to collect:</p>
               <p className="text-muted-foreground">
-                {toCollect.items.map(({ item, quantity }) => `${quantity} × ${item}`).join(', ')}
+                {listItems(toCollect.items)}
               </p>
               <p className="border-t border-border pt-1 text-muted-foreground">
                 Pickup address: {toCollect.address}
@@ -156,11 +186,11 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
                 variant="ghost"
                 size="sm"
                 onClick={() => setToCollect(null)}
-                disabled={isCollecting}
+                disabled={isSaving}
               >
                 Cancel
               </Button>
-              <Button size="sm" onClick={handleCollect} loading={isCollecting}>
+              <Button size="sm" onClick={handleCollect} loading={isSaving}>
                 Yes, mark collected
               </Button>
             </DialogFooter>
@@ -172,7 +202,7 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
 }
 
 /** One pledge. `chosenRef` is only given to the one that should stand out. */
-function Pledge({ pledge, chosenRef, onCollect }) {
+function Pledge({ pledge, chosenRef, onCollect, onRelease }) {
   const status = PLEDGE_STATUS[pledge.status] ?? PLEDGE_STATUS.pledged;
   const donorName = getDonorName(pledge);
 
@@ -198,13 +228,19 @@ function Pledge({ pledge, chosenRef, onCollect }) {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className={`donations-status ${status.className}`}>{status.label}</span>
           {pledge.status === 'pledged' && (
-            <Button size="sm" className="h-7 px-2.5 text-xs" onClick={onCollect}>
-              <CheckCircle2 className="size-3.5 mr-1" aria-hidden="true" />
-              Mark collected
-            </Button>
+            <>
+              <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={onRelease}>
+                <PackageOpen className="size-3.5 mr-1" aria-hidden="true" />
+                Release
+              </Button>
+              <Button size="sm" className="h-7 px-2.5 text-xs" onClick={onCollect}>
+                <CheckCircle2 className="size-3.5 mr-1" aria-hidden="true" />
+                Mark collected
+              </Button>
+            </>
           )}
         </div>
       </div>

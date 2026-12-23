@@ -5,10 +5,34 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
+// Tells the content of a dialog that it can't be closed at the moment
+const BusyContext = React.createContext(false)
+
+/**
+ * `isBusy`: a request is running. The dialog then stays open, so that its
+ * result can be shown in it, and doesn't close another one opened meanwhile.
+ */
 function Dialog({
+  isBusy = false,
+  onOpenChange,
   ...props
 }) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+  const handleOpenChange = (open, details) => {
+    // The second click of a double click on the button that opened it
+    const isDoubleClick =
+      details.reason === "outside-press" && details.event.detail > 1
+    if (!open && (isBusy || isDoubleClick)) {
+      details.cancel()
+      return
+    }
+    onOpenChange?.(open, details)
+  }
+
+  return (
+    <BusyContext.Provider value={isBusy}>
+      <DialogPrimitive.Root data-slot="dialog" onOpenChange={handleOpenChange} {...props} />
+    </BusyContext.Provider>
+  );
 }
 
 function DialogTrigger({
@@ -50,6 +74,8 @@ function DialogContent({
   showCloseButton = true,
   ...props
 }) {
+  const isBusy = React.useContext(BusyContext)
+
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -61,7 +87,7 @@ function DialogContent({
         )}
         {...props}>
         {children}
-        {showCloseButton && (
+        {showCloseButton && !isBusy && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
             render={

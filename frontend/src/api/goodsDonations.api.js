@@ -22,6 +22,11 @@ import axiosClient from '@/api/axiosClient';
  *   Response: { status, data: { donation } }
  *   Constraint: only own pledge, only status === 'pledged'
  *
+ * PATCH /api/goods-donations/:id/release      (give up on a pledge)
+ *   Request:  (no body)
+ *   Response: { status, data: { donation } }
+ *   Constraint: campaign-creator only, only status === 'pledged'
+ *
  * PATCH /api/goods-donations/:id/collect      (mark collected)
  *   Request:  (no body)
  *   Response: { status, data: { donation } }
@@ -74,6 +79,19 @@ export function updatePledge(id, data) {
 export function cancelPledge(id) {
   return axiosClient
     .patch(`/goods-donations/${id}/cancel`)
+    .then((res) => res.data);
+}
+
+/**
+ * Give up on a pledge that will not be handed over (campaign-creator only).
+ * Its items can be pledged again, and the donor is told.
+ *
+ * @param {string} id — donation _id
+ * @returns {{ status, data: { donation } }}
+ */
+export function releasePledge(id) {
+  return axiosClient
+    .patch(`/goods-donations/${id}/release`)
     .then((res) => res.data);
 }
 

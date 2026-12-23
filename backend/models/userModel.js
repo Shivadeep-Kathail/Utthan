@@ -114,8 +114,9 @@ const userSchema = new mongoose.Schema(
       type: Number,
       select: false,
     },
-    // The same, to make deactivating a user and approving one of their
-    // campaigns wait for each other (see services/campaignLifecycle.js).
+    // The same, to make deactivating a user wait for approving one of their
+    // campaigns, or for their pledging or joining (see
+    // services/campaignLifecycle.js and services/promises.js).
     campaignLock: {
       type: Number,
       select: false,

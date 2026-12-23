@@ -43,6 +43,7 @@ const patch = (path, as, body) =>
   t.request('PATCH', `/goods-donations/${path}`, { as, body });
 const collect = ({ _id }, as = creator) => patch(`${_id}/collect`, as);
 const cancel = ({ _id }, as = donor) => patch(`${_id}/cancel`, as);
+const release = ({ _id }, as = creator) => patch(`${_id}/release`, as);
 
 const received = async (campaign) => {
   const { items } = await t.Campaign.findById(campaign._id);
@@ -186,6 +187,56 @@ describe('collecting', () => {
   });
 });
 
+describe('releasing', () => {
+  test('the creator can give back items that were never handed over', async () => {
+    const campaign = await goodsCampaign();
+    const made = await pledge(campaign, { Rice: 10 });
+    assert.equal((await send(campaign, pledgeBody({ Rice: 1 }))).status, 400);
+
+    const res = await release(made);
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.data.donation.status, 'released');
+    assert.equal(await statusOf(GoodsDonation, made), 'released');
+    assert.deepEqual(await received(campaign), { Rice: 0 });
+    await pledge(campaign, { Rice: 10 }, admin);
+  });
+
+  test('nobody else can, and not when it is finished', async () => {
+    const campaign = await goodsCampaign();
+    const made = await pledge(campaign, { Rice: 1 });
+    for (const as of [donor, admin]) {
+      assert.equal((await release(made, as)).status, 403);
+    }
+    assert.equal(await statusOf(GoodsDonation, made), 'pledged');
+
+    await release(made);
+    for (const again of [release(made), collect(made), cancel(made)]) {
+      const res = await again;
+      assert.equal(res.status, 409);
+      assert.match(res.json.message, /already released/);
+    }
+    const collected = await pledge(campaign, { Rice: 1 });
+    await collect(collected);
+    assert.equal((await release(collected)).status, 409);
+    assert.deepEqual(await received(campaign), { Rice: 1 });
+  });
+
+  test('releasing, collecting and cancelling at once: exactly one wins', async () => {
+    for (let i = 0; i < 5; i += 1) {
+      const campaign = await goodsCampaign();
+      const made = await pledge(campaign, { Rice: 2 });
+      const results = await Promise.all([
+        release(made),
+        collect(made),
+        cancel(made),
+      ]);
+      assert.deepEqual(results.map((r) => r.status).sort(), [200, 409, 409]);
+      const collected = results[1].status === 200;
+      assert.deepEqual(await received(campaign), { Rice: collected ? 2 : 0 });
+    }
+  });
+});
+
 describe('pledging', () => {
   test('simultaneous pledges never exceed what is needed', async () => {
     const campaign = await goodsCampaign({ Rice: 10 });
@@ -303,6 +354,26 @@ describe('pledging', () => {
     }
   });
 
+  test('the collection date can be at most 90 days ahead', async () => {
+    const campaign = await goodsCampaign();
+    const on = (days) => ({
+      preferredCollectionDate: new Date(Date.now() + days * DAY),
+    });
+    // A day more than that is accepted, because of time zones
+    const made = await send(campaign, pledgeBody({ Rice: 1 }, on(90.9)));
+    assert.equal(made.status, 201, made.text);
+    for (const days of [92, 365, 2912000]) {
+      const refused = [
+        await send(campaign, pledgeBody({ Rice: 1 }, on(days))),
+        await patch(made.data.donation._id, donor, on(days)),
+      ];
+      for (const res of refused) {
+        assert.equal(res.status, 400, res.text);
+        assert.match(res.json.message, /at most 90 days/);
+      }
+    }
+  });
+
   test('pledging does not look like an edit to moderators', async () => {
     const campaign = await goodsCampaign();
     const before = (await t.Campaign.findById(campaign._id)).updatedAt;
@@ -412,6 +483,24 @@ describe('editing a pledge', () => {
     });
     assert.equal(moved.status, 200, moved.text);
   });
+});
+
+test('the creator sees the newest pledges first', async () => {
+  const campaign = await goodsCampaign();
+  const ages = [2, 5, 1]; // in days, not in the order they are stored
+  for (const days of ages) {
+    const { _id } = await pledge(campaign, { Rice: days });
+    await GoodsDonation.collection.updateOne(
+      { _id: new t.mongoose.Types.ObjectId(String(_id)) },
+      { $set: { createdAt: new Date(Date.now() - days * DAY) } },
+    );
+  }
+  const path = `/goods-donations/campaigns/${campaign.slug}`;
+  const { donations } = (await t.request('GET', path, { as: creator })).data;
+  assert.deepEqual(
+    donations.map(({ items }) => items[0].quantity),
+    [1, 2, 5],
+  );
 });
 
 describe('records and older data', () => {

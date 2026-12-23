@@ -15,6 +15,7 @@ router.get(
 router.get('/:id', goodsDonationController.getGoodsDonation);
 router.patch('/:id', goodsDonationController.updateGoodsDonation);
 router.patch('/:id/cancel', goodsDonationController.cancelGoodsDonation);
+router.patch('/:id/release', goodsDonationController.releaseGoodsDonation);
 router.patch(
   '/:id/collect',
   goodsDonationController.markGoodsDonationCollected,

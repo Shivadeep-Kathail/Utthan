@@ -491,6 +491,24 @@ describe('looking at donations', () => {
     }
   });
 
+  test('the creator sees the newest donations first', async () => {
+    const campaign = await t.makeCampaign(creator);
+    const ages = [2, 5, 1]; // in days, not in the order they are stored
+    for (const days of ages) {
+      const order = await newOrder(campaign, days);
+      await t.Donation.collection.updateOne(
+        { razorpayOrderId: order.id },
+        { $set: { createdAt: new Date(Date.now() - days * 864e5) } },
+      );
+    }
+    const path = `/campaign/${campaign.slug}/donations`;
+    const { donations } = (await t.request('GET', path, { as: creator })).data;
+    assert.deepEqual(
+      donations.map(({ amount }) => amount),
+      [1, 2, 5],
+    );
+  });
+
   test('the creator sees who gave how much, but no email or payment numbers', async () => {
     const campaign = await t.makeCampaign(creator);
     const order = await newOrder(campaign, 5);

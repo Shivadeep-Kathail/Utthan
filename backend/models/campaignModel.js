@@ -163,6 +163,11 @@ const campaignSchema = new mongoose.Schema(
         'Each item can be listed only once.',
       ),
     },
+    // The participantGoal its creator was last told about, when it was reached
+    announcedGoal: {
+      type: Number,
+      select: false,
+    },
     // Raised by every new pledge, so that two at the same moment conflict and
     // can't both take the last items. The number itself means nothing.
     pledgeLock: {

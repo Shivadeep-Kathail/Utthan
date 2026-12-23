@@ -9,10 +9,10 @@ const MIN_INTERVAL = 10_000;
  *
  *   pledges        null until they are loaded
  *   reload         load them again, after an error
- *   showCollected  show one as collected, after the server has confirmed it
+ *   showStatus     show the new status of one, after the server has confirmed it
  *
  * They are loaded again when the numbers of the campaign's items change,
- * because somebody pledged, cancelled or collected. On the campaign page these
+ * because somebody pledged, cancelled, released or collected. On the campaign page these
  * numbers are live.
  */
 export function useCampaignPledges({ slug, items }) {
@@ -42,14 +42,14 @@ export function useCampaignPledges({ slug, items }) {
     return () => clearTimeout(timer);
   }, [reload, numbers]);
 
-  const showCollected = (id) => {
+  const showStatus = (id, status) => {
     lastRequest.current += 1; // an answer on its way may not know it yet
     setPledges((current) =>
       current.map((pledge) =>
-        pledge._id === id ? { ...pledge, status: 'collected' } : pledge,
+        pledge._id === id ? { ...pledge, status } : pledge,
       ),
     );
   };
 
-  return { pledges, error, reload, showCollected };
+  return { pledges, error, reload, showStatus };
 }

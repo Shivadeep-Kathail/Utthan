@@ -20,6 +20,7 @@ const AppError = require('../utils/appError');
 const { flagCampaignsOf } = require('./campaignLifecycle');
 const live = require('./live');
 const notifications = require('./notifications');
+const { releaseAllOf } = require('./promises');
 
 const ACTIVE_ADMIN = { role: 'admin', ...User.ACTIVE };
 
@@ -76,7 +77,10 @@ const update = (user, changes, session) =>
     session,
   });
 
-/** Returns the user, and the campaigns that are hidden because of it. */
+/**
+ * Returns the user, the campaigns that are hidden because of it, and what
+ * they had promised to other campaigns.
+ */
 const deactivateInSession = async (user, byId, reason, session) => {
   const updated = await update(
     user,
@@ -87,7 +91,19 @@ const deactivateInSession = async (user, byId, reason, session) => {
     session,
   );
   const hidden = await flagCampaignsOf(user._id, byId, reason, session);
-  return { user: updated, hidden };
+  const { pledges, places } = await releaseAllOf(user._id, session);
+  return { user: updated, hidden, pledges, places };
+};
+
+/** Tell everyone it concerns, after the account was closed. */
+const announceClosed = async ({ user, hidden, pledges, places }, reason) => {
+  live.endAllSessions(user.id);
+  [...pledges, ...places].forEach(({ campaign }) =>
+    live.campaignChanged(campaign),
+  );
+  // The user reads theirs if an admin recovers the account
+  await notifications.campaignsFlagged(hidden, reason);
+  await notifications.pledgesLost(pledges);
 };
 
 exports.changeRole = (id, adminId, role) => {
@@ -113,7 +129,7 @@ exports.deactivate = async (id, adminId) => {
   refuseSelf(id, adminId, 'You cannot deactivate your own account here.');
 
   const reason = "The creator's account was deactivated.";
-  const { user, hidden } = await changeAccess(async (session) => {
+  const closed = await changeAccess(async (session) => {
     await requireStillAdmin(adminId, session);
     const user = await findUser(id, session);
     if (user.isDeleted) {
@@ -128,15 +144,14 @@ exports.deactivate = async (id, adminId) => {
     return deactivateInSession(user, adminId, reason, session);
   });
 
-  live.endAllSessions(id);
-  await notifications.campaignsFlagged(hidden, reason);
-  return user;
+  await announceClosed(closed, reason);
+  return closed.user;
 };
 
 /** A user deletes their own account. Admins can only leave if another stays. */
 exports.closeOwn = async (id) => {
   const reason = 'The creator deleted their account.';
-  const { hidden } = await changeAccess(async (session) => {
+  const closed = await changeAccess(async (session) => {
     const user = await findUser(id, session);
     if (user.isDeleted) throw new AppError('User not found.', 404);
     const result = await deactivateInSession(user, user._id, reason, session);
@@ -153,12 +168,13 @@ exports.closeOwn = async (id) => {
     return result;
   });
 
-  live.endAllSessions(id);
-  // Waiting for them if an admin recovers the account
-  await notifications.campaignsFlagged(hidden, reason);
+  await announceClosed(closed, reason);
 };
 
-/** Their campaigns stay flagged until a moderator reinstates them. */
+/**
+ * Their campaigns stay flagged until a moderator reinstates them. What they
+ * had promised is not promised again, because others may have it by now.
+ */
 exports.recover = async (id) => {
   const user = await findUser(id);
   const recovered = await User.findOneAndUpdate(

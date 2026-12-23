@@ -3,6 +3,8 @@ import { toast } from 'sonner';
 import { AlertCircle, Package, Plus, Trash2 } from 'lucide-react';
 import { pledgeGoods } from '@/api/goodsDonations.api';
 import { getAvailable } from '@/utils/campaigns';
+import { getCollectionDays, listItems } from '@/utils/donations';
+import { formatDate } from '@/utils/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -25,8 +27,8 @@ function PledgeDialog({ campaign, open, onOpenChange, onChange }) {
   const [isSending, setIsSending] = useState(false);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={!isSending} className="max-w-lg sm:max-w-xl">
+    <Dialog open={open} onOpenChange={onOpenChange} isBusy={isSending}>
+      <DialogContent className="max-w-lg sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Pledge Goods</DialogTitle>
           <DialogDescription>
@@ -51,6 +53,7 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
   const [address, setAddress] = useState('');
   const [date, setDate] = useState('');
   const [error, setError] = useState('');
+  const { first, last } = getCollectionDays();
 
   const handleItemChange = (index, value) => {
     setRows((prev) =>
@@ -139,9 +142,9 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
       setError('Please select a preferred collection date.');
       return;
     }
-    const dateObj = new Date(date);
-    if (isNaN(dateObj.getTime()) || dateObj <= new Date()) {
-      setError('Collection date must be in the future.');
+    // Typed dates can be outside of what the calendar offers
+    if (date < first || date > last || date.length !== last.length) {
+      setError(`Please choose a collection date from ${formatDate(first)} to ${formatDate(last)}.`);
       return;
     }
 
@@ -152,11 +155,11 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
       await pledgeGoods(campaign.slug, {
         address: address.trim(),
         items: validatedItems,
-        preferredCollectionDate: dateObj.toISOString(),
+        // Noon, so that it is the same day for people in other time zones
+        preferredCollectionDate: new Date(`${date}T12:00`).toISOString(),
       });
 
-      const summary = validatedItems.map((v) => `${v.quantity} × ${v.item}`).join(', ');
-      toast.success(`Pledged ${summary} — thank you!`);
+      toast.success(`Pledged ${listItems(validatedItems)} — thank you!`);
       onClose();
       onChange();
     } catch (err) {
@@ -359,7 +362,8 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
           <Input
             id="pledge-date"
             type="date"
-            min={new Date(Date.now() + 86400000).toISOString().split('T')[0]}
+            min={first}
+            max={last}
             value={date}
             onChange={(e) => {
               setDate(e.target.value);
@@ -398,7 +402,7 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
           className="pledge-dialog-submit-btn"
         >
           <Package className="size-4" data-icon="inline-start" aria-hidden="true" />
-          Pledge {totalQuantity > 0 ? `${totalQuantity} items` : ''}
+          Pledge {totalQuantity > 0 && `${totalQuantity} ${totalQuantity === 1 ? 'item' : 'items'}`}
         </Button>
       </DialogFooter>
     </>

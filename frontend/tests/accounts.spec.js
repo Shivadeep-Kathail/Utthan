@@ -105,7 +105,10 @@ test('the profile form never loses what is in it', async ({ openAs }) => {
   await expect(page.getByText('Password changed successfully')).toBeVisible();
   await expect(name).toHaveValue('Careful Person');
 
+  // The button is also disabled while it is being saved, so wait for the answer
+  const answer = page.waitForResponse((res) => res.request().method() === 'PATCH');
   await save.click();
+  await answer;
   await expect(save).toBeDisabled();
   const saved = await readMe(page);
   expect([saved.name, saved.phone]).toEqual(['Careful Person', undefined]);

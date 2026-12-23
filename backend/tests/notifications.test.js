@@ -349,6 +349,74 @@ describe('pledges', () => {
     }
   });
 
+  test('released: the donor is told', async () => {
+    const campaign = await goods();
+    const made = ok(await pledge(campaign, 4));
+    await Notification.deleteMany();
+    await Promise.all([
+      finish('release', made, creator),
+      finish('release', made, creator),
+    ]);
+    assert.deepEqual(await sent(), ['Donor: pledge-released']);
+    const { text, link } = await only();
+    assert.match(text, /4 × Rice/);
+    assert.ok(text.includes(campaign.title));
+    assert.equal(link, '/dashboard?tab=donations');
+  });
+
+  test('changed: the creator is told, unless nothing is different', async () => {
+    const campaign = await goods();
+    const { donation } = ok(await pledge(campaign, 4)).data;
+    const change = (body) =>
+      t.request('PATCH', `/goods-donations/${donation._id}`, {
+        as: donor,
+        body,
+      });
+    await Notification.deleteMany();
+    for (const same of [
+      {},
+      { address: ` ${donation.address} ` },
+      { preferredCollectionDate: donation.preferredCollectionDate },
+      { items: [{ item: 'rice', quantity: 4 }] },
+    ]) {
+      ok(await change(same));
+      assert.deepEqual(await sent(), [], JSON.stringify(same));
+    }
+
+    for (const different of [
+      { address: '1 Hidden Lane' },
+      { preferredCollectionDate: new Date(Date.now() + 2 * 864e5) },
+      { items: [{ item: 'Rice', quantity: 5 }] },
+    ]) {
+      ok(await change(different));
+      const notification = await only();
+      assert.equal(notification.type, 'pledge-changed');
+      assert.equal(notification.recipient.toString(), creator.id);
+      assert.equal(
+        notification.link,
+        `/campaigns/${campaign.slug}?pledge=${donation._id}`,
+      );
+      assert.doesNotMatch(notification.text, /Hidden Lane/);
+      await Notification.deleteMany();
+    }
+    assert.equal((await change({ items: [] })).status, 400);
+    assert.deepEqual(await sent(), []);
+  });
+
+  test('the account of the donor is closed: only creators waiting are told', async () => {
+    const leaving = await person('Leaving');
+    const [first, second] = [await goods(), await goods()];
+    ok(await finish('collect', ok(await pledge(second, 1, leaving)), creator));
+    ok(await pledge(first, 4, leaving));
+    await Notification.deleteMany();
+    const path = `/admin/users/${leaving.id}/deactivate`;
+    ok(await t.request('PATCH', path, { as: admin }));
+    const notification = await only();
+    assert.equal(notification.type, 'pledge-cancelled');
+    assert.equal(notification.recipient.toString(), creator.id);
+    assert.match(notification.text, /4 × Rice.*account of Leaving/);
+  });
+
   test('refused pledges tell nobody', async () => {
     const campaign = await goods();
     assert.equal((await pledge(campaign, 11)).status, 400);
@@ -367,6 +435,22 @@ describe('participants', () => {
     assert.equal(notification.text, `Donor joined "${campaign.title}".`);
     ok(await leave(campaign, donor));
     assert.equal((await sent()).length, 1);
+  });
+
+  test('a full campaign is announced once, and again for a higher goal', async () => {
+    const campaign = await people({ participantGoal: 1 });
+    const goals = () => Notification.countDocuments({ type: 'goal-reached' });
+    for (let i = 0; i < 3; i++) {
+      ok(await join(campaign, donor));
+      ok(await leave(campaign, donor));
+    }
+    assert.equal(await goals(), 1);
+
+    await t.Campaign.updateOne({ _id: campaign._id }, { participantGoal: 2 });
+    ok(await join(campaign, donor));
+    assert.equal(await goals(), 1);
+    ok(await join(campaign, helper));
+    assert.equal(await goals(), 2);
   });
 
   test('two people race for the last place', async () => {
