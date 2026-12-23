@@ -27,8 +27,7 @@ const resetSchema = z
  * Reset password page.
  * Reads the reset token from the URL, calls PATCH /users/resetPassword/:token.
  *
- * On success: backend returns cookie + user → auto-login.
- * We extract data.user only — never store the token field.
+ * On success: backend sets the login cookie and returns the user → auto-login.
  */
 function ResetPasswordPage() {
   const { token } = useParams();

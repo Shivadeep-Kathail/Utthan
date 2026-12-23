@@ -47,8 +47,7 @@ function DeleteAccountSection() {
           <h3 className="settings-card-title">Delete account</h3>
         </div>
         <p className="settings-card-desc">
-          Permanently delete your account and all associated data.
-          This action cannot be undone.
+          Close your account. You won&apos;t be able to log in again.
         </p>
       </div>
 
@@ -62,9 +61,9 @@ function DeleteAccountSection() {
           <DialogHeader>
             <DialogTitle>Are you absolutely sure?</DialogTitle>
             <DialogDescription>
-              This will permanently delete your account. All your campaigns,
-              donations, and activity data will be lost. This action cannot
-              be undone.
+              You&apos;ll be logged out and won&apos;t be able to log in again.
+              Your live campaigns will be hidden. Records of your campaigns and
+              donations are kept.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

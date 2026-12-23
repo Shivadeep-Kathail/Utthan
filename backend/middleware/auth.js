@@ -1,19 +1,21 @@
 const jwt = require('jsonwebtoken');
-const { promisify } = require('util');
 const AppError = require('../utils/appError');
 const User = require('../models/userModel');
-
-const LOGIN_ERRORS = [
-  'JsonWebTokenError',
-  'TokenExpiredError',
-  'NotBeforeError',
-];
 
 const getToken = (req) => {
   if (req.headers.authorization?.startsWith('Bearer')) {
     return req.headers.authorization.split(' ')[1];
   }
   return req.cookies.jwt;
+};
+
+/** Read the login token, or throw a 401 when it is expired or not ours. */
+const verifyToken = (token) => {
+  try {
+    return jwt.verify(token, process.env.JWT_SECRET_KEY);
+  } catch {
+    throw new AppError('Your session has ended. Please log in again.', 401);
+  }
 };
 
 /** Find the logged-in user, or throw a 401 explaining why there isn't one. */
@@ -23,11 +25,10 @@ const authenticate = async (req) => {
     throw new AppError('You are not logged in! Please login to continue.', 401);
   }
 
-  const decoded = await promisify(jwt.verify)(
-    token,
-    process.env.JWT_SECRET_KEY,
+  const decoded = verifyToken(token);
+  const currentUser = await User.findById(decoded.id).select(
+    '+passwordChangedAt',
   );
-  const currentUser = await User.findById(decoded.id);
 
   if (!currentUser || currentUser.isDeleted) {
     throw new AppError(
@@ -56,9 +57,7 @@ exports.optionalAuth = async (req, res, next) => {
   try {
     req.user = await authenticate(req);
   } catch (err) {
-    const isLoginProblem =
-      err.statusCode === 401 || LOGIN_ERRORS.includes(err.name);
-    if (!isLoginProblem) throw err;
+    if (err.statusCode !== 401) throw err;
   }
   next();
 };

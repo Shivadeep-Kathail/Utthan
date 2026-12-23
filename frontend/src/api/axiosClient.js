@@ -20,20 +20,32 @@ const axiosClient = axios.create({
   },
 });
 
+let authErrorListener = null;
+
+/**
+ * Get told when any request is refused with a 401 or 403. AuthContext uses it
+ * to notice a session that ended or a role that changed.
+ * Returns a function that stops it.
+ */
+export function onAuthError(listener) {
+  authErrorListener = listener;
+  return () => {
+    if (authErrorListener === listener) authErrorListener = null;
+  };
+}
+
 /**
  * Response interceptor — normalize all errors into ApiError instances.
  *
- * 401 handling strategy:
- * - Does NOT auto-redirect to /login (that's AuthContext's job in Phase 2).
- * - Attaches `requestUrl` to the error so Phase 2 can distinguish
- *   hydration calls (e.g. `/users/me` returning 401 = "not logged in")
- *   from real protected-route failures that should redirect.
- * - This prevents redirect loops.
+ * `/users/me` is left out of onAuthError: it is the request the listener uses
+ * to check the session, so reporting it would start a loop.
  */
 axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {
     const apiError = normalizeError(error);
+    const isRefused = apiError.status === 401 || apiError.status === 403;
+    if (isRefused && apiError.requestUrl !== '/users/me') authErrorListener?.();
     return Promise.reject(apiError);
   },
 );

@@ -208,10 +208,15 @@ function CampaignReviewDialog({ campaignId, role, onClose, onAction }) {
             </div>
 
             {/* Creator */}
-            <Field
-              label="Creator"
-              value={`${campaign.creator?.name || '—'} (${campaign.creator?.email || '—'})`}
-            />
+            <div className="space-y-1">
+              <Field
+                label="Creator"
+                value={`${campaign.creator?.name || '—'} (${campaign.creator?.email || '—'})`}
+              />
+              {campaign.creator?.isDeleted && (
+                <Badge variant="destructive">Account deactivated</Badge>
+              )}
+            </div>
 
             {/* Description */}
             <div>

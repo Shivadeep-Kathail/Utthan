@@ -24,12 +24,12 @@ const loginSchema = z.object({
  * ProtectedRoute, they'll be sent back to their original destination.
  */
 function LoginPage() {
-  const { login } = useAuth();
+  const { login, sessionEnded } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const redirectTo = location.state?.from?.pathname || '/dashboard';
+  const redirectTo = location.state?.from ?? '/dashboard';
 
   const {
     register,
@@ -72,6 +72,15 @@ function LoginPage() {
           Log in to your Utthan account to continue.
         </p>
       </div>
+
+      {sessionEnded && (
+        <p
+          className="mb-4 rounded-lg border border-border bg-muted/50 p-3 text-sm text-foreground"
+          role="status"
+        >
+          Your session has ended. Log in again to go back to where you were.
+        </p>
+      )}
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <div className="form-group">

@@ -1,17 +1,17 @@
 import axiosClient from '@/api/axiosClient';
 
 /**
- * Admin API calls for campaign moderation.
+ * Admin API calls for campaign moderation and user management.
  *
- * Route mount: /api/admin/campaigns
- * All endpoints require admin or moderator role. Permanent delete is admin only.
+ * /api/admin/campaigns — admins and moderators. Permanent delete is admin only.
+ * /api/admin/users     — admins only.
  * Convention: every function returns the parsed JSON body (response.data).
  *
  * Response shape (listings):
- *   { status, results, total, page, totalPages, data: { campaigns } }
+ *   { status, results, total, page, totalPages, data: { campaigns | users } }
  *
  * Response shape (single/actions):
- *   { status, data: { campaign } }
+ *   { status, data: { campaign | user } }
  */
 
 // ── Campaign Listings ──────────────────────────────────────────
@@ -61,4 +61,51 @@ export function moderateCampaign(id, action, body = {}) {
 /** Permanently delete a soft-deleted campaign (admin only). Returns 204. */
 export function permanentlyDeleteCampaign(id) {
   return axiosClient.delete(`/admin/campaigns/${id}`);
+}
+
+// ── Users ──────────────────────────────────────────────────────
+
+/**
+ * List users.
+ * @param {object} params
+ *   search — part of a name or email
+ *   role   — user | moderator | admin
+ *   state  — active | deactivated
+ *   page, limit
+ */
+export function getUsers(params = {}) {
+  return axiosClient.get('/admin/users', { params }).then((res) => res.data);
+}
+
+/**
+ * One user, and how much they have done on the site.
+ * Response: { data: { user, activity: { campaigns, donations, pledges, participations } } }
+ */
+export function getUser(id) {
+  return axiosClient.get(`/admin/users/${id}`).then((res) => res.data);
+}
+
+/** Errors: 409 (deactivated, or already has this role) */
+export function changeUserRole(id, role) {
+  return axiosClient
+    .patch(`/admin/users/${id}/role`, { role })
+    .then((res) => res.data);
+}
+
+/** Log a user out for good and flag their live campaigns. 409 for admins. */
+export function deactivateUser(id) {
+  return axiosClient
+    .patch(`/admin/users/${id}/deactivate`)
+    .then((res) => res.data);
+}
+
+export function recoverUser(id) {
+  return axiosClient
+    .patch(`/admin/users/${id}/recover`)
+    .then((res) => res.data);
+}
+
+/** Returns 204. 409 when the user has any history. */
+export function permanentlyDeleteUser(id) {
+  return axiosClient.delete(`/admin/users/${id}`);
 }

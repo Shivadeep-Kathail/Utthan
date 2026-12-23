@@ -50,8 +50,8 @@ function ChangePasswordForm() {
       toast.success('Password changed successfully');
       reset();
     } catch (err) {
-      // "Incorrect password!" → map to current password field
-      if (err.code === 'UNAUTHORIZED') {
+      // The only 403 here is a wrong current password → show it on that field
+      if (err.code === 'FORBIDDEN') {
         setError('passwordCurrent', { message: 'Current password is incorrect' });
       } else if (err.code === 'VALIDATION') {
         setError('root', { message: err.message });
@@ -71,7 +71,7 @@ function ChangePasswordForm() {
           <h3 className="settings-card-title">Change password</h3>
         </div>
         <p className="settings-card-desc">
-          Update your password to keep your account secure.
+          Changing it logs you out on every other device.
         </p>
       </div>
 

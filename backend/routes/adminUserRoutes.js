@@ -12,6 +12,7 @@ router.get('/:id', adminUserController.getUser);
 
 // User Management
 router.patch('/:id/role', adminUserController.changeUserRole);
+router.patch('/:id/deactivate', adminUserController.deactivateUser);
 router.patch('/:id/recover', adminUserController.recoverUser);
 router.delete('/:id', adminUserController.permanentlyDeleteUser);
 

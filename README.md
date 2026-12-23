@@ -29,7 +29,7 @@
 
 Every architectural decision in this project is deliberate and documented below, from the payment flow to the auth model. See [Key design decisions](#key-design-decisions).
 
-> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard and campaign moderation. User management, real-time features and AI features are next. See [Project status](#project-status).
+> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard, campaign moderation and user management. Real-time features and AI features are next. See [Project status](#project-status).
 
 **Live demo:** coming soon.
 
@@ -37,11 +37,12 @@ Every architectural decision in this project is deliberate and documented below,
 
 **Working today**
 
-- **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use token), profile update, password change and account deletion
+- **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use token), profile update, password change and account deletion. Changing the password logs out every other device, and a session that ends sends you to login and back to the same page
 - **Roles:** `user`, `moderator` and `admin`, enforced with composable middleware
 - **Campaigns:** three types on one model, ten categories, cover image plus gallery, GeoJSON location with address, SEO-friendly slug URLs, soft delete with owner and admin permissions
 - **Moderation:** new campaigns start as `pending` and go through an admin/moderator approval workflow (approve, reject, flag, reinstate, close, restore). Rejecting or flagging needs a reason, which the creator sees, and every change is recorded with who made it and when
 - **Moderation panel:** pending, active, flagged, rejected, closed and deleted campaigns with live counts, a review dialog with the campaign's history, and permanent deletion for admins only
+- **User management:** admins can search and filter users, see their activity, change roles, deactivate and recover accounts, and permanently delete accounts that have no history. At least one active admin always remains
 - **Discovery:** filter by type and category, sort, paginate, and limit fields; filters are synced to the URL on the frontend
 - **Payments:** Razorpay orders, HMAC signature verification and a signed webhook, with idempotent confirmation
 - **Goods donations:** pledge, edit, cancel and mark collected; pledges are validated against the quantity still needed, and marking a pledge collected updates the campaign's received counts inside a MongoDB transaction
@@ -54,12 +55,11 @@ Every architectural decision in this project is deliberate and documented below,
 - **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type, and lets the creator mark pledges as collected
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
-- **Security layers:** Helmet, credentialed CORS, rate limiting, NoSQL-injection sanitization, XSS sanitization, HTTP parameter pollution protection, request size limits and centralized error handling
+- **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, signup and password reset), NoSQL-injection sanitization, XSS sanitization, HTTP parameter pollution protection, request size limits and centralized error handling
 - **UI:** responsive, light and dark themes, accessible component primitives
 
 **In progress and planned**
 
-- User management in the admin panel (the endpoints already exist)
 - Real-time notifications (the dashboard tab is a placeholder)
 - Live platform stats on the landing page (currently placeholder values)
 - Nearby-campaign discovery using MongoDB geospatial queries
@@ -83,7 +83,7 @@ stateDiagram-v2
     [*] --> pending: Creator submits
     pending --> active: Admin or moderator approves
     pending --> rejected: Admin or moderator rejects
-    active --> flagged: Flagged for review
+    active --> flagged: Flagged for review, or creator's account deactivated
     active --> closed: Goal reached, or closed by admin or moderator
     active --> pending: Creator changes key details
     flagged --> active: Reinstated
@@ -124,15 +124,16 @@ sequenceDiagram
 - **One User model for everyone.** Donors and campaign creators are the same account. Relationships live on `Campaign.creator` and `Donation.donor`, so someone is a "fundraiser" or a "donor" purely by activity, not by a stored label.
 - **One Campaign model, three types.** A `type` field (`fundraising`, `participation`, `goods-donation`) switches which fields are required (`amountNeeded`, `participantGoal` or `items`), and virtual fields expose progress for each type.
 - **Idempotent, signature-verified payments.** Razorpay signatures are checked with HMAC on both confirmation paths, the webhook verifies the raw request body, and status guards prevent double-counting.
-- **Cookie-based auth.** The JWT is issued as an httpOnly cookie (`Secure` in production). The React client never reads, stores or forwards the token, which removes the usual XSS token-theft path. Signup ignores any client-supplied role, and changing a password invalidates older tokens.
+- **Cookie-based auth.** The JWT is issued as an httpOnly cookie (`Secure` in production). The React client never reads, stores or forwards the token, which removes the usual XSS token-theft path. Signup ignores any client-supplied role, and changing a password invalidates older tokens. The token is never part of a response body.
 - **Composable RBAC.** `protect` and `requireRole(...)` middleware compose per route, so permissions are declared where the route is defined instead of being scattered through controllers.
 - **Transactional goods collection.** When a creator marks a pledge as collected, the status change and the campaign's per-item `received` increments run in one MongoDB transaction using atomic `$inc`, so concurrent collections cannot overwrite each other.
 - **Guard rails on self-dealing.** Creators cannot donate to or join their own campaigns, and participation is capped by `participantGoal` when one is set.
 - **Razorpay as the sole gateway.** Chosen for INR-first support and UPI.
 - **Slugs for public URLs, ObjectIds internally.** A slug is generated once at creation and never changes, so shared links survive title edits. Duplicate titles get a numeric suffix.
 - **One place for moderation rules.** Moderator and admin status changes go through `services/campaignLifecycle.js`, each as a single update that also checks the current status. If two moderators act at once, one succeeds and the other gets a `409`.
+- **There is always an admin.** Role changes, deactivations and account deletions go through `services/userLifecycle.js` in a MongoDB transaction that first updates every active admin. Two of them can't overlap, so two admins demoting each other can't both succeed.
 - **Allowlisted queries.** Each list endpoint names the fields that can be filtered, sorted and returned. Anything else in the query string is ignored, so private fields such as payout details can't be requested.
-- **Soft deletes.** Campaigns and users are flagged rather than removed, and admins can restore or permanently delete.
+- **Soft deletes.** Campaigns and users are marked rather than removed, and admins can restore them. Permanent deletion is refused for campaigns that received money and for users with any campaigns, donations, pledges or participations.
 - **Geo-ready schema.** Campaign locations are GeoJSON points with a `2dsphere` index, ready for nearby search.
 - **Planned AI trust scorer.** Category-specific document verification with Gemini Vision: extract structured fields from an uploaded document, cross-validate them against the campaign's claims, and produce an authenticity confidence score.
 
@@ -150,7 +151,7 @@ Utthan/
 │   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation
 │   ├── routes/
 │   ├── scripts/               # dev utilities (approve campaigns, backfill slugs, test signatures)
-│   ├── services/              # campaign lifecycle
+│   ├── services/              # campaign lifecycle, user lifecycle
 │   ├── tests/                 # API tests (npm test)
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
@@ -160,7 +161,7 @@ Utthan/
 │       ├── api/               # Axios client and modules: auth, campaigns, donations,
 │       │                      # goods donations, payments, admin
 │       ├── components/
-│       │   ├── admin/         # campaign review, confirmations, moderation actions
+│       │   ├── admin/         # campaign review, user details, confirmations, actions
 │       │   ├── auth/          # route guards, auth layout
 │       │   ├── campaigns/     # card, form, image upload, location picker
 │       │   ├── dashboard/     # my campaigns, my donations, participation,
@@ -193,9 +194,11 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Goods donations | `/goods-donations` | `POST /campaigns/:slug` · `GET /my` · `GET /campaigns/:slug` · `GET /:id` · `PATCH /:id` · `PATCH /:id/cancel` · `PATCH /:id/collect` |
 | Uploads | `/upload` | `POST /` (multipart field `image`) |
 | Admin: campaigns | `/admin/campaigns` | `GET /` `/counts` `/pending` `/active` `/flagged` `/rejected` `/closed` `/deleted` `/:id` · `PATCH /:id/approve` `/reject` `/flag` `/reinstate` `/close` `/soft-delete` `/restore` · `DELETE /:id` (admin only) |
-| Admin: users | `/admin/users` | `GET /` `/deleted` `/:id` · `PATCH /:id/role` `/recover` · `DELETE /:id` |
+| Admin: users | `/admin/users` | `GET /` `/deleted` `/:id` · `PATCH /:id/role` `/deactivate` `/recover` · `DELETE /:id` (admin only) |
 
 The campaign lists accept `type`, `category`, `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
+
+The user list accepts `search` (part of a name or email), `role`, `state` (`active` or `deactivated`), `sort`, `page` and `limit`.
 
 `reject` and `flag` need a `reason` of 10 to 500 characters. A status change that isn't allowed, or that someone else made first, returns `409`.
 
@@ -204,7 +207,7 @@ The campaign lists accept `type`, `category`, `status`, `sort` (comma-separated,
 ### Prerequisites
 
 - Node.js 20.19 or newer (22.12+ also works), as required by Vite 8 and Mongoose 9
-- A MongoDB database. Atlas works out of the box; a local MongoDB must run as a **replica set**, because marking goods pledges as collected uses transactions
+- A MongoDB database. Atlas works out of the box; a local MongoDB must run as a **replica set**, because collecting goods pledges and managing users use transactions
 - Razorpay **test-mode** API keys (the key ID is needed by both backend and frontend)
 - A Mailtrap sandbox inbox for password-reset emails
 
@@ -232,6 +235,12 @@ PORT=8080
 
 # Requests allowed per visitor every 15 minutes (100 when empty). Raise it for development
 RATE_LIMIT_MAX=5000
+
+# Failed logins, signups and reset emails allowed every 15 minutes (10 of each when empty)
+AUTH_RATE_LIMIT_MAX=100
+
+# Where the website runs, for the link in password-reset emails
+FRONTEND_URL=http://localhost:8081
 
 # MongoDB: <PASSWORD> in the URL is replaced with DATABASE_PWD at startup
 DATABASE=mongodb+srv://<user>:<PASSWORD>@<cluster>.mongodb.net/utthan
@@ -273,7 +282,7 @@ VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend;
 ### 4. Try it out
 
 1. Sign up through the UI, then create a campaign at `/create-campaign`. It starts as `pending`, and you can see it, edit it or delete it from the *My Campaigns* tab on your dashboard.
-2. Promote another account to admin by editing its `role` field in MongoDB (signup deliberately ignores any role in the request).
+2. Make another account the first admin by editing its `role` field in MongoDB (signup deliberately ignores any role in the request). After that, admins can change roles at **Admin → Users**.
 3. Sign in as that admin, open **Admin → Campaigns** and approve the campaign so it appears in the public listing.
 4. Sign in with a **second account** to try the supporter side: creators cannot donate to or join their own campaigns. Donate through Razorpay test mode, join a participation campaign, or pledge goods, then watch the activity appear on the dashboards of both accounts.
 
@@ -300,6 +309,7 @@ The tests start their own temporary MongoDB and delete it afterwards. They never
 - [x] RBAC middleware (user, moderator, admin)
 - [x] Campaign CRUD with slugs, ownership checks and soft delete
 - [x] Admin moderation endpoints and admin user management
+- [x] User lifecycle: roles, deactivate, recover, and always one admin left
 - [x] Campaign lifecycle with reasons, history and conflict handling
 - [x] Automated API tests
 - [x] Filtering, sorting, pagination and field limiting
@@ -334,7 +344,8 @@ The tests start their own temporary MongoDB and delete it afterwards. They never
 - [ ] Dashboard notifications (tab is a placeholder)
 - [x] Role-based route guard for `/admin`
 - [x] Campaign moderation panel for admins and moderators
-- [ ] User management page (placeholder)
+- [x] User management page for admins
+- [x] Central session-expiry handling
 - [ ] Nearby-campaign map discovery
 - [ ] Live stats on the landing page (currently placeholder values)
 
@@ -346,7 +357,7 @@ The tests start their own temporary MongoDB and delete it afterwards. They never
 
 ## Roadmap
 
-1. Finish the remaining core journeys: user management, notifications and real landing-page stats.
+1. Finish the remaining core journeys: notifications and real landing-page stats.
 2. Add nearby discovery and real-time progress.
 3. Add the AI features in this order: auto-tagger, trust scorer, personalized feed.
 4. Deploy, and publish API documentation.

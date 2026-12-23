@@ -3,6 +3,18 @@ const validator = require('validator');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 
+const ROLES = ['user', 'moderator', 'admin'];
+
+// Never part of a response, however the user was loaded
+const PRIVATE_FIELDS = [
+  'password',
+  'passwordConfirm',
+  'passwordChangedAt',
+  'passwordResetToken',
+  'passwordResetTokenExpiry',
+  'adminLock',
+];
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -42,14 +54,14 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['user', 'moderator', 'admin'],
+      enum: ROLES,
       default: 'user',
     },
     phone: {
       type: Number,
       validate: {
         validator: function (el) {
-          return String(el).length === 10;
+          return /^\d{10}$/.test(String(el));
         },
         message: 'Invalid mobile number',
       },
@@ -63,9 +75,11 @@ const userSchema = new mongoose.Schema(
     },
     passwordResetToken: {
       type: String,
+      select: false,
     },
     passwordResetTokenExpiry: {
       type: Date,
+      select: false,
     },
     isDeleted: {
       type: Boolean,
@@ -78,10 +92,22 @@ const userSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
     },
+    // Counted up to make role changes wait for each other. It has no meaning
+    // of its own (see services/userLifecycle.js).
+    adminLock: {
+      type: Number,
+      select: false,
+    },
   },
   {
     timestamps: true,
     versionKey: false,
+    toJSON: {
+      transform: (doc, result) => {
+        PRIVATE_FIELDS.forEach((field) => delete result[field]);
+        return result;
+      },
+    },
   },
 );
 
@@ -95,7 +121,7 @@ userSchema.pre('save', async function () {
 userSchema.pre('save', async function () {
   if (!this.isModified('password') || this.isNew) return;
 
-  this.passwordChangedAt = Date.now() - 1000;
+  this.passwordChangedAt = Date.now();
 });
 
 userSchema.methods.correctPassword = async function (
@@ -105,15 +131,13 @@ userSchema.methods.correctPassword = async function (
   return bcrypt.compare(candidatePassword, userPassword);
 };
 
-userSchema.methods.changedPasswordAfter = function (JWTTimestamp) {
-  if (this.passwordChangedAt) {
-    const changedTimestamp = parseInt(
-      this.passwordChangedAt.getTime() / 1000,
-      10,
-    );
-    return JWTTimestamp < changedTimestamp;
-  }
-  return false;
+/**
+ * Was the password changed after this login token was issued? The time in the
+ * token is in seconds, with decimals, so logins just before a change count.
+ */
+userSchema.methods.changedPasswordAfter = function (issuedAt) {
+  if (!this.passwordChangedAt) return false;
+  return Math.round(issuedAt * 1000) < this.passwordChangedAt.getTime();
 };
 
 userSchema.methods.createPasswordResetToken = function () {
@@ -128,4 +152,7 @@ userSchema.methods.createPasswordResetToken = function () {
 };
 
 const User = mongoose.model('User', userSchema);
+User.ROLES = ROLES;
+// $ne, because the oldest accounts don't have the field at all
+User.ACTIVE = { isDeleted: { $ne: true } };
 module.exports = User;

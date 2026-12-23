@@ -1,15 +1,42 @@
 const User = require('../models/userModel');
 const AppError = require('../utils/appError');
 const ApiFeatures = require('../utils/apiFeatures');
+const lifecycle = require('../services/userLifecycle');
 
 const LIST_OPTIONS = {
   filter: ['role', 'email'],
   range: ['createdAt'],
   sort: ['createdAt', 'name', 'email', 'role'],
-  fields: ['name', 'email', 'role', 'phone', 'image', 'isDeleted', 'createdAt'],
+  fields: [
+    'name',
+    'email',
+    'role',
+    'phone',
+    'image',
+    'isDeleted',
+    'deletedAt',
+    'createdAt',
+  ],
 };
 
-const getUsersByQuery = (query) => async (req, res) => {
+const STATES = { active: User.ACTIVE, deactivated: { isDeleted: true } };
+
+/** ?state=active|deactivated and ?search= (part of a name or email). */
+const readListFilters = ({ state, search }) => {
+  const hasState = typeof state === 'string' && Object.hasOwn(STATES, state);
+  const filters = hasState ? { ...STATES[state] } : {};
+
+  const text = typeof search === 'string' ? search.trim().slice(0, 100) : '';
+  if (text) {
+    // Escaped, so what was typed is matched as plain text
+    const pattern = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const contains = { $regex: pattern, $options: 'i' };
+    filters.$or = [{ name: contains }, { email: contains }];
+  }
+  return filters;
+};
+
+const sendUsers = async (query, req, res) => {
   const { rows, paging } = await new ApiFeatures(
     User.find(query),
     req.query,
@@ -25,13 +52,14 @@ const getUsersByQuery = (query) => async (req, res) => {
   });
 };
 
-exports.getAllUsers = getUsersByQuery({});
-exports.getDeletedUsers = getUsersByQuery({ isDeleted: true });
+exports.getAllUsers = (req, res) =>
+  sendUsers(readListFilters(req.query), req, res);
+
+exports.getDeletedUsers = (req, res) =>
+  sendUsers(readListFilters({ ...req.query, state: 'deactivated' }), req, res);
 
 exports.getUser = async (req, res, next) => {
-  const user = await User.findById(req.params.id).select(
-    '-password -passwordChangedAt -__v',
-  );
+  const user = await User.findById(req.params.id).populate('deletedBy', 'name');
   if (!user) {
     return next(new AppError('User not found.', 404));
   }
@@ -40,89 +68,35 @@ exports.getUser = async (req, res, next) => {
     status: 'success',
     data: {
       user,
+      activity: await lifecycle.countActivity(user._id),
     },
   });
 };
 
-exports.changeUserRole = async (req, res, next) => {
-  const user = await User.findById(req.params.id).select(
-    '-password -passwordChangedAt -__v',
+const sendUser = (res, user) =>
+  res.status(200).json({
+    status: 'success',
+    data: {
+      user,
+    },
+  });
+
+exports.changeUserRole = async (req, res) => {
+  sendUser(
+    res,
+    await lifecycle.changeRole(req.params.id, req.user.id, req.body?.role),
   );
-  if (!user) {
-    return next(new AppError('User not found.', 404));
-  }
-
-  const { role } = req.body;
-  if (!role) {
-    return next(new AppError('Please provide a role.', 400));
-  }
-  if (user.id === req.user.id) {
-    return next(new AppError('You cannot change your own role.', 400));
-  }
-  if (user.role === role) {
-    return next(new AppError(`User is already a ${role}.`, 400));
-  }
-  if (user.isDeleted) {
-    return next(
-      new AppError('Recover the user before changing their role.', 400),
-    );
-  }
-
-  user.role = role;
-  await user.save();
-
-  res.status(200).json({
-    status: 'success',
-    data: {
-      user,
-    },
-  });
 };
 
-exports.recoverUser = async (req, res, next) => {
-  const user = await User.findById(req.params.id);
-  if (!user) {
-    return next(new AppError('User not found!', 404));
-  }
-  if (!user.isDeleted) {
-    return next(new AppError('Only deleted users can be recovered.', 400));
-  }
-
-  user.isDeleted = false;
-  user.deletedAt = null;
-  user.deletedBy = null;
-  await user.save({ validateBeforeSave: false });
-
-  res.status(200).json({
-    status: 'success',
-    data: {
-      user,
-    },
-  });
+exports.deactivateUser = async (req, res) => {
+  sendUser(res, await lifecycle.deactivate(req.params.id, req.user.id));
 };
 
-exports.permanentlyDeleteUser = async (req, res, next) => {
-  const user = await User.findById(req.params.id);
-  if (!user) {
-    return next(new AppError('User not found!', 404));
-  }
-  if (req.user.id === user.id) {
-    return next(
-      new AppError('You cannot permanently delete your own account.', 400),
-    );
-  }
-  if (!user.isDeleted) {
-    return next(
-      new AppError('Only deleted users can be permanently deleted.', 400),
-    );
-  }
-  if (user.role === 'admin') {
-    return next(
-      new AppError('Admin accounts cannot be permanently deleted.', 403),
-    );
-  }
+exports.recoverUser = async (req, res) => {
+  sendUser(res, await lifecycle.recover(req.params.id));
+};
 
-  await user.deleteOne();
-
+exports.permanentlyDeleteUser = async (req, res) => {
+  await lifecycle.purge(req.params.id, req.user.id);
   res.status(204).end();
 };

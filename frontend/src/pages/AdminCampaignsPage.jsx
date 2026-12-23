@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Eye, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Eye } from 'lucide-react';
 
 import { useAuth } from '@/context/AuthContext';
 import * as adminApi from '@/api/admin.api';
@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { PageError } from '@/components/feedback/PageError';
 import { ACTIONS, getValidActions } from '@/components/admin/campaignActions';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { Pager } from '@/components/admin/Pager';
 import { CampaignReviewDialog } from '@/components/admin/CampaignReviewDialog';
 import {
   STATUS_BADGE, formatCurrency, formatDate, formatSlug,
@@ -190,32 +191,13 @@ function AdminCampaignsPage() {
                 ))}
               </CampaignTable>
 
-              <div className="flex items-center justify-between pt-2">
-                <p className="text-sm text-muted-foreground">
-                  Page {page} of {list.totalPages} · {list.total} campaign
-                  {list.total !== 1 ? 's' : ''}
-                </p>
-                <div className="flex gap-1">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={page <= 1}
-                    onClick={() => setPage(page - 1)}
-                  >
-                    <ChevronLeft className="size-4" aria-hidden="true" />
-                    Previous
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={page >= list.totalPages}
-                    onClick={() => setPage(page + 1)}
-                  >
-                    Next
-                    <ChevronRight className="size-4" aria-hidden="true" />
-                  </Button>
-                </div>
-              </div>
+              <Pager
+                page={page}
+                totalPages={list.totalPages}
+                total={list.total}
+                noun="campaign"
+                onChange={setPage}
+              />
             </>
           )}
         </TabsContent>
@@ -230,7 +212,7 @@ function AdminCampaignsPage() {
           }}
           title={`${action.label} campaign`}
           description={action.description}
-          campaignTitle={confirming.campaign.title}
+          subject={{ label: 'Campaign', name: confirming.campaign.title }}
           confirmLabel={action.confirmLabel ?? action.label}
           destructive={action.destructive}
           needsReason={action.needsReason}

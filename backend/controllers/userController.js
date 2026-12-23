@@ -1,5 +1,6 @@
 const AppError = require('../utils/appError');
 const User = require('../models/userModel');
+const lifecycle = require('../services/userLifecycle');
 const filterObject = require('../utils/filterObj');
 
 exports.getMe = async (req, res, next) => {
@@ -20,7 +21,7 @@ exports.getMe = async (req, res, next) => {
 };
 
 exports.updateMe = async (req, res, next) => {
-  if (req.body.password || req.body.passwordConfirm) {
+  if (req.body?.password || req.body?.passwordConfirm) {
     return next(
       new AppError(
         'This route is not for password updates. Please use /updatePassword',
@@ -39,6 +40,8 @@ exports.updateMe = async (req, res, next) => {
     return next(new AppError('User not found.', 404));
   }
 
+  // An empty phone number removes it
+  if (['', null].includes(filteredBody.phone)) filteredBody.phone = undefined;
   Object.assign(user, filteredBody);
   await user.save();
 
@@ -50,21 +53,8 @@ exports.updateMe = async (req, res, next) => {
   });
 };
 
-exports.deleteMe = async (req, res, next) => {
-  const user = await User.findOne({
-    _id: req.user.id,
-    isDeleted: false,
-  });
-  if (!user) {
-    return next(new AppError('User not found!', 404));
-  }
-  user.isDeleted = true;
-  user.deletedAt = new Date();
-  user.deletedBy = req.user.id;
-  await user.save({ validateBeforeSave: false });
-
-  res.status(204).json({
-    status: 'success',
-    data: null,
-  });
+exports.deleteMe = async (req, res) => {
+  await lifecycle.closeOwn(req.user.id);
+  res.clearCookie('jwt', { httpOnly: true });
+  res.status(204).end();
 };

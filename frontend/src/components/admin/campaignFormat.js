@@ -1,4 +1,4 @@
-/** Display helpers shared by the admin campaign screens. */
+/** Display helpers shared by the admin screens. */
 
 /** Campaign status → badge variant and label. */
 export const STATUS_BADGE = {

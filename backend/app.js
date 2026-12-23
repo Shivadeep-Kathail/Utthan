@@ -53,6 +53,23 @@ const apiLimiter = rateLimiter({
 
 app.use('/api', apiLimiter);
 
+// Stricter limits on the requests used to guess passwords or send emails.
+// Each path has its own count.
+const authLimiter = (options) =>
+  rateLimiter({
+    windowMs: 15 * 60 * 1000,
+    limit: Number(process.env.AUTH_RATE_LIMIT_MAX) || 10,
+    message: {
+      status: 'fail',
+      message: 'Too many attempts. Please wait 15 minutes and try again.',
+    },
+    ...options,
+  });
+
+app.post('/api/users/login', authLimiter({ skipSuccessfulRequests: true }));
+app.post('/api/users/signup', authLimiter());
+app.post('/api/users/forgotPassword', authLimiter());
+
 app.use(
   '/api/webhooks',
   express.raw({ type: 'application/json' }),

@@ -17,21 +17,21 @@ const handleValidationErrorDB = (err) => {
   return new AppError(message, 400);
 };
 
-const handleJWTError = () => {
-  return new AppError('Invalid token! Please login again.', 401);
+/** Turn known database errors into a clear message for the client. */
+const translate = (err) => {
+  if (err.name === 'CastError') return handleCastErrorDB(err);
+  if (err.code === 11000) return handleDuplicateFieldsDB(err);
+  if (err.name === 'ValidationError') return handleValidationErrorDB(err);
+  return err;
 };
 
-const handleJWTExpiredError = () => {
-  return new AppError('Your token is already expired! Please login again', 401);
-};
-
-const sendDevError = (err, req, res) => {
+const sendDevError = (err, stack, req, res) => {
   if (req.originalUrl.startsWith('/api')) {
     res.status(err.statusCode).json({
       status: err.status,
       error: err,
       message: err.message,
-      stack: err.stack,
+      stack,
     });
   } else {
     res.status(err.statusCode).render('error', {
@@ -80,23 +80,15 @@ const sendProdError = (err, req, res) => {
 };
 
 module.exports = (err, req, res, next) => {
-  err.statusCode = err.statusCode || 500;
-  err.status = err.status || 'error';
+  const error = translate(err);
+  error.statusCode = error.statusCode || 500;
+  error.status = error.status || 'error';
 
+  // The status and message are the same everywhere. Development also gets the
+  // details, with the stack of the original error.
   if (process.env.NODE_ENV === 'development') {
-    sendDevError(err, req, res);
+    sendDevError(error, err.stack, req, res);
   } else {
-    let error = { ...err };
-    error.name = err.name;
-    error.message = err.message;
-
-    if (error.name === 'CastError') error = handleCastErrorDB(error);
-    if (error.code === 11000) error = handleDuplicateFieldsDB(error);
-    if (error.name === 'ValidationError')
-      error = handleValidationErrorDB(error);
-    if (error.name === 'JsonWebTokenError') error = handleJWTError();
-    if (error.name === 'TokenExpiredError') error = handleJWTExpiredError();
-
     sendProdError(error, req, res);
   }
 };

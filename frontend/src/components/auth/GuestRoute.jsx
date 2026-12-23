@@ -18,7 +18,7 @@ function GuestRoute() {
   }
 
   if (isAuthenticated) {
-    const redirectTo = location.state?.from?.pathname || '/dashboard';
+    const redirectTo = location.state?.from ?? '/dashboard';
     return <Navigate to={redirectTo} replace />;
   }
 

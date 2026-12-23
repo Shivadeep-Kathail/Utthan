@@ -19,6 +19,9 @@ Object.assign(process.env, {
   RAZORPAY_KEY_SECRET: 'test-key-secret',
   RAZORPAY_WEBHOOK_SECRET: 'test-webhook-secret',
   RATE_LIMIT_MAX: '100000',
+  // rateLimit.test.js sets its own, lower limit
+  AUTH_RATE_LIMIT_MAX: process.env.AUTH_RATE_LIMIT_MAX || '100000',
+  FRONTEND_URL: 'http://frontend.test',
 });
 
 const jwt = require('jsonwebtoken');
@@ -30,6 +33,12 @@ razorpay.orders.create = async (order) => ({
   id: `order_${crypto.randomUUID()}`,
   ...order,
 });
+
+// Emails are collected here instead of being sent.
+const emails = [];
+require('../utils/email').sendEmail = async (message) => {
+  emails.push(message);
+};
 
 const app = require('../app');
 const User = require('../models/userModel');
@@ -77,6 +86,34 @@ const makeUser = async (role = 'user', fields = {}) => {
   });
   return { id: _id.toString(), name: user.name, email: user.email, token };
 };
+
+/** Read the login cookie from a response. */
+const readToken = (res) =>
+  res.headers.get('set-cookie')?.match(/jwt=([^;]*)/)?.[1];
+
+const PASSWORD = 'Password123';
+
+/** Sign up through the API, with a real password. */
+const signUp = async (name, fields = {}) => {
+  const body = {
+    name,
+    email: `${name.toLowerCase()}@example.com`,
+    password: PASSWORD,
+    passwordConfirm: PASSWORD,
+    ...fields,
+  };
+  const res = await request('POST', '/users/signup', { body });
+  if (res.status !== 201) throw new Error(`Signup failed: ${res.text}`);
+  return {
+    id: res.data.user._id,
+    name,
+    email: body.email,
+    token: readToken(res),
+  };
+};
+
+const login = (email, password = PASSWORD) =>
+  request('POST', '/users/login', { body: { email, password } });
 
 /** A valid request body for creating a campaign. */
 const campaignBody = (fields = {}) => {
@@ -140,6 +177,11 @@ module.exports = {
   stop,
   request,
   makeUser,
+  signUp,
+  login,
+  readToken,
+  emails,
+  PASSWORD,
   makeCampaign,
   campaignBody,
   UPI,

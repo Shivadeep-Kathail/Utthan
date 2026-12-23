@@ -1,0 +1,103 @@
+import { UserCog, UserX, RotateCcw, Eraser } from 'lucide-react';
+import {
+  changeUserRole, deactivateUser, recoverUser, permanentlyDeleteUser,
+} from '@/api/admin.api';
+
+/** Role → label, badge and what it allows. */
+export const ROLES = {
+  user: {
+    label: 'User',
+    variant: 'secondary',
+    description: 'Can start and support campaigns.',
+  },
+  moderator: {
+    label: 'Moderator',
+    variant: 'warning',
+    description: 'Can also review campaigns.',
+  },
+  admin: {
+    label: 'Admin',
+    variant: 'default',
+    description: 'Can also manage users and see payout details.',
+  },
+};
+
+/**
+ * What an admin can do to a user. The backend enforces the same rules
+ * (backend/services/userLifecycle.js), so this only decides which buttons to
+ * show and what they say.
+ */
+export const USER_ACTIONS = {
+  role: {
+    label: 'Change role',
+    icon: UserCog,
+    description: 'The new role applies right away.',
+    done: 'Role changed.',
+    run: (user, role) => changeUserRole(user._id, role),
+  },
+  deactivate: {
+    label: 'Deactivate',
+    icon: UserX,
+    destructive: true,
+    description:
+      'They will be logged out and unable to log in. Their live campaigns will be flagged. You can recover the account later.',
+    done: 'User deactivated.',
+    run: (user) => deactivateUser(user._id),
+  },
+  recover: {
+    label: 'Recover',
+    icon: RotateCcw,
+    description:
+      'They will be able to log in again. Flagged campaigns stay flagged until a moderator reinstates them.',
+    done: 'User recovered.',
+    run: (user) => recoverUser(user._id),
+  },
+  purge: {
+    label: 'Delete permanently',
+    icon: Eraser,
+    destructive: true,
+    typeToConfirm: 'DELETE',
+    description:
+      'The account will be erased from the database. This cannot be undone.',
+    done: 'User permanently deleted.',
+    run: (user) => permanentlyDeleteUser(user._id),
+  },
+};
+
+const getPurgeBlocker = (user, activity) => {
+  if (user.role === 'admin') {
+    return 'Admins can’t be deleted permanently. Recover the account and change its role first.';
+  }
+  if (Object.values(activity).some((count) => count > 0)) {
+    return 'This user has history on Utthan, so their record must be kept.';
+  }
+  return null;
+};
+
+/**
+ * The actions for this user, as [{ name, blocker }]. `blocker` says why the
+ * action isn't allowed, or is null when it is.
+ *
+ * Deleting permanently depends on the user's activity, so it is only included
+ * when that is known (in the details dialog).
+ */
+export function getUserActions(user, activity) {
+  if (!user.isDeleted) {
+    return [
+      { name: 'role', blocker: null },
+      {
+        name: 'deactivate',
+        blocker:
+          user.role === 'admin'
+            ? 'Admins can’t be deactivated. Change their role first.'
+            : null,
+      },
+    ];
+  }
+  return [
+    { name: 'recover', blocker: null },
+    ...(activity
+      ? [{ name: 'purge', blocker: getPurgeBlocker(user, activity) }]
+      : []),
+  ];
+}

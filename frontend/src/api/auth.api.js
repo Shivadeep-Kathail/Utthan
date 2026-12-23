@@ -4,10 +4,8 @@ import axiosClient from '@/api/axiosClient';
  * Auth & user API calls.
  *
  * Convention: every function returns the parsed JSON body (response.data).
- * Token-bearing responses (signup, login, updatePassword, resetPassword)
- * include a `token` field — callers must NEVER store, log, or assign it.
- * The httpOnly cookie is the sole auth mechanism; the token field is
- * a server-side artifact we intentionally discard.
+ * signup, login, updatePassword and resetPassword set the httpOnly login
+ * cookie. The token is never in the response body, so nothing here handles it.
  */
 
 // ── Public auth ────────────────────────────────────────────────

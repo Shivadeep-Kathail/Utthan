@@ -4,11 +4,20 @@ const { sendEmail } = require('../utils/email');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
+const FRONTEND_URL = (
+  process.env.FRONTEND_URL || 'http://localhost:8081'
+).replace(/\/+$/, '');
+
+const isText = (value) => typeof value === 'string' && value !== '';
+
+// iat keeps its milliseconds, so a password change can tell the sessions from
+// just before it apart from the new one.
 const signToken = (id) =>
-  jwt.sign({ id }, process.env.JWT_SECRET_KEY, {
+  jwt.sign({ id, iat: Date.now() / 1000 }, process.env.JWT_SECRET_KEY, {
     expiresIn: process.env.JWT_EXPIRY,
   });
 
+/** Log the user in. The token only travels in the cookie, never in the body. */
 const sendToken = (user, statusCode, res) => {
   const token = signToken(user._id);
 
@@ -22,10 +31,8 @@ const sendToken = (user, statusCode, res) => {
   if (process.env.NODE_ENV === 'production') cookieOptions.secure = true;
   res.cookie('jwt', token, cookieOptions);
 
-  user.password = undefined;
   res.status(statusCode).json({
     status: 'success',
-    token,
     data: {
       user,
     },
@@ -33,23 +40,22 @@ const sendToken = (user, statusCode, res) => {
 };
 
 exports.signup = async (req, res, next) => {
-  const newUser = await User.create({
-    name: req.body.name,
-    email: req.body.email,
-    password: req.body.password,
-    passwordConfirm: req.body.passwordConfirm,
-  });
+  const { name, email, password, passwordConfirm } = req.body ?? {};
+  const newUser = await User.create({ name, email, password, passwordConfirm });
 
   sendToken(newUser, 201, res);
 };
 
 exports.login = async (req, res, next) => {
-  const { email, password } = req.body;
-  if (!email || !password) {
+  const { email, password } = req.body ?? {};
+  if (!isText(email) || !isText(password)) {
     return next(new AppError('Please provide email and password', 400));
   }
 
-  const user = await User.findOne({ email }).select('+password');
+  // A deactivated account gets the same answer as a wrong password
+  const user = await User.findOne({ email, ...User.ACTIVE }).select(
+    '+password',
+  );
   if (!user || !(await user.correctPassword(password, user.password))) {
     return next(new AppError('Incorrect email or password', 401));
   }
@@ -68,24 +74,37 @@ exports.logout = (req, res) => {
 };
 
 exports.updatePassword = async (req, res, next) => {
+  const { passwordCurrent, password, passwordConfirm } = req.body ?? {};
+  if (!isText(passwordCurrent) || !isText(password)) {
+    return next(
+      new AppError('Please provide your current and new password.', 400),
+    );
+  }
+
   const user = await User.findById(req.user.id).select('+password');
   if (!user) {
     return next(new AppError('User not found', 404));
   }
 
-  if (!(await user.correctPassword(req.body.passwordCurrent, user.password))) {
-    return next(new AppError('Incorrect password!', 401));
+  // 403, because 401 means the session has ended
+  if (!(await user.correctPassword(passwordCurrent, user.password))) {
+    return next(new AppError('Your current password is incorrect.', 403));
   }
 
-  user.password = req.body.password;
-  user.passwordConfirm = req.body.passwordConfirm;
+  user.password = password;
+  user.passwordConfirm = passwordConfirm;
   await user.save();
 
   sendToken(user, 200, res);
 };
 
 exports.forgotPassword = async (req, res, next) => {
-  const user = await User.findOne({ email: req.body.email });
+  const email = req.body?.email;
+  if (!isText(email)) {
+    return next(new AppError('Please provide your email address.', 400));
+  }
+
+  const user = await User.findOne({ email, ...User.ACTIVE });
   if (!user) {
     return res.status(200).json({
       status: 'success',
@@ -97,15 +116,17 @@ exports.forgotPassword = async (req, res, next) => {
   const resetToken = user.createPasswordResetToken();
   await user.save({ validateBeforeSave: false });
 
-  const resetURL = `${req.protocol}://${req.get(
-    'host',
-  )}/api/users/reset-password/${resetToken}`;
-  const message = `Forgot password? Submit a PATCH request with your new password and passwordConfirm to: ${resetURL}.\nIf you didn't forget your password, please ignore this email.`;
+  const message = [
+    `Hello ${user.name},`,
+    'Open this link to choose a new Utthan password. It works once and expires in 10 minutes.',
+    `${FRONTEND_URL}/reset-password/${resetToken}`,
+    "If you didn't ask for this, ignore this email. Your password stays the same.",
+  ].join('\n\n');
 
   try {
     await sendEmail({
       email: user.email,
-      subject: 'Password Reset Token',
+      subject: 'Reset your Utthan password',
       message,
     });
 
@@ -127,6 +148,11 @@ exports.forgotPassword = async (req, res, next) => {
 };
 
 exports.resetPassword = async (req, res, next) => {
+  const { password, passwordConfirm } = req.body ?? {};
+  if (!isText(password)) {
+    return next(new AppError('Please provide a new password.', 400));
+  }
+
   const hashedToken = crypto
     .createHash('sha256')
     .update(req.params.token)
@@ -134,17 +160,26 @@ exports.resetPassword = async (req, res, next) => {
   const user = await User.findOne({
     passwordResetToken: hashedToken,
     passwordResetTokenExpiry: { $gt: Date.now() },
-  });
+    ...User.ACTIVE,
+  }).select('+passwordResetToken +passwordResetTokenExpiry');
 
-  if (!user) {
-    return next(new AppError('Token is invalid or has expired!', 400));
-  }
+  const invalidLink = () =>
+    new AppError('This reset link is invalid or has expired.', 400);
+  if (!user) return next(invalidLink());
 
-  user.password = req.body.password;
-  user.passwordConfirm = req.body.passwordConfirm;
+  user.password = password;
+  user.passwordConfirm = passwordConfirm;
   user.passwordResetToken = undefined;
   user.passwordResetTokenExpiry = undefined;
-  await user.save();
+
+  // Save only if the link is still unused, in case it was opened twice
+  user.$where = { passwordResetToken: hashedToken, ...User.ACTIVE };
+  try {
+    await user.save();
+  } catch (err) {
+    if (err.name !== 'DocumentNotFoundError') throw err;
+    return next(invalidLink());
+  }
 
   sendToken(user, 200, res);
 };

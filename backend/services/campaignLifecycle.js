@@ -2,8 +2,8 @@
  * Every way a campaign can change state, in one place.
  *
  *   pending  → active (approve), rejected (reject)
- *   active   → flagged (flag), closed (close, or goal reached),
- *              pending (creator edit)
+ *   active   → flagged (flag, or the creator's account was deactivated),
+ *              closed (close, or goal reached), pending (creator edit)
  *   flagged  → active (reinstate), rejected (reject)
  *   rejected → pending (creator edit)
  *   any      → deleted (delete) → pending (restore)
@@ -135,6 +135,30 @@ exports.restore = async (id, userId) => {
     { action: 'restore', from: 'deleted', to: 'pending', by: userId },
   );
 };
+
+/**
+ * Hide a user's live campaigns when their account is deactivated, so nobody
+ * gives to a campaign that has no one running it. Runs inside the caller's
+ * transaction.
+ */
+exports.flagCampaignsOf = (creatorId, userId, reason, session) =>
+  Campaign.updateMany(
+    { creator: creatorId, status: 'active', isDeleted: false },
+    {
+      $set: { status: 'flagged' },
+      $push: {
+        moderationHistory: {
+          action: 'flag',
+          from: 'active',
+          to: 'flagged',
+          reason,
+          by: userId,
+          at: new Date(),
+        },
+      },
+    },
+    { session },
+  );
 
 /**
  * Close a fundraising campaign that has reached its goal.

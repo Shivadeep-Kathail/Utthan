@@ -19,6 +19,8 @@ const REASON_MAX = 500;
 /**
  * Confirmation dialog for admin actions.
  *
+ * - subject:       what the action applies to, as { label, name }
+ * - children:      extra fields; use `disabled` while they are incomplete
  * - destructive:   shows a stronger warning
  * - needsReason:   asks for a reason, which is passed to onConfirm
  * - typeToConfirm: a word that must be typed before confirming
@@ -31,7 +33,9 @@ function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  campaignTitle,
+  subject,
+  children,
+  disabled = false,
   confirmLabel = 'Confirm',
   destructive = false,
   needsReason = false,
@@ -44,6 +48,7 @@ function ConfirmDialog({
 
   const reasonLength = reason.trim().length;
   const canConfirm =
+    !disabled &&
     (!needsReason || reasonLength >= REASON_MIN) &&
     (!typeToConfirm || typed === typeToConfirm);
 
@@ -55,7 +60,7 @@ function ConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <form onSubmit={handleSubmit} className="grid min-w-0 gap-4">
+        <form onSubmit={handleSubmit} className="grid min-w-0 grid-cols-1 gap-4">
           <DialogHeader>
             {destructive && (
               <div className="mb-2 flex size-10 shrink-0 items-center justify-center rounded-full bg-destructive/10">
@@ -67,9 +72,11 @@ function ConfirmDialog({
           </DialogHeader>
 
           <div className="rounded-md bg-muted px-3 py-2 text-sm break-words">
-            <span className="text-muted-foreground">Campaign: </span>
-            <span className="font-medium text-foreground">{campaignTitle}</span>
+            <span className="text-muted-foreground">{subject.label}: </span>
+            <span className="font-medium text-foreground">{subject.name}</span>
           </div>
+
+          {children}
 
           {needsReason && (
             <div className="space-y-1.5">

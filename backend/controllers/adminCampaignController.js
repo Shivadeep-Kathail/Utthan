@@ -95,7 +95,7 @@ exports.getCampaignCounts = async (req, res) => {
 exports.getCampaign = async (req, res, next) => {
   const campaign = await Campaign.findById(req.params.id)
     .select('+moderationHistory')
-    .populate('creator', 'name email')
+    .populate('creator', 'name email isDeleted')
     .populate('moderationHistory.by', 'name');
   if (!campaign) {
     return next(new AppError('No campaign found!', 404));

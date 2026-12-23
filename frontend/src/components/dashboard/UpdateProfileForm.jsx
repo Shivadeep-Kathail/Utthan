@@ -57,10 +57,10 @@ function UpdateProfileForm() {
   const onSubmit = async (data) => {
     setIsSubmitting(true);
     try {
-      const fields = { name: data.name };
-      if (data.phone) fields.phone = Number(data.phone);
-
-      const res = await authApi.updateMe(fields);
+      const res = await authApi.updateMe({
+        name: data.name,
+        phone: data.phone ? Number(data.phone) : null, // null removes it
+      });
       setUser(res.data.user);
       toast.success('Profile updated');
     } catch (err) {
