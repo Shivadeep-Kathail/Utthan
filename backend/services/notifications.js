@@ -55,7 +55,6 @@ const listItems = (items) => {
 const pageOf = (campaign) =>
   campaign.isDeleted ? undefined : `/campaigns/${campaign.slug}`;
 
-const MY_CAMPAIGNS = '/dashboard?tab=campaigns';
 const MY_DONATIONS = '/dashboard?tab=donations';
 
 const MODERATION = {
@@ -164,6 +163,10 @@ exports.donationCaptured = notifier(async (donation) => {
   ];
 });
 
+/** The campaign's page lists the pledges for its creator, and shows this one. */
+const pageOfPledge = (pledge, campaign) =>
+  pageOf(campaign) && `${pageOf(campaign)}?pledge=${pledge._id}`;
+
 /** Tell the creator what a donor did with a pledge. */
 const pledgeNotifier = (describe) =>
   notifier(async (pledge) => {
@@ -174,7 +177,7 @@ const pledgeNotifier = (describe) =>
     return [
       campaign && {
         recipient: campaign.creator,
-        link: MY_CAMPAIGNS,
+        link: pageOfPledge(pledge, campaign),
         ...describe(name, listItems(pledge.items), campaign.title),
       },
     ];
@@ -183,7 +186,7 @@ const pledgeNotifier = (describe) =>
 exports.pledgeCreated = pledgeNotifier((name, items, title) => ({
   type: 'pledge-received',
   title: 'Goods pledged',
-  text: `${name} pledged ${items} for "${title}". Open Manage to see where and when to collect.`,
+  text: `${name} pledged ${items} for "${title}". Open it to see where and when to collect.`,
 }));
 
 exports.pledgeCancelled = pledgeNotifier((name, items, title) => ({

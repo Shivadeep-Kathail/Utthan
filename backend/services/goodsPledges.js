@@ -210,6 +210,18 @@ exports.update = async (id, donorId, body) => {
   return updated;
 };
 
+/**
+ * How many pledges are waiting to be collected, for each of these campaigns.
+ * Returns a Map: campaign id → number. Campaigns without any are left out.
+ */
+exports.countOpen = async (campaignIds) => {
+  const rows = await GoodsDonation.aggregate([
+    { $match: { campaign: { $in: campaignIds }, status: 'pledged' } },
+    { $group: { _id: '$campaign', count: { $sum: 1 } } },
+  ]);
+  return new Map(rows.map(({ _id, count }) => [_id.toString(), count]));
+};
+
 /** Move an open pledge to its final state. Only one request can do this. */
 const finish = async (id, status, session = null) => {
   const pledge = await GoodsDonation.findOneAndUpdate(

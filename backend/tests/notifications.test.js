@@ -293,6 +293,25 @@ describe('pledges', () => {
     ]);
   });
 
+  test('both open that pledge, on the page of its campaign', async () => {
+    const campaign = await goods();
+    const made = ok(await pledge(campaign, 4));
+    ok(await pledge(campaign, 2));
+    ok(await finish('cancel', made, donor));
+    const page = `/campaigns/${campaign.slug}?pledge=`;
+    const links = (await Notification.find().sort('_id')).map((n) => n.link);
+    assert.equal(links[0], page + made.data.donation._id);
+    assert.notEqual(links[1], links[0]);
+    assert.equal(links[2], links[0]);
+
+    // A deleted campaign has no page
+    const last = ok(await pledge(campaign, 1));
+    await t.Campaign.updateOne({ _id: campaign._id }, { isDeleted: true });
+    await Notification.deleteMany();
+    ok(await finish('cancel', last, donor));
+    assert.equal((await only()).link, undefined);
+  });
+
   test('collected, and the goal reached', async () => {
     const campaign = await goods();
     const pledges = [

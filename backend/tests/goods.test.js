@@ -307,6 +307,50 @@ describe('pledging', () => {
   });
 });
 
+describe('the list of my campaigns', () => {
+  test('says how many pledges are waiting to be collected', async () => {
+    const owner = await t.makeUser('user');
+    const make = (fields) => t.makeCampaign(owner, fields);
+    const [rice, empty, money] = [
+      await make({ type: 'goods-donation' }),
+      await make({ type: 'goods-donation' }),
+      await make(),
+    ];
+    const [first, second] = [
+      await pledge(rice, { Rice: 1 }),
+      await pledge(rice, { Rice: 1 }),
+      await pledge(rice, { Rice: 1 }),
+      await pledge(rice, { Rice: 1 }),
+    ];
+    assert.equal((await collect(first, owner)).status, 200);
+    assert.equal((await cancel(second)).status, 200);
+
+    const list = async (as) => {
+      const res = await t.request('GET', '/campaign/my-campaigns', { as });
+      assert.equal(res.status, 200);
+      return new Map(
+        res.data.campaigns.map((c) => [String(c._id), c.openPledges]),
+      );
+    };
+    const counts = await list(owner);
+    assert.equal(counts.size, 3);
+    assert.equal(counts.get(String(rice._id)), 2);
+    assert.equal(counts.get(String(empty._id)), 0);
+    assert.equal(counts.get(String(money._id)), undefined);
+    assert.ok(!(await list(donor)).has(String(rice._id)));
+  });
+
+  test('visitors are not told', async () => {
+    const campaign = await goodsCampaign();
+    await pledge(campaign, { Rice: 1 });
+    for (const path of [`/campaign/${campaign.slug}`, '/campaign']) {
+      const res = await t.request('GET', path);
+      assert.equal(res.status, 200);
+      assert.doesNotMatch(res.text, /openPledges/);
+    }
+  });
+});
+
 describe('editing a pledge', () => {
   test('its own quantity does not count against it', async () => {
     const campaign = await goodsCampaign({ Rice: 10 });

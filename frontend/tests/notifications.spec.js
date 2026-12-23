@@ -1,4 +1,6 @@
-import { API, expect, moderate, openCreator, PASSWORD, test } from './helpers.js';
+import {
+  API, expect, moderate, openCreator, PASSWORD, pledgeRice, test,
+} from './helpers.js';
 
 const bell = (page, unread) =>
   page.getByRole('link', {
@@ -49,6 +51,57 @@ test('a creator hears about an approval and new participants', async ({ openAs }
   await moderate(moderator, campaign, 'close');
   await user.goto('/dashboard?tab=notifications');
   await expect(user.getByText(`A moderator closed "${title}".`).first()).toBeVisible();
+});
+
+test('a pledge notification opens that pledge', async ({ openAs }) => {
+  const title = 'Flour for the bakery';
+  const [{ page, campaign }, moderator, user] = [
+    await openCreator(openAs, 'Baker', title, 'goods-donation'),
+    await openAs('moderator'),
+    await openAs('user'),
+  ];
+  await moderate(moderator, campaign, 'approve');
+  const address = `${'House 12, behind the old post office, '.repeat(4)}Nagpur`;
+  const cancelled = await pledgeRice(moderator, campaign, 5, address);
+  await moderator.request.patch(`${API}/goods-donations/${cancelled._id}/cancel`);
+  // Newer ones, and still open, so they come first in the list
+  for (let i = 0; i < 10; i++) await pledgeRice(user, campaign, 1);
+
+  const main = page.getByRole('main');
+  const pledges = main.getByRole('article', { name: /^Pledge from/ });
+  const chosen = main.locator('[aria-current="true"]');
+  await page.goto('/dashboard?tab=notifications');
+  await page.getByRole('link', { name: 'Goods pledged' }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/campaigns/${campaign.slug}\\?pledge=`));
+  await expect(chosen).toBeInViewport();
+  await expect(chosen).toBeFocused();
+  await expect(chosen).toContainText('1 × Rice');
+  await expect(pledges).toHaveCount(10);
+
+  // One further down is found too, with the whole address
+  await page.goBack();
+  await page.getByRole('link', { name: 'Pledge cancelled' }).click();
+  await expect(chosen).toBeInViewport({ ratio: 1 });
+  await expect(chosen).toHaveAccessibleName('Pledge from moderator');
+  await expect(chosen).toContainText(address);
+  await expect(chosen.getByText('Cancelled', { exact: true })).toBeVisible();
+  await expect(pledges).toHaveCount(11);
+
+  await page.goto(`/campaigns/${campaign.slug}`);
+  await expect(pledges).toHaveCount(10);
+  await expect(chosen).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show all 11 pledges' }).click();
+  await expect(pledges).toHaveCount(11);
+
+  // The dashboard says that there is something to collect
+  await page.goto('/dashboard');
+  await page.getByRole('button', { name: `10 pledges to collect for ${title}` }).click();
+  const dialog = page.getByRole('dialog', { name: `Manage: ${title}` });
+  await dialog.getByRole('button', { name: 'Mark collected' }).first().click();
+  await page.getByRole('button', { name: 'Yes, mark collected' }).click();
+  await expect(dialog.getByText('Collected', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: /^9 pledges to collect/ })).toBeVisible();
 });
 
 test('a session that ended does not interrupt reading a public page', async ({ openAs }) => {

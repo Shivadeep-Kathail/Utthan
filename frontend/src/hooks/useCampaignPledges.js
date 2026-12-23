@@ -1,0 +1,55 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getCampaignPledges } from '@/api/goodsDonations.api';
+
+// The API only accepts a limited number of requests
+const MIN_INTERVAL = 10_000;
+
+/**
+ * Everyone's pledges for a campaign, for its creator.
+ *
+ *   pledges        null until they are loaded
+ *   reload         load them again, after an error
+ *   showCollected  show one as collected, after the server has confirmed it
+ *
+ * They are loaded again when the numbers of the campaign's items change,
+ * because somebody pledged, cancelled or collected. On the campaign page these
+ * numbers are live.
+ */
+export function useCampaignPledges({ slug, items }) {
+  const [pledges, setPledges] = useState(null);
+  const [error, setError] = useState(null);
+  const lastRequest = useRef(0);
+  const lastLoad = useRef(0);
+
+  const reload = useCallback(async () => {
+    lastRequest.current += 1;
+    const number = lastRequest.current;
+    lastLoad.current = Date.now();
+    setError(null);
+    try {
+      const { data } = await getCampaignPledges(slug);
+      // Otherwise it was overtaken by something newer
+      if (number === lastRequest.current) setPledges(data.donations);
+    } catch (err) {
+      if (number === lastRequest.current) setError(err);
+    }
+  }, [slug]);
+
+  const numbers = JSON.stringify(items);
+  useEffect(() => {
+    const wait = lastLoad.current + MIN_INTERVAL - Date.now();
+    const timer = setTimeout(reload, Math.max(wait, 0));
+    return () => clearTimeout(timer);
+  }, [reload, numbers]);
+
+  const showCollected = (id) => {
+    lastRequest.current += 1; // an answer on its way may not know it yet
+    setPledges((current) =>
+      current.map((pledge) =>
+        pledge._id === id ? { ...pledge, status: 'collected' } : pledge,
+      ),
+    );
+  };
+
+  return { pledges, error, reload, showCollected };
+}

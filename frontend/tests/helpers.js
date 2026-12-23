@@ -164,4 +164,20 @@ export async function donate(page, campaign, amount) {
   expect(verified.status()).toBe(200);
 }
 
+/** Pledge rice as the person logged in on this page. Returns the pledge. */
+export async function pledgeRice(page, campaign, quantity, address = 'Delhi') {
+  const pledged = await page.request.post(
+    `${API}/goods-donations/campaigns/${campaign.slug}`,
+    {
+      data: {
+        items: [{ item: 'Rice', quantity }],
+        address,
+        preferredCollectionDate: new Date(Date.now() + 864e5).toISOString(),
+      },
+    },
+  );
+  expect(pledged.status()).toBe(201);
+  return (await pledged.json()).data.donation;
+}
+
 export { API, expect, PASSWORD };

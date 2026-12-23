@@ -1,5 +1,6 @@
 import {
-  API, donate, expect, moderate, OLDEST_FIRST, openCampaign, openCreator, submitLogin, test,
+  API, donate, expect, moderate, OLDEST_FIRST, openCampaign, openCreator, pledgeRice,
+  submitLogin, test,
 } from './helpers.js';
 
 // The phase allows two seconds from a donation to a moving bar
@@ -50,11 +51,8 @@ test('a donation in one browser moves the bar in another', async ({ openAs }) =>
   await expect(visitor.getByRole('button', { name: 'Campaign closed' })).toBeVisible(SOON);
 });
 
-test('joining, leaving and goods move it too', async ({ openAs }) => {
-  const [group, goods] = [
-    await makeCampaign(openAs, 'Gardener', 'Plant trees together'),
-    await makeCampaign(openAs, 'Cook', 'Rice for the winter', 'goods-donation'),
-  ];
+test('joining and leaving move it too', async ({ openAs }) => {
+  const group = await makeCampaign(openAs, 'Gardener', 'Plant trees together');
   const [visitor, user] = [await openAs(), await openAs('user')];
   await open(visitor, group.campaign);
   await open(user, group.campaign);
@@ -77,22 +75,30 @@ test('joining, leaving and goods move it too', async ({ openAs }) => {
   await user.getByRole('button', { name: 'Leave campaign' }).click();
   await expect(user.getByRole('button', { name: 'Leave campaign' })).toBeEnabled();
   await expect(user.getByText('1 of 5 participants')).toBeVisible(SOON);
+});
 
+test('collected goods move it too', async ({ openAs }) => {
+  const goods = await makeCampaign(openAs, 'Cook', 'Rice for the winter', 'goods-donation');
+  const [visitor, user] = [await openAs(), await openAs('user')];
   await open(visitor, goods.campaign);
-  const pledged = await user.request.post(
-    `${API}/goods-donations/campaigns/${goods.campaign.slug}`,
-    {
-      data: {
-        items: [{ item: 'Rice', quantity: 4 }],
-        address: 'Delhi',
-        preferredCollectionDate: new Date(Date.now() + 864e5).toISOString(),
-      },
-    },
-  );
-  const { donation } = (await pledged.json()).data;
-  await goods.creator.request.patch(`${API}/goods-donations/${donation._id}/collect`);
+  await open(goods.creator, goods.campaign);
+  await expect(goods.creator.getByText('No pledges have been made')).toBeVisible();
+  await pledgeRice(user, goods.campaign, 4);
+  // This list, too, is loaded at most every ten seconds
+  const pledge = goods.creator.getByRole('article', { name: 'Pledge from user' });
+  await expect(pledge).toContainText('4 × Rice', { timeout: 12_000 });
+  await pledge.getByRole('button', { name: 'Mark collected' }).click();
+  await goods.creator.getByRole('button', { name: 'Yes, mark collected' }).click();
+  await expect(pledge.getByText('Collected', { exact: true })).toBeVisible();
   await expect(progress(visitor)).toHaveAttribute('aria-valuenow', '40', SOON);
   await expect(visitor.getByRole('row', { name: 'Rice 4 10' })).toBeVisible();
+  await expect(goods.creator.getByRole('row', { name: 'Rice 4 10' })).toBeVisible();
+
+  // Only the creator sees who pledged, and where to collect it
+  for (const page of [visitor, user]) {
+    await open(page, goods.campaign);
+    await expect(page.getByRole('heading', { name: 'Pledges', exact: true })).toHaveCount(0);
+  }
 });
 
 test('new notifications appear on every open page', async ({ openAs }) => {

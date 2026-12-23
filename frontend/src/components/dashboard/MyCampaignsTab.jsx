@@ -9,6 +9,7 @@ import {
   Megaphone,
   SlidersHorizontal,
   AlertCircle,
+  Package,
 } from 'lucide-react';
 
 import { getMyCampaigns, deleteCampaign } from '@/api/campaigns.api';
@@ -55,16 +56,8 @@ function MyCampaignsTab() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Manage campaign dialog state
-  const [manageTarget, setManageTarget] = useState(null);
-
-  const handleCampaignUpdate = (updatedCampaign) => {
-    if (!updatedCampaign) return;
-    // Merge: hasPayoutDetails and moderationReason only come with this list
-    const merge = (c) =>
-      c?._id === updatedCampaign._id ? { ...c, ...updatedCampaign } : c;
-    setCampaigns((prev) => prev.map(merge));
-    setManageTarget(merge);
-  };
+  const [manageId, setManageId] = useState(null);
+  const manageTarget = campaigns.find(({ _id }) => _id === manageId) ?? null;
 
   const fetchCampaigns = useCallback(async () => {
     try {
@@ -81,6 +74,16 @@ function MyCampaignsTab() {
   useEffect(() => {
     fetchCampaigns();
   }, [fetchCampaigns]);
+
+  /** After a change in the manage dialog, which stays open. */
+  const refreshQuietly = async () => {
+    try {
+      const res = await getMyCampaigns();
+      setCampaigns(res.data.campaigns);
+    } catch {
+      // What is on the screen is good enough
+    }
+  };
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
@@ -213,6 +216,18 @@ function MyCampaignsTab() {
                   </div>
                 )}
 
+                {campaign.openPledges > 0 && (
+                  <button
+                    type="button"
+                    className="my-campaigns-item-pledges"
+                    onClick={() => setManageId(campaign._id)}
+                  >
+                    <Package className="size-3.5 shrink-0" aria-hidden="true" />
+                    {campaign.openPledges} pledge{campaign.openPledges !== 1 ? 's' : ''} to collect
+                    <span className="sr-only"> for {campaign.title}</span>
+                  </button>
+                )}
+
                 {/* Payout details nudge for fundraising campaigns */}
                 {campaign.hasPayoutDetails === false && (
                   <div className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-400">
@@ -235,7 +250,7 @@ function MyCampaignsTab() {
                   size="sm"
                   className="h-8 text-xs font-medium"
                   aria-label={`Manage ${campaign.title}`}
-                  onClick={() => setManageTarget(campaign)}
+                  onClick={() => setManageId(campaign._id)}
                 >
                   <SlidersHorizontal className="size-3.5 mr-1.5" />
                   Manage
@@ -312,9 +327,9 @@ function MyCampaignsTab() {
         campaign={manageTarget}
         open={!!manageTarget}
         onOpenChange={(open) => {
-          if (!open) setManageTarget(null);
+          if (!open) setManageId(null);
         }}
-        onCampaignUpdate={handleCampaignUpdate}
+        onChange={refreshQuietly}
       />
     </>
   );

@@ -86,7 +86,12 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
       return disabled('Campaign not active', 'This campaign is not live at the moment.');
     }
     if (user && campaign.creator?._id === user._id) {
-      return disabled('You created this campaign', 'You can follow its progress on your dashboard.');
+      return disabled(
+        'You created this campaign',
+        isGoods
+          ? 'Everyone who pledges is listed on this page.'
+          : 'You can follow its progress on your dashboard.',
+      );
     }
 
     if (campaign.type === 'fundraising' && getAmountRemaining(campaign) === 0) {

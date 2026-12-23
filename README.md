@@ -50,13 +50,13 @@ Every architectural decision in this project is deliberate and documented below,
 - **Participation:** join and leave with one entry per user, a participant cap, and a creator view of participants
 - **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name
 - **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list or on a map. The location is only asked for after a click, and it is never stored
-- **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges, new participants and reached goals; donors hear when a payment is confirmed or a pledge collected; participants hear when a moderator closes a campaign they joined. A bell shows how many are unread, and the dashboard lists them. They are deleted after 90 days
+- **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges, new participants and reached goals; donors hear when a payment is confirmed or a pledge collected; participants hear when a moderator closes a campaign they joined. A bell shows how many are unread, and the dashboard lists them. One about a pledge opens the campaign page at that pledge. They are deleted after 90 days
 - **Live updates:** the progress on an open campaign page and the notification bell change by themselves, over a WebSocket. After an interruption the page gets the current values again, and without a connection everything still works with a reload
 - **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search
 - **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone donates, and a payment that was made but not yet confirmed is never shown as failed
 - **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and a multi-item goods pledge form with collection address and preferred date, with your own pledges listed and cancellable on the same page
 - **Dashboard:** *My Campaigns* (status badges, edit, delete, and a manage dialog), *My Donations* (payments and goods pledges, total donated, cancel a pledge), *Participation* (campaigns you joined, with leave) and *Notifications*
-- **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type, and lets the creator mark pledges as collected
+- **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected in either place. The dashboard says how many are waiting
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
 - **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, signup and password reset), request size limits, centralized error handling, and an input check that refuses database operators and repeated parameters. Text is stored exactly as typed, and React escapes it when it is shown
@@ -178,7 +178,7 @@ Utthan/
 │       │   ├── admin/         # statistics, campaign review, user details, confirmations, actions
 │       │   ├── auth/          # route guards, auth layout
 │       │   ├── campaigns/     # card, form, image uploads, location picker, nearby
-│       │   │                  # list and map, progress, donate and pledge dialogs
+│       │   │                  # list and map, progress, pledges, donate and pledge dialogs
 │       │   ├── dashboard/     # my campaigns, my donations, participation,
 │       │   │                  # notifications, manage dialog, account settings forms
 │       │   ├── home/          # hero, stats, campaign types, featured campaigns
@@ -188,8 +188,8 @@ Utthan/
 │       ├── context/           # logged-in user, live connection, unread notifications
 │       ├── pages/             # home, campaigns, campaign detail, create, edit,
 │       │                      # dashboard, profile, admin, auth pages
-│       ├── hooks/             # a campaign with live totals, joining and leaving,
-│       │                      # the visitor's place
+│       ├── hooks/             # a campaign with live totals, its pledges, joining
+│       │                      # and leaving, the visitor's place
 │       ├── utils/             # formatting, images, theme, API errors
 │       └── router.jsx
 ├── LICENSE
@@ -329,7 +329,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Twenty browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Twenty-two browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications and the pledges they open, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend

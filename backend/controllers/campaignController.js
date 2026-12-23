@@ -6,6 +6,7 @@ const filterObject = require('../utils/filterObj');
 const lifecycle = require('../services/campaignLifecycle');
 const nearby = require('../services/nearbyCampaigns');
 const { listItems } = require('../services/campaignProgress');
+const { countOpen } = require('../services/goodsPledges');
 
 const { PUBLIC_STATUSES } = Campaign;
 
@@ -174,6 +175,11 @@ exports.getMyCampaigns = async (req, res, next) => {
     }),
   ]);
   const hasPayoutDetails = new Set(withPayoutDetails.map(String));
+  const openPledges = await countOpen(
+    campaigns
+      .filter(({ type }) => type === 'goods-donation')
+      .map(({ _id }) => _id),
+  );
 
   res.status(200).json({
     status: 'success',
@@ -183,6 +189,9 @@ exports.getMyCampaigns = async (req, res, next) => {
         ...toCreatorCampaign(campaign),
         ...(campaign.type === 'fundraising' && {
           hasPayoutDetails: hasPayoutDetails.has(campaign._id.toString()),
+        }),
+        ...(campaign.type === 'goods-donation' && {
+          openPledges: openPledges.get(campaign._id.toString()) ?? 0,
         }),
       })),
     },

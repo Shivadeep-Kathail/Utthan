@@ -1,10 +1,12 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Calendar, MapPin, Tag, User } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { useAuth } from '@/context/AuthContext';
 import { useCampaign } from '@/hooks/useCampaign';
 import { formatLabel } from '@/utils/format';
 import { CampaignAction } from '@/components/campaigns/CampaignAction';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
+import { CampaignPledges } from '@/components/campaigns/CampaignPledges';
 import {
   CampaignProgress,
   CampaignStats,
@@ -37,8 +39,13 @@ function CampaignDetailPage() {
 /**
  * One campaign: what it is about, how far it is, and the button to take part
  * (see CampaignAction). The progress changes by itself, see useCampaign.
+ *
+ * The creator of a goods campaign also sees the pledges. A notification about
+ * one links to it with ?pledge= and its id.
  */
 function CampaignDetail({ slug }) {
+  const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const { campaign, setCampaign, isLoading, error, reload, refresh } = useCampaign(slug);
 
   if (isLoading) return <PageSpinner message="Loading campaign…" />;
@@ -115,6 +122,18 @@ function CampaignDetail({ slug }) {
           </div>
 
           <CampaignProgress campaign={campaign} />
+
+          {campaign.type === 'goods-donation' && user && user._id === campaign.creator?._id && (
+            <section className="detail-pledges">
+              <h2 className="detail-section-heading">Pledges</h2>
+              <p className="detail-pledges-note">Visitors don't see this list.</p>
+              <CampaignPledges
+                campaign={campaign}
+                chosenId={searchParams.get('pledge')}
+                onChange={refresh}
+              />
+            </section>
+          )}
 
           {/* Gallery */}
           {campaign.images?.length > 0 && (
