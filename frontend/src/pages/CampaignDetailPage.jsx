@@ -1,65 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { toast } from 'sonner';
-import {
-  MapPin,
-  Calendar,
-  User,
-  Heart,
-  Users,
-  Package,
-  Tag,
-  ArrowLeft,
-  LogOut,
-  AlertCircle,
-  Plus,
-  Trash2,
-} from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Calendar, MapPin, Tag, User } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { useAuth } from '@/context/AuthContext';
-import * as campaignsApi from '@/api/campaigns.api';
-import * as goodsDonationsApi from '@/api/goodsDonations.api';
-import { formatCurrency, getAmountRemaining } from '@/utils/donations';
-import { DonateDialog } from '@/components/campaigns/DonateDialog';
+import { getCampaignBySlug } from '@/api/campaigns.api';
+import { formatLabel } from '@/utils/format';
+import { CampaignAction } from '@/components/campaigns/CampaignAction';
+import { CampaignImage } from '@/components/campaigns/CampaignImage';
+import {
+  CampaignProgress,
+  CampaignStats,
+} from '@/components/campaigns/CampaignProgress';
 import { PageSpinner } from '@/components/feedback/PageSpinner';
 import { PageError } from '@/components/feedback/PageError';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import { Link } from 'react-router-dom';
 
-/** Type configuration for badges and CTAs. */
-const TYPE_CONFIG = {
-  fundraising: {
-    label: 'Fundraising',
-    badgeClass: 'detail-badge--fundraising',
-    progressClass: 'detail-progress-fill--fundraising',
-    ctaLabel: 'Donate now',
-    ctaIcon: Heart,
-  },
-  participation: {
-    label: 'Participation',
-    badgeClass: 'detail-badge--participation',
-    progressClass: 'detail-progress-fill--participation',
-    ctaLabel: 'Join campaign',
-    ctaIcon: Users,
-  },
-  'goods-donation': {
-    label: 'Goods Donation',
-    badgeClass: 'detail-badge--goods',
-    progressClass: 'detail-progress-fill--goods-donation',
-    ctaLabel: 'Pledge goods',
-    ctaIcon: Package,
-  },
+const TYPE_BADGE = {
+  fundraising: 'detail-badge--fundraising',
+  participation: 'detail-badge--participation',
+  'goods-donation': 'detail-badge--goods',
 };
 
+// Worded for visitors, unlike the labels on the dashboard
 const STATUS_LABELS = {
   active: 'Active',
   closed: 'Closed',
@@ -68,75 +28,21 @@ const STATUS_LABELS = {
   rejected: 'Rejected',
 };
 
-function formatCategory(category) {
-  if (!category) return '';
-  return category
-    .split('-')
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
-}
-
 /**
- * Compute goodsProgress locally from campaign.items to avoid stale virtual.
- * Mirrors the backend virtual: campaignSchema.virtual('goodsProgress').
- */
-function computeGoodsProgress(items) {
-  if (!items || items.length === 0) return 0;
-  const needed = items.reduce((sum, item) => sum + item.needed, 0);
-  const received = items.reduce((sum, item) => sum + (item.received ?? 0), 0);
-  if (needed === 0) return 0;
-  return (received / needed) * 100;
-}
-
-/** How many of an item can still be pledged. Open pledges are set aside. */
-function getAvailable(item) {
-  const available = item.needed - (item.received ?? 0) - (item.pledged ?? 0);
-  return Math.max(Math.floor(available), 0);
-}
-
-/**
- * Single campaign detail page — fetches by slug, renders
- * type-specific content with auth-gated CTAs.
- *
- * Fundraising → amount raised/needed + progress bar + "Donate" CTA (see DonateDialog)
- * Participation → participant count/goal + progress bar + "Join"/"Leave" CTA (Phase 5b — live)
- * Goods-donation → items list + overall progress + "Donate goods" CTA (Phase 5c — live)
+ * One campaign: what it is about, how far it is, and the button to take part
+ * (see CampaignAction).
  */
 function CampaignDetailPage() {
   const { slug } = useParams();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
-
   const [campaign, setCampaign] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-
-  // ── Donate dialog state (fundraising only) ─────────────────────
-  const [donateOpen, setDonateOpen] = useState(false);
-
-  // ── Participation join/leave state ─────────────────────────────
-  const [hasJoined, setHasJoined] = useState(false);
-  const [joinLoading, setJoinLoading] = useState(false);
-  const [joinStatusLoading, setJoinStatusLoading] = useState(false);
-
-  // ── Goods pledge dialog state (goods-donation) ─────────────────
-  const [pledgeOpen, setPledgeOpen] = useState(false);
-  const [pledgeItems, setPledgeItems] = useState([{ item: '', quantity: '' }]);
-  const [pledgeAddress, setPledgeAddress] = useState('');
-  const [pledgeDate, setPledgeDate] = useState('');
-  const [pledgeLoading, setPledgeLoading] = useState(false);
-  const [pledgeError, setPledgeError] = useState('');
-  const [pledgeCancelLoading, setPledgeCancelLoading] = useState(null); // donation _id being cancelled
-
-  // ── User's own pledges for this campaign ────────────────────────
-  const [myPledges, setMyPledges] = useState([]);
 
   const fetchCampaign = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await campaignsApi.getCampaignBySlug(slug);
+      const res = await getCampaignBySlug(slug);
       setCampaign(res.data?.campaign ?? null);
     } catch (err) {
       setError(err);
@@ -145,14 +51,13 @@ function CampaignDetailPage() {
     }
   }, [slug]);
 
-  /** Quietly refetch campaign data without showing a spinner or resetting scroll. */
-  const refetchCampaignQuietly = useCallback(async () => {
+  /** Load the campaign again without a spinner or losing the scroll position. */
+  const refetchQuietly = useCallback(async () => {
     try {
-      const res = await campaignsApi.getCampaignBySlug(slug);
-      const fresh = res.data?.campaign;
-      if (fresh) setCampaign(fresh);
+      const res = await getCampaignBySlug(slug);
+      if (res.data?.campaign) setCampaign(res.data.campaign);
     } catch {
-      // Silently ignore — optimistic state is already shown
+      // What is on the screen is good enough
     }
   }, [slug]);
 
@@ -160,422 +65,9 @@ function CampaignDetailPage() {
     fetchCampaign();
   }, [fetchCampaign]);
 
-  // Fetch join status when campaign loads (authenticated + participation only)
-  useEffect(() => {
-    if (
-      !campaign ||
-      campaign.type !== 'participation' ||
-      !isAuthenticated ||
-      authLoading
-    ) {
-      return;
-    }
-    let cancelled = false;
-    setJoinStatusLoading(true);
-    campaignsApi
-      .getParticipationStatus(slug)
-      .then((res) => {
-        if (!cancelled) setHasJoined(res.data?.joined ?? false);
-      })
-      .catch(() => {
-        // Silently fail — the 409 safety net on click still works
-      })
-      .finally(() => {
-        if (!cancelled) setJoinStatusLoading(false);
-      });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [campaign?._id, campaign?.type, slug, isAuthenticated, authLoading]);
-
-  // ── Fetch user's pledges for this goods-donation campaign ──────
-  const fetchMyPledges = useCallback(async () => {
-    if (!isAuthenticated || !campaign || campaign.type !== 'goods-donation') return;
-    try {
-      const res = await goodsDonationsApi.getMyPledges();
-      const all = res.data?.donations ?? [];
-      // Filter to this campaign
-      const forCampaign = all.filter((d) => {
-        // The campaign is null when it was erased
-        return d.campaign?._id === campaign._id;
-      });
-      setMyPledges(forCampaign);
-    } catch {
-      // Silently fail
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, campaign?._id, campaign?.type]);
-
-  useEffect(() => {
-    fetchMyPledges();
-  }, [fetchMyPledges]);
-
-  /**
-   * Auth-gated CTA click handler.
-   * Fundraising → opens donate dialog.
-   * Participation → join/leave flow (Phase 5b).
-   * Goods-donation → opens pledge dialog (Phase 5c).
-   */
-  const handleCtaClick = () => {
-    if (authLoading) return;
-    if (!isAuthenticated) {
-      navigate('/login', { state: { from: location } });
-      return;
-    }
-
-    if (campaign?.type === 'fundraising') {
-      setDonateOpen(true);
-      return;
-    }
-
-    if (campaign?.type === 'participation') {
-      if (hasJoined) {
-        handleLeaveCampaign();
-      } else {
-        handleJoinCampaign();
-      }
-      return;
-    }
-
-    if (campaign?.type === 'goods-donation') {
-      // Reset pledge dialog state with one empty row
-      setPledgeItems([{ item: '', quantity: '' }]);
-      setPledgeAddress('');
-      setPledgeDate('');
-      setPledgeError('');
-      setPledgeOpen(true);
-      return;
-    }
-  };
-
-  // ── Join campaign (participation) ──────────────────────────────
-  const handleJoinCampaign = async () => {
-    setJoinLoading(true);
-
-    // Optimistic update
-    setHasJoined(true);
-    setCampaign((prev) =>
-      prev
-        ? { ...prev, participantCount: (prev.participantCount ?? 0) + 1 }
-        : prev,
-    );
-
-    try {
-      await campaignsApi.joinCampaign(slug);
-      toast.success('You have joined this campaign!');
-      // Quietly reconcile with the server in the background
-      refetchCampaignQuietly();
-    } catch (err) {
-      if (err?.status === 409) {
-        // Already joined — keep the flipped state, but not the raised count
-        toast.info('You have already joined this campaign.');
-        refetchCampaignQuietly();
-        return;
-      }
-      // Rollback optimistic update on any other error
-      setHasJoined(false);
-      setCampaign((prev) =>
-        prev
-          ? { ...prev, participantCount: Math.max((prev.participantCount ?? 1) - 1, 0) }
-          : prev,
-      );
-      toast.error(err?.message ?? 'Failed to join campaign.');
-      // It may have filled up or closed in the meantime
-      refetchCampaignQuietly();
-    } finally {
-      setJoinLoading(false);
-    }
-  };
-
-  // ── Leave campaign (participation) ─────────────────────────────
-  const handleLeaveCampaign = async () => {
-    setJoinLoading(true);
-
-    // Optimistic update
-    setHasJoined(false);
-    setCampaign((prev) =>
-      prev
-        ? { ...prev, participantCount: Math.max((prev.participantCount ?? 1) - 1, 0) }
-        : prev,
-    );
-
-    try {
-      await campaignsApi.leaveCampaign(slug);
-      toast.success('You have left this campaign.');
-      // Quietly reconcile with the server in the background
-      refetchCampaignQuietly();
-    } catch (err) {
-      if (err?.status === 409) {
-        // Already left — keep the flipped state, but not the lowered count
-        toast.info('You have already left this campaign.');
-        refetchCampaignQuietly();
-        return;
-      }
-      // Rollback optimistic update
-      setHasJoined(true);
-      setCampaign((prev) =>
-        prev
-          ? { ...prev, participantCount: (prev.participantCount ?? 0) + 1 }
-          : prev,
-      );
-      toast.error(err?.message ?? 'Failed to leave campaign.');
-    } finally {
-      setJoinLoading(false);
-    }
-  };
-
-  // ── The main button: what it says, and why it may be disabled ──
-  const getCtaState = () => {
-    const { ctaLabel, ctaIcon } = TYPE_CONFIG[campaign.type] ?? TYPE_CONFIG.fundraising;
-    const disabled = (label, reason) => ({ disabled: true, label, reason, icon: ctaIcon });
-
-    if (campaign.status === 'closed') {
-      return disabled('Campaign closed', 'This campaign has ended. Thank you to everyone who took part.');
-    }
-    if (campaign.status !== 'active') {
-      return disabled('Campaign not active', 'This campaign is not live at the moment.');
-    }
-    if (user && campaign.creator?._id === user._id) {
-      return disabled('You created this campaign', 'You can follow its progress on your dashboard.');
-    }
-
-    if (campaign.type === 'fundraising' && getAmountRemaining(campaign) === 0) {
-      return disabled('Goal reached', 'This campaign has received everything it asked for.');
-    }
-    if (campaign.type === 'participation') {
-      if (hasJoined) return { label: 'Leave campaign', icon: LogOut };
-      if (
-        campaign.participantGoal &&
-        (campaign.participantCount ?? 0) >= campaign.participantGoal
-      ) {
-        return disabled('Campaign is full', 'A place becomes free when someone leaves.');
-      }
-    }
-    if (campaign.type === 'goods-donation') {
-      const items = campaign.items ?? [];
-      if (items.every((item) => (item.received ?? 0) >= item.needed)) {
-        return disabled('All items fulfilled', 'All needed items have been received.');
-      }
-      if (items.every((item) => getAvailable(item) === 0)) {
-        return disabled('Everything is pledged', 'All items have been pledged and are waiting to be collected.');
-      }
-    }
-    return { label: ctaLabel, icon: ctaIcon };
-  };
-
-  // ── Multi-item goods pledge handlers ───────────────────────────
-  const handleItemChange = (index, value) => {
-    setPledgeItems((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, item: value, quantity: '' } : row)),
-    );
-    setPledgeError('');
-  };
-
-  const handleQuantityChange = (index, value) => {
-    setPledgeItems((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, quantity: value } : row)),
-    );
-    setPledgeError('');
-  };
-
-  const handleAddRow = () => {
-    setPledgeItems((prev) => [...prev, { item: '', quantity: '' }]);
-    setPledgeError('');
-  };
-
-  const handleRemoveRow = (index) => {
-    if (pledgeItems.length <= 1) return;
-    setPledgeItems((prev) => prev.filter((_, i) => i !== index));
-    setPledgeError('');
-  };
-
-  const getRowValidationError = (row) => {
-    if (!row.item) return '';
-    const selectedCampaignItem = campaign?.items?.find((i) => i.name === row.item);
-    if (!selectedCampaignItem) return 'Invalid item selected.';
-    const remaining = getAvailable(selectedCampaignItem);
-    if (remaining <= 0) return `${selectedCampaignItem.name} is already fully pledged.`;
-
-    if (row.quantity !== '' && row.quantity !== undefined) {
-      const qty = Number(row.quantity);
-      if (!Number.isInteger(qty) || qty <= 0) {
-        return 'Quantity must be a whole number, at least 1.';
-      }
-      if (qty > remaining) {
-        return `Only ${remaining} ${selectedCampaignItem.name} still needed.`;
-      }
-    }
-    return '';
-  };
-
-  // ── Handle goods pledge submission ─────────────────────────────
-  const handlePledgeSubmit = async () => {
-    if (!campaign || pledgeItems.length === 0) return;
-
-    // Validate each row
-    const validatedItems = [];
-    for (let i = 0; i < pledgeItems.length; i++) {
-      const row = pledgeItems[i];
-      if (!row.item) {
-        setPledgeError(`Please select an item for row ${i + 1}.`);
-        return;
-      }
-      const selectedCampaignItem = campaign.items?.find((item) => item.name === row.item);
-      if (!selectedCampaignItem) {
-        setPledgeError(`Item "${row.item}" is not valid for this campaign.`);
-        return;
-      }
-      const qty = Number(row.quantity);
-      const remaining = getAvailable(selectedCampaignItem);
-
-      if (!Number.isInteger(qty) || qty <= 0) {
-        setPledgeError(`Please enter a valid quantity for ${selectedCampaignItem.name}.`);
-        return;
-      }
-      if (qty > remaining) {
-        setPledgeError(`Only ${remaining} ${selectedCampaignItem.name} still needed.`);
-        return;
-      }
-      validatedItems.push({ item: row.item, quantity: qty });
-    }
-
-    // Check for duplicate items
-    const names = validatedItems.map((v) => v.item);
-    if (new Set(names).size !== names.length) {
-      setPledgeError('Please ensure each item type is only selected once.');
-      return;
-    }
-
-    if (!pledgeAddress.trim()) {
-      setPledgeError('Please enter a pickup address.');
-      return;
-    }
-    if (!pledgeDate) {
-      setPledgeError('Please select a preferred collection date.');
-      return;
-    }
-    const dateObj = new Date(pledgeDate);
-    if (isNaN(dateObj.getTime()) || dateObj <= new Date()) {
-      setPledgeError('Collection date must be in the future.');
-      return;
-    }
-
-    setPledgeError('');
-    setPledgeLoading(true);
-
-    try {
-      await goodsDonationsApi.pledgeGoods(slug, {
-        address: pledgeAddress.trim(),
-        items: validatedItems,
-        preferredCollectionDate: dateObj.toISOString(),
-      });
-
-      const summary = validatedItems.map((v) => `${v.quantity} × ${v.item}`).join(', ');
-      toast.success(`Pledged ${summary} — thank you!`);
-      setPledgeOpen(false);
-
-      // Quietly refetch campaign to get accurate server-computed goodsProgress
-      refetchCampaignQuietly();
-      // Also refresh user's pledges
-      fetchMyPledges();
-    } catch (err) {
-      setPledgeError(err?.message ?? 'Failed to submit pledge. Please try again.');
-      // Someone else may have pledged the last items in the meantime
-      refetchCampaignQuietly();
-    } finally {
-      setPledgeLoading(false);
-    }
-  };
-
-  // ── Handle pledge cancellation ─────────────────────────────────
-  const handleCancelPledge = async (donationId) => {
-    setPledgeCancelLoading(donationId);
-    try {
-      await goodsDonationsApi.cancelPledge(donationId);
-      toast.success('Pledge cancelled.');
-      // Refresh pledges and campaign data
-      fetchMyPledges();
-      refetchCampaignQuietly();
-    } catch (err) {
-      toast.error(err?.message ?? 'Failed to cancel pledge.');
-      // It may have been collected in the meantime
-      fetchMyPledges();
-      refetchCampaignQuietly();
-    } finally {
-      setPledgeCancelLoading(null);
-    }
-  };
-
-  // ── Loading / Error states ────────────────────────────────────
-
-  if (loading) {
-    return <PageSpinner message="Loading campaign…" />;
-  }
-
-  if (error) {
-    return <PageError error={error} onRetry={fetchCampaign} />;
-  }
-
-  if (!campaign) {
-    return <PageError error="Campaign not found." />;
-  }
-
-  // ── Derived data ──────────────────────────────────────────────
-
-  const config = TYPE_CONFIG[campaign.type] ?? TYPE_CONFIG.fundraising;
-  const ctaState = getCtaState();
-  const CtaIcon = ctaState.icon;
-  const isCtaLoading = joinLoading || joinStatusLoading;
-
-  const getProgress = () => {
-    switch (campaign.type) {
-      case 'fundraising':
-        return campaign.fundingProgress ?? 0;
-      case 'participation': {
-        // Derive from local state so it updates immediately on join/leave
-        const count = campaign.participantCount ?? 0;
-        const goal = campaign.participantGoal ?? 0;
-        const raw = goal > 0 ? (count / goal) * 100 : 0;
-        return Number.isFinite(raw) ? Math.min(Math.max(raw, 0), 100) : 0;
-      }
-      case 'goods-donation':
-        // Recompute locally from items to avoid stale server virtual
-        return computeGoodsProgress(campaign.items);
-      default:
-        return 0;
-    }
-  };
-
-  const rawProgress = getProgress();
-  const progress = Number.isFinite(rawProgress) ? Math.min(Math.max(rawProgress, 0), 100) : 0;
-
-  // ── Multi-item pledge dialog helper derivations ────────────────
-  const totalPledgeQuantity = pledgeItems.reduce(
-    (sum, row) => sum + (Number(row.quantity) > 0 ? Number(row.quantity) : 0),
-    0,
-  );
-
-  const availableCampaignItems = (campaign?.items ?? []).filter(
-    (item) => getAvailable(item) > 0,
-  );
-  const canAddMoreItems = pledgeItems.length < availableCampaignItems.length;
-
-  const hasRowErrors = pledgeItems.some((row) => {
-    if (!row.item || !row.quantity) return true;
-    const q = Number(row.quantity);
-    if (!Number.isInteger(q) || q <= 0) return true;
-    const item = campaign?.items?.find((i) => i.name === row.item);
-    if (!item) return true;
-    return q > getAvailable(item);
-  });
-
-  const isPledgeSubmitDisabled =
-    pledgeLoading ||
-    pledgeItems.length === 0 ||
-    hasRowErrors ||
-    !pledgeAddress.trim() ||
-    !pledgeDate;
-
-  // ── Render ────────────────────────────────────────────────────
+  if (loading) return <PageSpinner message="Loading campaign…" />;
+  if (error) return <PageError error={error} onRetry={fetchCampaign} />;
+  if (!campaign) return <PageError error="Campaign not found." />;
 
   return (
     <article className="detail-page">
@@ -587,16 +79,11 @@ function CampaignDetailPage() {
 
       {/* Cover image */}
       <div className="detail-cover-wrapper">
-        {campaign.coverImage && (
-          <img
-            src={campaign.coverImage}
-            alt={campaign.title}
-            className="detail-cover-img"
-            onError={(e) => {
-              e.currentTarget.style.display = 'none';
-            }}
-          />
-        )}
+        <CampaignImage
+          address={campaign.coverImage}
+          alt={campaign.title}
+          className="detail-cover-img"
+        />
         <div className="detail-cover-scrim" aria-hidden="true" />
       </div>
 
@@ -606,12 +93,12 @@ function CampaignDetailPage() {
         <div className="detail-main">
           {/* Badges */}
           <div className="detail-badges">
-            <span className={`detail-badge ${config.badgeClass}`}>
-              {config.label}
+            <span className={`detail-badge ${TYPE_BADGE[campaign.type]}`}>
+              {formatLabel(campaign.type)}
             </span>
             <span className="detail-badge detail-badge--category">
               <Tag className="size-3" aria-hidden="true" />
-              {formatCategory(campaign.category)}
+              {formatLabel(campaign.category)}
             </span>
             <span className={`detail-badge detail-badge--status detail-badge--status-${campaign.status}`}>
               {STATUS_LABELS[campaign.status] ?? campaign.status}
@@ -651,32 +138,20 @@ function CampaignDetailPage() {
             <p>{campaign.description}</p>
           </div>
 
-          {/* ── Type-specific content ── */}
-          {campaign.type === 'fundraising' && (
-            <FundraisingSection campaign={campaign} progress={progress} config={config} />
-          )}
-          {campaign.type === 'participation' && (
-            <ParticipationSection campaign={campaign} progress={progress} config={config} />
-          )}
-          {campaign.type === 'goods-donation' && (
-            <GoodsDonationSection campaign={campaign} progress={progress} config={config} />
-          )}
+          <CampaignProgress campaign={campaign} />
 
           {/* Gallery */}
           {campaign.images?.length > 0 && (
             <div className="detail-gallery">
               <h2 className="detail-section-heading">Gallery</h2>
               <div className="detail-gallery-grid">
-                {campaign.images.map((img, i) => (
-                  <img
+                {campaign.images.map((address, i) => (
+                  <CampaignImage
                     key={i}
-                    src={img}
+                    address={address}
                     alt={`${campaign.title} — photo ${i + 1}`}
                     className="detail-gallery-img"
                     loading="lazy"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
                   />
                 ))}
               </div>
@@ -684,125 +159,15 @@ function CampaignDetailPage() {
           )}
         </div>
 
-        {/* ── Right column: CTA sidebar ── */}
+        {/* ── Right column: progress and the main button ── */}
         <aside className="detail-sidebar">
           <div className="detail-cta-card">
-            {/* Progress */}
-            <div className="detail-cta-progress">
-              <div className="detail-progress-track" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
-                <div
-                  className={`detail-progress-fill ${config.progressClass}`}
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-              <span className="detail-cta-progress-pct">
-                {Math.round(progress)}% complete
-              </span>
-            </div>
-
-            {/* Type-specific stats in sidebar */}
-            {campaign.type === 'fundraising' && (
-              <div className="detail-cta-stats">
-                <div className="detail-cta-stat">
-                  <span className="detail-cta-stat-value">
-                    {formatCurrency(campaign.amountRaised ?? 0)}
-                  </span>
-                  <span className="detail-cta-stat-label">raised</span>
-                </div>
-                <div className="detail-cta-stat">
-                  <span className="detail-cta-stat-value">
-                    {formatCurrency(campaign.amountNeeded ?? 0)}
-                  </span>
-                  <span className="detail-cta-stat-label">goal</span>
-                </div>
-              </div>
-            )}
-            {campaign.type === 'participation' && (
-              <div className="detail-cta-stats">
-                <div className="detail-cta-stat">
-                  <span className="detail-cta-stat-value">
-                    {campaign.participantCount ?? 0}
-                  </span>
-                  <span className="detail-cta-stat-label">joined</span>
-                </div>
-                <div className="detail-cta-stat">
-                  <span className="detail-cta-stat-value">
-                    {campaign.participantGoal ?? 0}
-                  </span>
-                  <span className="detail-cta-stat-label">goal</span>
-                </div>
-              </div>
-            )}
-            {campaign.type === 'goods-donation' && (
-              <div className="detail-cta-stats">
-                <div className="detail-cta-stat">
-                  <span className="detail-cta-stat-value">
-                    {campaign.items?.reduce((s, i) => s + (i.received ?? 0), 0) ?? 0}
-                  </span>
-                  <span className="detail-cta-stat-label">items received</span>
-                </div>
-                <div className="detail-cta-stat">
-                  <span className="detail-cta-stat-value">
-                    {campaign.items?.reduce((s, i) => s + i.needed, 0) ?? 0}
-                  </span>
-                  <span className="detail-cta-stat-label">items needed</span>
-                </div>
-              </div>
-            )}
-
-            {/* CTA button */}
-            <Button
-              size="lg"
-              className={`detail-cta-button ${hasJoined ? 'detail-cta-button--leave' : ''}`}
-              onClick={handleCtaClick}
-              disabled={ctaState.disabled || isCtaLoading}
-              loading={isCtaLoading}
-            >
-              <CtaIcon className="size-4" data-icon="inline-start" aria-hidden="true" />
-              {joinStatusLoading ? 'Checking…' : ctaState.label}
-            </Button>
-            {ctaState.reason && (
-              <div className="detail-cta-disabled-reason">
-                <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
-                {ctaState.reason}
-              </div>
-            )}
-
-            {/* My pledges (goods-donation) */}
-            {campaign.type === 'goods-donation' && isAuthenticated && myPledges.length > 0 && (
-              <>
-                <span className="pledge-section-heading">Your pledges</span>
-                <div className="pledge-list">
-                  {myPledges.map((pledge) => (
-                    <div key={pledge._id} className="pledge-card">
-                      <div className="pledge-card-header">
-                        <span className="pledge-card-items">
-                          {pledge.items?.map((pi) => `${pi.quantity} × ${pi.item}`).join(', ')}
-                        </span>
-                        <span className={`pledge-card-status pledge-card-status--${pledge.status}`}>
-                          {pledge.status}
-                        </span>
-                      </div>
-                      <span className="pledge-card-meta">
-                        {pledge.createdAt && formatDistanceToNow(new Date(pledge.createdAt), { addSuffix: true })}
-                      </span>
-                      {pledge.status === 'pledged' && (
-                        <div className="pledge-card-actions">
-                          <button
-                            type="button"
-                            className="pledge-card-action pledge-card-action--cancel"
-                            disabled={pledgeCancelLoading === pledge._id}
-                            onClick={() => handleCancelPledge(pledge._id)}
-                          >
-                            {pledgeCancelLoading === pledge._id ? 'Cancelling…' : 'Cancel pledge'}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
+            <CampaignStats campaign={campaign} />
+            <CampaignAction
+              campaign={campaign}
+              setCampaign={setCampaign}
+              onChange={refetchQuietly}
+            />
 
             {/* Creator info */}
             {campaign.creator?.name && (
@@ -821,345 +186,7 @@ function CampaignDetailPage() {
           </div>
         </aside>
       </div>
-
-      {campaign.type === 'fundraising' && (
-        <DonateDialog
-          campaign={campaign}
-          open={donateOpen}
-          onOpenChange={setDonateOpen}
-          onChange={refetchCampaignQuietly}
-        />
-      )}
-
-      {/* ── Goods pledge dialog (multi-item) ── */}
-      {campaign.type === 'goods-donation' && (
-        <Dialog open={pledgeOpen} onOpenChange={setPledgeOpen}>
-          <DialogContent showCloseButton={!pledgeLoading} className="max-w-lg sm:max-w-xl">
-            <DialogHeader>
-              <DialogTitle>Pledge Goods</DialogTitle>
-              <DialogDescription>
-                Pledge items for <strong>{campaign.title}</strong>. You will be contacted for collection.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="pledge-dialog-body">
-              {/* Multi-item picker section */}
-              <div className="pledge-dialog-field">
-                <div className="pledge-dialog-section-header">
-                  <label className="pledge-dialog-label">
-                    Items to pledge
-                  </label>
-                  <span className="pledge-dialog-hint">
-                    {pledgeItems.length} {pledgeItems.length === 1 ? 'item' : 'items'}
-                  </span>
-                </div>
-
-                <div className="pledge-items-list">
-                  {pledgeItems.map((row, index) => {
-                    const rowError = getRowValidationError(row);
-                    const selectedCampaignItem = campaign.items?.find((i) => i.name === row.item);
-                    const remaining = selectedCampaignItem
-                      ? getAvailable(selectedCampaignItem)
-                      : 0;
-                    const itemPct =
-                      selectedCampaignItem && selectedCampaignItem.needed > 0
-                        ? Math.min((selectedCampaignItem.received / selectedCampaignItem.needed) * 100, 100)
-                        : 0;
-
-                    return (
-                      <div key={index} className="pledge-item-row" data-testid={`pledge-item-row-${index}`}>
-                        <div className="pledge-item-row-controls">
-                          {/* Item selector */}
-                          <div className="pledge-item-row-select-wrapper">
-                            <select
-                              id={`pledge-item-${index}`}
-                              className="pledge-dialog-select"
-                              value={row.item}
-                              onChange={(e) => handleItemChange(index, e.target.value)}
-                              disabled={pledgeLoading}
-                              aria-label={`Select item for row ${index + 1}`}
-                            >
-                              <option value="">Choose an item…</option>
-                              {(campaign.items ?? []).map((item) => {
-                                const itemRemaining = getAvailable(item);
-                                const isFull = itemRemaining <= 0;
-                                const isChosenElsewhere = pledgeItems.some(
-                                  (other, oIdx) => oIdx !== index && other.item === item.name,
-                                );
-                                const isDisabled = isFull || isChosenElsewhere;
-                                let optLabel = item.name;
-                                if (isFull) {
-                                  optLabel += (item.received ?? 0) >= item.needed ? ' (fulfilled)' : ' (fully pledged)';
-                                } else if (isChosenElsewhere) {
-                                  optLabel += ' (already selected)';
-                                } else {
-                                  optLabel += ` (${itemRemaining} still needed)`;
-                                }
-
-                                return (
-                                  <option key={item.name} value={item.name} disabled={isDisabled}>
-                                    {optLabel}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                          </div>
-
-                          {/* Quantity */}
-                          <div className="pledge-item-row-qty-wrapper">
-                            <input
-                              id={`pledge-quantity-${index}`}
-                              type="number"
-                              min="1"
-                              step="1"
-                              placeholder="Qty"
-                              value={row.quantity}
-                              onChange={(e) => handleQuantityChange(index, e.target.value)}
-                              disabled={pledgeLoading || !row.item}
-                              className="pledge-dialog-input"
-                              aria-label={`Quantity for row ${index + 1}`}
-                            />
-                          </div>
-
-                          {/* Remove row button */}
-                          <button
-                            type="button"
-                            className="pledge-item-row-remove"
-                            onClick={() => handleRemoveRow(index)}
-                            disabled={pledgeLoading || pledgeItems.length <= 1}
-                            title={pledgeItems.length <= 1 ? 'At least one item required' : 'Remove item'}
-                            aria-label={`Remove row ${index + 1}`}
-                          >
-                            <Trash2 className="size-4" aria-hidden="true" />
-                          </button>
-                        </div>
-
-                        {/* Item progress info */}
-                        {row.item && selectedCampaignItem && (
-                          <div className="pledge-dialog-item-info">
-                            <div className="pledge-dialog-item-progress">
-                              <span className="pledge-dialog-item-progress-text">
-                                <strong>{selectedCampaignItem.received ?? 0}</strong> of <strong>{selectedCampaignItem.needed}</strong> received
-                              </span>
-                              <div className="pledge-dialog-item-progress-track">
-                                <div
-                                  className="pledge-dialog-item-progress-fill"
-                                  style={{ width: `${itemPct}%` }}
-                                />
-                              </div>
-                            </div>
-                            {remaining > 0 ? (
-                              <span className="pledge-dialog-item-remaining">{remaining} still needed</span>
-                            ) : (
-                              <span className="pledge-dialog-item-full">Fully pledged</span>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Row validation error */}
-                        {rowError && (
-                          <div className="pledge-item-row-error" role="alert">
-                            <AlertCircle className="size-3 flex-shrink-0" aria-hidden="true" />
-                            <span>{rowError}</span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Add another item button */}
-                <button
-                  type="button"
-                  className="pledge-add-row-btn"
-                  onClick={handleAddRow}
-                  disabled={pledgeLoading || !canAddMoreItems}
-                >
-                  <Plus className="size-4" aria-hidden="true" />
-                  <span>
-                    {canAddMoreItems
-                      ? 'Add another item'
-                      : 'All available items selected'}
-                  </span>
-                </button>
-              </div>
-
-              {/* Address */}
-              <div className="pledge-dialog-field">
-                <label className="pledge-dialog-label" htmlFor="pledge-address">
-                  Pickup address
-                </label>
-                <Input
-                  id="pledge-address"
-                  type="text"
-                  placeholder="Your address for collection"
-                  value={pledgeAddress}
-                  onChange={(e) => {
-                    setPledgeAddress(e.target.value);
-                    setPledgeError('');
-                  }}
-                  disabled={pledgeLoading}
-                />
-              </div>
-
-              {/* Collection date */}
-              <div className="pledge-dialog-field">
-                <label className="pledge-dialog-label" htmlFor="pledge-date">
-                  Preferred collection date
-                </label>
-                <Input
-                  id="pledge-date"
-                  type="date"
-                  min={new Date(Date.now() + 86400000).toISOString().split('T')[0]}
-                  value={pledgeDate}
-                  onChange={(e) => {
-                    setPledgeDate(e.target.value);
-                    setPledgeError('');
-                  }}
-                  disabled={pledgeLoading}
-                />
-              </div>
-
-              {/* General error banner */}
-              {pledgeError && (
-                <p className="pledge-dialog-error" role="alert">
-                  <AlertCircle className="size-3" style={{ display: 'inline', verticalAlign: 'middle', marginRight: '0.25rem' }} aria-hidden="true" />
-                  {pledgeError}
-                </p>
-              )}
-
-              {/* Loading status */}
-              {pledgeLoading && (
-                <p className="pledge-dialog-status">Submitting pledge…</p>
-              )}
-            </div>
-
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => setPledgeOpen(false)}
-                disabled={pledgeLoading}
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={handlePledgeSubmit}
-                loading={pledgeLoading}
-                disabled={isPledgeSubmitDisabled}
-                className="pledge-dialog-submit-btn"
-              >
-                <Package className="size-4" data-icon="inline-start" aria-hidden="true" />
-                Pledge {totalPledgeQuantity > 0 ? `${totalPledgeQuantity} items` : ''}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
     </article>
-  );
-}
-
-// ── Type-specific sub-components ──────────────────────────────
-
-function FundraisingSection({ campaign, progress, config }) {
-  const remaining = getAmountRemaining(campaign);
-  return (
-    <div className="detail-type-section">
-      <h2 className="detail-section-heading">Fundraising Progress</h2>
-      <div className="detail-progress-track detail-progress-track--large" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
-        <div
-          className={`detail-progress-fill ${config.progressClass}`}
-          style={{ width: `${progress}%` }}
-        />
-      </div>
-      <div className="detail-type-stats">
-        <span>
-          <strong>{formatCurrency(campaign.amountRaised ?? 0)}</strong> raised
-          of {formatCurrency(campaign.amountNeeded ?? 0)}
-          {campaign.status === 'active' && remaining > 0 && (
-            <> · {formatCurrency(remaining)} still needed</>
-          )}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function ParticipationSection({ campaign, progress, config }) {
-  return (
-    <div className="detail-type-section">
-      <h2 className="detail-section-heading">Participation Progress</h2>
-      <div className="detail-progress-track detail-progress-track--large" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
-        <div
-          className={`detail-progress-fill ${config.progressClass}`}
-          style={{ width: `${progress}%` }}
-        />
-      </div>
-      <div className="detail-type-stats">
-        <span>
-          <strong>{campaign.participantCount ?? 0}</strong> of{' '}
-          {campaign.participantGoal ?? 0} participants
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function GoodsDonationSection({ campaign, progress, config }) {
-  const items = campaign.items ?? [];
-  return (
-    <div className="detail-type-section">
-      <h2 className="detail-section-heading">Goods Collection Progress</h2>
-      <div className="detail-progress-track detail-progress-track--large" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
-        <div
-          className={`detail-progress-fill ${config.progressClass}`}
-          style={{ width: `${progress}%` }}
-        />
-      </div>
-      <div className="detail-type-stats">
-        <span>
-          <strong>{Math.round(progress)}%</strong> of needed items collected
-        </span>
-      </div>
-
-      {/* Items table */}
-      {items.length > 0 && (
-        <div className="detail-items-table-wrapper">
-          <table className="detail-items-table">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Received</th>
-                <th>Needed</th>
-                <th>Progress</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item, i) => {
-                const itemProgress = item.needed > 0
-                  ? Math.min((item.received / item.needed) * 100, 100)
-                  : 0;
-                return (
-                  <tr key={i}>
-                    <td className="detail-item-name">{item.name}</td>
-                    <td>{item.received ?? 0}</td>
-                    <td>{item.needed}</td>
-                    <td>
-                      <div className="detail-item-progress-track">
-                        <div
-                          className={`detail-progress-fill ${config.progressClass}`}
-                          style={{ width: `${itemProgress}%` }}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
   );
 }
 

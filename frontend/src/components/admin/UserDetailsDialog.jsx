@@ -13,7 +13,7 @@ import { Spinner } from '@/components/ui/spinner';
 import {
   ROLES, USER_ACTIONS, getUserActions,
 } from '@/components/admin/userActions';
-import { formatDateTime } from '@/components/admin/campaignFormat';
+import { formatDateTime } from '@/utils/format';
 import { getUser } from '@/api/admin.api';
 
 const ACTIVITY_LABELS = {

@@ -20,7 +20,8 @@ import {
   getCampaignDonations,
   getCampaignBySlug,
 } from '@/api/campaigns.api';
-import { formatCurrency, getDonationStatus } from '@/utils/donations';
+import { getDonationStatus, PLEDGE_STATUS } from '@/utils/donations';
+import { formatCurrency, formatDate } from '@/utils/format';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -31,25 +32,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-
-/* ── Status badge configs ──────────────────────────────────────── */
-
-const PLEDGE_STATUS = {
-  pledged: { label: 'Pledged', className: 'donations-status--pledged' },
-  collected: { label: 'Collected', className: 'donations-status--collected' },
-  cancelled: { label: 'Cancelled', className: 'donations-status--cancelled' },
-};
-
-/* ── Helpers ───────────────────────────────────────────────────── */
-
-function formatDate(dateStr) {
-  if (!dateStr) return '';
-  return new Date(dateStr).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
 
 /* ── Goods Pledges Management View ─────────────────────────────── */
 
@@ -576,7 +558,7 @@ function ManageCampaignDialog({ campaign, open, onOpenChange, onCampaignUpdate }
           {/* Payout details warning for fundraising campaigns */}
           {campaign.hasPayoutDetails === false && (
             <div className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 mb-3">
-              <AlertCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="size-4 shrink-0 text-amber-800 dark:text-amber-400 mt-0.5" aria-hidden="true" />
               <div className="text-xs text-amber-700 dark:text-amber-300">
                 <p className="font-medium">Payout details not set</p>
                 <p className="mt-0.5">

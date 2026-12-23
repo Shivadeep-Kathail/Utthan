@@ -1,0 +1,163 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { AlertCircle, Heart, LogOut, Package, Users } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { getMyPledges } from '@/api/goodsDonations.api';
+import { useParticipation } from '@/hooks/useParticipation';
+import { getAvailable } from '@/utils/campaigns';
+import { getAmountRemaining } from '@/utils/donations';
+import { Button } from '@/components/ui/button';
+import { DonateDialog } from '@/components/campaigns/DonateDialog';
+import { MyPledges } from '@/components/campaigns/MyPledges';
+import { PledgeDialog } from '@/components/campaigns/PledgeDialog';
+
+const ACTIONS = {
+  fundraising: { label: 'Donate now', icon: Heart },
+  participation: { label: 'Join campaign', icon: Users },
+  'goods-donation': { label: 'Pledge goods', icon: Package },
+};
+
+/**
+ * The main button of a campaign page, and what it opens:
+ *
+ *   fundraising     DonateDialog
+ *   participation   join or leave, see useParticipation
+ *   goods-donation  PledgeDialog, with the visitor's own pledges below
+ *
+ * Visitors who aren't logged in go to the login page and come back.
+ */
+function CampaignAction({ campaign, setCampaign, onChange }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [pledges, setPledges] = useState([]);
+  const participation = useParticipation({ campaign, setCampaign, onChange });
+  const { hasJoined } = participation;
+
+  const isGoods = campaign.type === 'goods-donation';
+
+  const loadPledges = useCallback(async () => {
+    if (!isAuthenticated || !isGoods) return;
+    try {
+      const res = await getMyPledges();
+      // The campaign of a pledge is null when it was erased
+      setPledges(
+        (res.data?.donations ?? []).filter(
+          (pledge) => pledge.campaign?._id === campaign._id,
+        ),
+      );
+    } catch {
+      // The page works without them, and the dashboard lists them too
+    }
+  }, [isAuthenticated, isGoods, campaign._id]);
+
+  useEffect(() => {
+    loadPledges();
+  }, [loadPledges]);
+
+  const handlePledgeChange = () => {
+    onChange();
+    loadPledges();
+  };
+
+  const handleClick = () => {
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: location } });
+    } else if (campaign.type !== 'participation') {
+      setIsDialogOpen(true);
+    } else if (hasJoined) {
+      participation.leave();
+    } else {
+      participation.join();
+    }
+  };
+
+  /** What the button says, and why it may be disabled. */
+  const getButton = () => {
+    const { label, icon } = ACTIONS[campaign.type] ?? ACTIONS.fundraising;
+    const disabled = (text, reason) => ({ disabled: true, label: text, reason, icon });
+
+    if (campaign.status === 'closed') {
+      return disabled('Campaign closed', 'This campaign has ended. Thank you to everyone who took part.');
+    }
+    if (campaign.status !== 'active') {
+      return disabled('Campaign not active', 'This campaign is not live at the moment.');
+    }
+    if (user && campaign.creator?._id === user._id) {
+      return disabled('You created this campaign', 'You can follow its progress on your dashboard.');
+    }
+
+    if (campaign.type === 'fundraising' && getAmountRemaining(campaign) === 0) {
+      return disabled('Goal reached', 'This campaign has received everything it asked for.');
+    }
+    if (campaign.type === 'participation') {
+      if (hasJoined) return { label: 'Leave campaign', icon: LogOut };
+      if (
+        campaign.participantGoal &&
+        (campaign.participantCount ?? 0) >= campaign.participantGoal
+      ) {
+        return disabled('Campaign is full', 'A place becomes free when someone leaves.');
+      }
+    }
+    if (campaign.type === 'goods-donation') {
+      const items = campaign.items ?? [];
+      if (items.every((item) => (item.received ?? 0) >= item.needed)) {
+        return disabled('All items fulfilled', 'All needed items have been received.');
+      }
+      if (items.every((item) => getAvailable(item) === 0)) {
+        return disabled('Everything is pledged', 'All items have been pledged and are waiting to be collected.');
+      }
+    }
+    return { label, icon };
+  };
+
+  const button = getButton();
+  const Icon = button.icon;
+  const isBusy = participation.isSaving || participation.isChecking;
+
+  return (
+    <>
+      <Button
+        size="lg"
+        className={`detail-cta-button ${hasJoined ? 'detail-cta-button--leave' : ''}`}
+        onClick={handleClick}
+        disabled={button.disabled || isBusy}
+        loading={isBusy}
+      >
+        <Icon className="size-4" data-icon="inline-start" aria-hidden="true" />
+        {participation.isChecking ? 'Checking…' : button.label}
+      </Button>
+      {button.reason && (
+        <div className="detail-cta-disabled-reason">
+          <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
+          {button.reason}
+        </div>
+      )}
+
+      {isGoods && isAuthenticated && (
+        <MyPledges pledges={pledges} onChange={handlePledgeChange} />
+      )}
+
+      {campaign.type === 'fundraising' && (
+        <DonateDialog
+          campaign={campaign}
+          open={isDialogOpen}
+          onOpenChange={setIsDialogOpen}
+          onChange={onChange}
+        />
+      )}
+      {isGoods && (
+        <PledgeDialog
+          campaign={campaign}
+          open={isDialogOpen}
+          onOpenChange={setIsDialogOpen}
+          onChange={handlePledgeChange}
+        />
+      )}
+    </>
+  );
+}
+
+export { CampaignAction };

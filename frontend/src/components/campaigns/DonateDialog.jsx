@@ -4,11 +4,8 @@ import { Clock, Heart, IndianRupee } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import * as paymentsApi from '@/api/payments.api';
 import { loadRazorpay } from '@/lib/razorpay';
-import {
-  formatCurrency,
-  getAmountError,
-  getAmountRemaining,
-} from '@/utils/donations';
+import { getAmountError, getAmountRemaining } from '@/utils/donations';
+import { formatCurrency } from '@/utils/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {

@@ -47,7 +47,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Payments:** Razorpay orders, HMAC signature verification and a signed webhook. Each payment is counted exactly once, whichever confirmation arrives first
 - **Goods donations:** pledge, edit, cancel and mark collected; pledges can never exceed the quantity still needed, even when made at the same moment, and a campaign closes once every item has been received
 - **Participation:** join and leave with one entry per user, a participant cap, and a creator view of participants
-- **Image uploads:** JPEG, PNG, WebP or GIF up to 5 MB
+- **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name
 - **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search
 - **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone donates, and a payment that was made but not yet confirmed is never shown as failed
 - **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and a multi-item goods pledge form with collection address and preferred date, with your own pledges listed and cancellable on the same page
@@ -55,8 +55,8 @@ Every architectural decision in this project is deliberate and documented below,
 - **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type, and lets the creator mark pledges as collected
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
-- **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, signup and password reset), NoSQL-injection sanitization, XSS sanitization, HTTP parameter pollution protection, request size limits and centralized error handling
-- **UI:** responsive, light and dark themes, accessible component primitives
+- **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, signup and password reset), request size limits, centralized error handling, and an input check that refuses database operators and repeated parameters. Text is stored exactly as typed, and React escapes it when it is shown
+- **UI:** responsive, light and dark themes, keyboard use and readable contrast (WCAG AA), and an error screen instead of a blank page. Each page's code is downloaded only when it is opened
 
 **In progress and planned**
 
@@ -71,7 +71,7 @@ Every architectural decision in this project is deliberate and documented below,
 
 | Layer | Technologies |
 | --- | --- |
-| **Frontend** | React 19, Vite, JavaScript, Tailwind CSS v4, shadcn/ui (Base UI primitives, Nova preset, Geist font), React Router, Axios, react-hook-form + zod, Leaflet / react-leaflet, date-fns, Sonner, Oxlint |
+| **Frontend** | React 19, Vite, JavaScript, Tailwind CSS v4, shadcn/ui (Base UI primitives, Nova preset, Geist font), React Router, Axios, react-hook-form + zod, Leaflet / react-leaflet, date-fns, Sonner, Oxlint, Playwright |
 | **Backend** | Node.js, Express 5, MongoDB with Mongoose 9, JWT in httpOnly cookies, bcryptjs, multer, Nodemailer (Mailtrap in development), ESLint, Prettier |
 | **Payments** | Razorpay (orders, HMAC verification, webhooks) |
 | **Planned** | Google Gemini Vision, Socket.io (dependency installed), MongoDB `2dsphere` queries with Haversine distance |
@@ -135,11 +135,12 @@ sequenceDiagram
 - **Counters that match their records.** Payments, goods pledges, collections, joining and leaving each change the record and the campaign's total in one MongoDB transaction. Two people going for the last place or the last item conflict on the campaign, so MongoDB retries the second one and it is told that nothing is left.
 - **Guard rails on self-dealing.** Creators cannot donate to, pledge to or join their own campaigns, and participation is capped by `participantGoal` when one is set.
 - **Razorpay as the sole gateway.** Chosen for INR-first support and UPI.
-- **Slugs for public URLs, ObjectIds internally.** A slug is generated once at creation and never changes, so shared links survive title edits. Duplicate titles get a numeric suffix.
+- **Slugs for public URLs, ObjectIds internally.** A slug is generated once at creation and never changes, so shared links survive title edits. Duplicate titles get a numeric suffix, and a title without Latin letters, such as one in Hindi, gets an address like `campaign-3f9a1c2e`.
 - **One place for moderation rules.** Moderator and admin status changes go through `services/campaignLifecycle.js`, each as a single update that also checks the current status. If two moderators act at once, one succeeds and the other gets a `409`.
 - **There is always an admin.** Role changes, deactivations and account deletions go through `services/userLifecycle.js` in a MongoDB transaction that first updates every active admin. Two of them can't overlap, so two admins demoting each other can't both succeed.
 - **Allowlisted queries.** Each list endpoint names the fields that can be filtered, sorted and returned. Anything else in the query string is ignored, so private fields such as payout details can't be requested.
 - **Soft deletes.** Campaigns and users are marked rather than removed, and admins can restore them. Permanent deletion is refused for campaigns that received money and for users with any campaigns, donations, pledges or participations.
+- **Images behind a small interface.** `services/imageStorage.js` saves and serves images, and campaigns store relative addresses such as `/uploads/...`. Moving to cloud storage only changes that one file.
 - **Geo-ready schema.** Campaign locations are GeoJSON points with a `2dsphere` index, ready for nearby search.
 - **Planned AI trust scorer.** Category-specific document verification with Gemini Vision: extract structured fields from an uploaded document, cross-validate them against the campaign's claims, and produce an authenticity confidence score.
 
@@ -150,27 +151,30 @@ Utthan/
 ├── backend/
 │   ├── app.js                 # middleware stack and route mounting
 │   ├── server.js              # DB connection and server start
-│   ├── config/                # Razorpay client, .env.example
+│   ├── config/                # Razorpay client, website address, .env.example
 │   ├── controllers/           # auth, user, campaign, donation, goods donation,
 │   │                          # participation, payment + webhook, upload, admin, errors
-│   ├── middleware/            # auth (protect, optionalAuth, requireRole), upload (multer)
+│   ├── middleware/            # auth (protect, optionalAuth, requireRole), upload (multer),
+│   │                          # input check
 │   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation
 │   ├── routes/
-│   ├── scripts/               # dev utilities (approve campaigns, backfill slugs, test signatures,
-│   │                          # reconcile totals)
-│   ├── services/              # campaign lifecycle, user lifecycle
-│   ├── tests/                 # API tests (npm test)
+│   ├── scripts/               # dev utilities (approve campaigns, test signatures, reconcile totals,
+│   │                          # repair older data)
+│   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage
+│   ├── tests/                 # API tests (npm test), server for the browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
 ├── frontend/
-│   ├── index.html             # loads the Razorpay Checkout SDK
+│   ├── index.html
+│   ├── tests/                 # browser tests (npm test)
 │   └── src/
 │       ├── api/               # Axios client and modules: auth, campaigns, donations,
 │       │                      # goods donations, payments, admin
 │       ├── components/
 │       │   ├── admin/         # campaign review, user details, confirmations, actions
 │       │   ├── auth/          # route guards, auth layout
-│       │   ├── campaigns/     # card, form, image upload, location picker
+│       │   ├── campaigns/     # card, form, image uploads, location picker,
+│       │   │                  # progress, donate and pledge dialogs
 │       │   ├── dashboard/     # my campaigns, my donations, participation,
 │       │   │                  # manage dialog, account settings forms
 │       │   ├── home/          # hero, stats, campaign types, featured campaigns
@@ -180,7 +184,8 @@ Utthan/
 │       ├── context/           # AuthContext
 │       ├── pages/             # home, campaigns, campaign detail, create, edit,
 │       │                      # dashboard, profile, admin, auth pages
-│       ├── utils/             # API error normalization
+│       ├── hooks/             # joining and leaving a campaign
+│       ├── utils/             # formatting, images, theme, API errors
 │       └── router.jsx
 ├── LICENSE
 └── README.md
@@ -246,8 +251,11 @@ RATE_LIMIT_MAX=5000
 # Failed logins, signups and reset emails allowed every 15 minutes (10 of each when empty)
 AUTH_RATE_LIMIT_MAX=100
 
-# Where the website runs, for the link in password-reset emails
+# Where the website runs: it may call the API, and emails link to it
 FRONTEND_URL=http://localhost:8081
+
+# Folder for uploaded images (backend/uploads when empty)
+UPLOAD_DIR=
 
 # MongoDB: <PASSWORD> in the URL is replaced with DATABASE_PWD at startup
 DATABASE=mongodb+srv://<user>:<PASSWORD>@<cluster>.mongodb.net/utthan
@@ -284,7 +292,7 @@ VITE_API_BASE_URL=http://localhost:8080/api
 VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend; public, never the secret
 ```
 
-> The frontend runs on port **8081** and the backend's CORS is configured for `http://localhost:8081` with credentials, so keep those two in sync if you change either.
+> The frontend runs on port **8081**, and the backend only accepts browser requests from `FRONTEND_URL`, so change both together.
 
 ### 4. Try it out
 
@@ -298,15 +306,26 @@ VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend;
 ```bash
 cd backend
 npm test                             # or one file: npm test -- lifecycle
+npm run lint
 ```
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
+
+Six browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, and admin access. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+
+```bash
+cd frontend
+npx playwright install chromium      # once
+npm test
+npm run lint
+```
 
 ### Testing payments locally
 
 - **Signed requests without the Razorpay dashboard:** `scripts/generateSignature.js` and `scripts/generateWebhookSignature.js` produce valid HMAC signatures for `verify-payment` and the webhook. Edit the order and payment IDs inside the scripts first.
 - **Real webhooks:** expose the backend with a tunnel (for example `ngrok http 8080`), add `https://<tunnel>/api/webhooks/razorpay` in the Razorpay dashboard, subscribe to `payment.captured` and `payment.failed`, and copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET`.
 - **Check the totals:** `node scripts/reconcile.js` compares every campaign's totals with its actual donations, participants and pledges, and only reports. Add `--fix` to correct them.
+- **Data from older versions:** `node scripts/repairData.js` finds full image addresses, text saved as `&lt;` and missing campaign addresses, and only reports. Add `--fix` to correct them.
 - **Slug behavior checks:** `node scripts/testVerification.js` runs the slug-generation and slug-stability checks against your database.
 
 ## Project status
@@ -319,13 +338,13 @@ The tests start their own temporary MongoDB and delete it afterwards. They never
 - [x] Admin moderation endpoints and admin user management
 - [x] User lifecycle: roles, deactivate, recover, and always one admin left
 - [x] Campaign lifecycle with reasons, history and conflict handling
-- [x] Automated API tests
+- [x] Automated API tests and linting
 - [x] Filtering, sorting, pagination and field limiting
 - [x] Razorpay orders, payment verification and webhook
 - [x] Payments, pledges and participants counted exactly once, with a script that checks the totals
 - [x] Goods donation flow
 - [x] Participation flow
-- [x] Image upload endpoint
+- [x] Image upload endpoint that checks the real file content
 - [x] Security middleware and centralized error handling
 - [ ] Nearby / within-radius discovery endpoint (schema and `2dsphere` index are ready)
 - [ ] Live progress with Socket.io
@@ -355,13 +374,15 @@ The tests start their own temporary MongoDB and delete it afterwards. They never
 - [x] Campaign moderation panel for admins and moderators
 - [x] User management page for admins
 - [x] Central session-expiry handling
+- [x] Pages loaded on demand, error screen, accessibility basics
+- [x] Browser tests for the main journeys
 - [ ] Nearby-campaign map discovery
 - [ ] Live stats on the landing page (currently placeholder values)
 
 ### Deployment
 
 - [ ] Host the frontend and backend
-- [ ] Make the CORS origin configurable through the environment
+- [x] Make the CORS origin configurable through the environment
 - [ ] Move image storage off local disk to persistent cloud storage
 
 ## Roadmap

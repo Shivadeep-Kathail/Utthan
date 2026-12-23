@@ -5,8 +5,9 @@ import { Heart, Package, Search } from 'lucide-react';
 
 import { getMyDonations } from '@/api/donations.api';
 import { getMyPledges, cancelPledge } from '@/api/goodsDonations.api';
-import { formatCurrency, getDonationStatus } from '@/utils/donations';
-import { Button } from '@/components/ui/button';
+import { getDonationStatus, PLEDGE_STATUS } from '@/utils/donations';
+import { formatCurrency, formatDate } from '@/utils/format';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
@@ -16,25 +17,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-
-/* ── Status badge configs ──────────────────────────────────────── */
-
-const PLEDGE_STATUS = {
-  pledged: { label: 'Pledged', className: 'donations-status--pledged' },
-  collected: { label: 'Collected', className: 'donations-status--collected' },
-  cancelled: { label: 'Cancelled', className: 'donations-status--cancelled' },
-};
-
-/* ── Helpers ───────────────────────────────────────────────────── */
-
-function formatDate(dateStr) {
-  if (!dateStr) return '';
-  return new Date(dateStr).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
 
 /* ── Row skeleton (for loading state) ──────────────────────────── */
 
@@ -203,11 +185,12 @@ function MyDonationsTab() {
         <p className="text-sm text-muted-foreground">
           You haven&apos;t made any donations or pledges yet.
         </p>
-        <Link to="/campaigns">
-          <Button size="sm">
-            <Search className="size-4 mr-1" aria-hidden="true" />
-            Browse campaigns
-          </Button>
+        <Link
+          to="/campaigns"
+          className={buttonVariants({ size: 'sm' })}
+        >
+          <Search className="size-4 mr-1" aria-hidden="true" />
+          Browse campaigns
         </Link>
       </div>
     );

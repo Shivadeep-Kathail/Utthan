@@ -4,7 +4,9 @@ import { toast } from 'sonner';
 import { Users, Search } from 'lucide-react';
 
 import { getMyParticipations, leaveCampaign } from '@/api/campaigns.api';
-import { Button } from '@/components/ui/button';
+import { CAMPAIGN_STATUS } from '@/utils/campaigns';
+import { formatDate } from '@/utils/format';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
@@ -14,28 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-
-/* ── Campaign status badge config ─────────────────────────────── */
-
-const STATUS_CONFIG = {
-  pending: { label: 'Pending', className: 'my-campaigns-status--pending' },
-  active: { label: 'Active', className: 'my-campaigns-status--active' },
-  closed: { label: 'Closed', className: 'my-campaigns-status--closed' },
-  flagged: { label: 'Flagged', className: 'my-campaigns-status--flagged' },
-  rejected: { label: 'Rejected', className: 'my-campaigns-status--rejected' },
-  deleted: { label: 'Removed', className: 'my-campaigns-status--closed' },
-};
-
-/* ── Helpers ───────────────────────────────────────────────────── */
-
-function formatDate(dateStr) {
-  if (!dateStr) return '';
-  return new Date(dateStr).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
 
 /* ── Row skeleton ──────────────────────────────────────────────── */
 
@@ -151,11 +131,12 @@ function ParticipationTab() {
         <p className="text-sm text-muted-foreground">
           You haven&apos;t joined any campaigns yet.
         </p>
-        <Link to="/campaigns">
-          <Button size="sm">
-            <Search className="size-4 mr-1" aria-hidden="true" />
-            Browse campaigns
-          </Button>
+        <Link
+          to="/campaigns"
+          className={buttonVariants({ size: 'sm' })}
+        >
+          <Search className="size-4 mr-1" aria-hidden="true" />
+          Browse campaigns
         </Link>
       </div>
     );
@@ -179,7 +160,7 @@ function ParticipationTab() {
             const hasValidCampaign = campaign?.title && campaign?.slug;
 
             const statusCfg = hasValidCampaign
-              ? STATUS_CONFIG[campaign.status] ?? STATUS_CONFIG.pending
+              ? CAMPAIGN_STATUS[campaign.status] ?? CAMPAIGN_STATUS.pending
               : null;
 
             return (

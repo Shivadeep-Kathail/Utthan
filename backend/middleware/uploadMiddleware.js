@@ -1,46 +1,48 @@
 const multer = require('multer');
-const path = require('path');
 const AppError = require('../utils/appError');
+const { findExtension } = require('../utils/images');
+
+const MAX_MEGABYTES = 5;
+
+// The file stays in memory until it has been checked, so a refused file never
+// reaches the disk.
+const readFile = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_MEGABYTES * 1024 * 1024, files: 1, fields: 5 },
+}).single('image');
 
 /**
- * Multer configuration for image uploads.
- *
- * - Stores files in the `uploads/` directory at project root.
- * - Generates unique filenames: `<timestamp>-<random>.ext`
- * - Accepts only image MIME types (jpeg, png, webp, gif).
- * - 5 MB file-size limit.
+ * Read one image from the form field "image". Afterwards req.image holds its
+ * content and the extension that fits it: { buffer, extension }.
  */
+exports.readImage = (req, res, next) => {
+  readFile(req, res, (err) => {
+    if (err?.code === 'LIMIT_FILE_SIZE') {
+      return next(
+        new AppError(
+          `The image is too large. The limit is ${MAX_MEGABYTES} MB.`,
+          400,
+        ),
+      );
+    }
+    if (err || !req.file) {
+      return next(
+        new AppError('Please send one image, in the field "image".', 400),
+      );
+    }
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, path.join(__dirname, '..', 'uploads'));
-  },
-  filename: (_req, file, cb) => {
-    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-    const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, `${uniqueSuffix}${ext}`);
-  },
-});
+    const { buffer } = req.file;
+    const extension = findExtension(buffer);
+    if (!extension) {
+      return next(
+        new AppError(
+          'This file is not a valid image. Please choose a JPEG, PNG, WebP or GIF.',
+          400,
+        ),
+      );
+    }
 
-const fileFilter = (_req, file, cb) => {
-  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-  if (allowed.includes(file.mimetype)) {
-    cb(null, true);
-  } else {
-    cb(
-      new AppError(
-        'Only image files are allowed (jpeg, png, webp, gif).',
-        400,
-      ),
-      false,
-    );
-  }
+    req.image = { buffer, extension };
+    next();
+  });
 };
-
-const upload = multer({
-  storage,
-  fileFilter,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
-});
-
-module.exports = upload;

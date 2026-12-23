@@ -77,8 +77,24 @@ const toCreatorCampaign = (campaign) => ({
   moderationReason: lifecycle.currentReason(campaign),
 });
 
+/**
+ * Two campaigns with the same title, created at the same moment, choose the
+ * same address. The database refuses the second one, which then chooses again.
+ */
+const createWithFreeSlug = async (fields, attempts = 10) => {
+  try {
+    return await Campaign.create(fields);
+  } catch (err) {
+    if (!err.keyPattern?.slug || attempts === 1) throw err;
+    return createWithFreeSlug(fields, attempts - 1);
+  }
+};
+
 exports.createCampaign = async (req, res, next) => {
   const type = req.body?.type ?? 'fundraising';
+  if (typeof type !== 'string') {
+    return next(new AppError('Invalid campaign type.', 400));
+  }
   const data = filterObject(
     req.body,
     'title',
@@ -101,7 +117,7 @@ exports.createCampaign = async (req, res, next) => {
     }));
   }
 
-  const newCampaign = await Campaign.create({
+  const newCampaign = await createWithFreeSlug({
     ...data,
     type,
     creator: req.user.id,

@@ -1,76 +1,46 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
 import { ImagePlus, X, AlertCircle } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
+import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { uploadImage } from '@/api/campaigns.api';
+import { getFileError, IMAGE_TYPES } from '@/utils/images';
 
 /**
- * ImageUpload — file input with preview, upload progress, and error handling.
+ * ImageUpload — choose, preview and remove the cover image.
  *
  * Props:
- *   value     — current image URL string (after successful upload)
- *   onChange  — called with the uploaded URL string, or '' to clear
- *   error     — validation error message from the parent form
+ *   value             — address of the uploaded image, or ''
+ *   onChange          — called with the new address, or '' to clear
+ *   onUploadingChange — called with true while an upload is running
+ *   error             — validation error message from the parent form
  */
-export function ImageUpload({ value, onChange, error }) {
+export function ImageUpload({ value, onChange, onUploadingChange, error }) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
-  const inputRef = useRef(null);
 
-  // ── TEMPORARY: auto-upload for browser testing ───
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('autoUploadTest') !== '1') return;
-    if (value) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch('/test-campaign-image.png');
-        const blob = await res.blob();
-        const file = new File([blob], 'test.png', { type: 'image/png' });
-        if (cancelled) return;
-        setIsUploading(true);
-        setUploadError('');
-        const uploadRes = await uploadImage(file);
-        if (!cancelled) onChange(uploadRes.data.url);
-      } catch (err) {
-        if (!cancelled) { setUploadError(err.message || 'Upload failed.'); onChange(''); }
-      } finally {
-        if (!cancelled) setIsUploading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // ── END TEMPORARY ─────────────────────────────────────────────
+  const setUploading = (uploading) => {
+    setIsUploading(uploading);
+    onUploadingChange(uploading);
+  };
 
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // So that choosing the same file again is noticed
+    e.target.value = '';
 
-    // Client-side size check (5 MB limit matches backend)
-    if (file.size > 5 * 1024 * 1024) {
-      setUploadError('File size must be under 5 MB.');
-      return;
-    }
+    const fileError = getFileError(file);
+    setUploadError(fileError);
+    if (fileError) return;
 
-    setIsUploading(true);
-    setUploadError('');
-
+    setUploading(true);
     try {
       const res = await uploadImage(file);
       onChange(res.data.url);
     } catch (err) {
       setUploadError(err.message || 'Upload failed. Please try again.');
-      onChange('');
     } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const handleRemove = () => {
-    onChange('');
-    setUploadError('');
-    if (inputRef.current) {
-      inputRef.current.value = '';
+      setUploading(false);
     }
   };
 
@@ -78,64 +48,64 @@ export function ImageUpload({ value, onChange, error }) {
 
   return (
     <div className="image-upload">
-      <label className="form-label" htmlFor="campaign-cover-image">
+      <span className="form-label" id="cover-image-label">
         <ImagePlus className="inline size-4 mr-1" aria-hidden="true" />
         Cover Image
-      </label>
+      </span>
 
-      {/* Preview or upload zone */}
       {value ? (
         <div className="image-upload-preview-wrap">
-          <img
-            src={value}
+          <CampaignImage
+            address={value}
             alt="Campaign cover preview"
             className="image-upload-preview"
           />
           <button
             type="button"
             className="image-upload-remove"
-            onClick={handleRemove}
+            onClick={() => {
+              onChange('');
+              setUploadError('');
+            }}
             aria-label="Remove cover image"
           >
-            <X className="size-4" />
+            <X className="size-4" aria-hidden="true" />
           </button>
         </div>
       ) : (
-        <label
-          htmlFor="campaign-cover-image"
-          className={`image-upload-zone ${isUploading ? 'is-uploading' : ''}`}
-        >
+        <label className={`image-upload-zone ${isUploading ? 'is-uploading' : ''}`}>
+          <input
+            id="campaign-cover-image"
+            type="file"
+            accept={IMAGE_TYPES}
+            className="sr-only"
+            onChange={handleFileChange}
+            disabled={isUploading}
+            aria-labelledby="cover-image-label"
+            aria-invalid={!!displayError}
+            aria-describedby={displayError ? 'cover-image-error' : undefined}
+          />
           {isUploading ? (
-            <div className="image-upload-loading">
+            <span className="image-upload-loading">
               <Spinner size="md" />
               <span>Uploading…</span>
-            </div>
+            </span>
           ) : (
-            <div className="image-upload-placeholder">
+            <span className="image-upload-placeholder">
               <ImagePlus className="size-8 text-muted-foreground" aria-hidden="true" />
               <span className="image-upload-placeholder-text">
                 Click to upload a cover image
               </span>
               <span className="image-upload-placeholder-hint">
-                JPEG, PNG, or WebP · Max 5 MB
+                JPEG, PNG, WebP or GIF · Max 5 MB
               </span>
-            </div>
+            </span>
           )}
         </label>
       )}
 
-      <input
-        ref={inputRef}
-        id="campaign-cover-image"
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif"
-        className="sr-only"
-        onChange={handleFileChange}
-        disabled={isUploading}
-      />
-
       {displayError && (
-        <p className="form-error" role="alert">
+        <p id="cover-image-error" className="form-error" role="alert">
           <AlertCircle className="inline size-3.5 mr-1" aria-hidden="true" />
           {displayError}
         </p>

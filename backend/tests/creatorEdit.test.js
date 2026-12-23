@@ -51,7 +51,6 @@ describe('editing a live campaign', () => {
     const { title, description, category, coverImage, location } =
       campaign.toObject();
     const res = await edit(campaign, {
-      title,
       description,
       category,
       coverImage,

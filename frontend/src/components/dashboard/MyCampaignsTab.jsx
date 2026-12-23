@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 import { getMyCampaigns, deleteCampaign } from '@/api/campaigns.api';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import {
   Dialog,
@@ -22,58 +22,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { CAMPAIGN_STATUS } from '@/utils/campaigns';
+import { formatDate, formatLabel } from '@/utils/format';
+import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { ManageCampaignDialog } from '@/components/dashboard/ManageCampaignDialog';
-
-/**
- * Status badge config — maps backend status enum to human label
- * and Tailwind utility classes. Uses semantic colors from the design system.
- */
-const STATUS_CONFIG = {
-  pending: {
-    label: 'Pending',
-    className: 'my-campaigns-status--pending',
-  },
-  active: {
-    label: 'Active',
-    className: 'my-campaigns-status--active',
-  },
-  closed: {
-    label: 'Closed',
-    className: 'my-campaigns-status--closed',
-  },
-  flagged: {
-    label: 'Flagged',
-    className: 'my-campaigns-status--flagged',
-  },
-  rejected: {
-    label: 'Rejected',
-    className: 'my-campaigns-status--rejected',
-  },
-};
-
-/**
- * Convert a hyphenated category slug to a human-readable label.
- * e.g. 'animal-welfare' → 'Animal Welfare'
- */
-function formatCategory(category) {
-  if (!category) return '';
-  return category
-    .split('-')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
-
-/**
- * Format a date as a short readable string.
- */
-function formatDate(dateStr) {
-  if (!dateStr) return '';
-  return new Date(dateStr).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
 
 /**
  * While a campaign is flagged or closed, its creator can only change its
@@ -176,11 +128,12 @@ function MyCampaignsTab() {
         <p className="text-sm text-muted-foreground">
           You haven't created any campaigns yet.
         </p>
-        <Link to="/create-campaign">
-          <Button size="sm">
-            <Plus className="size-4 mr-1" aria-hidden="true" />
-            Create your first campaign
-          </Button>
+        <Link
+          to="/create-campaign"
+          className={buttonVariants({ size: 'sm' })}
+        >
+          <Plus className="size-4 mr-1" aria-hidden="true" />
+          Create your first campaign
         </Link>
       </div>
     );
@@ -193,32 +146,26 @@ function MyCampaignsTab() {
         <p className="text-sm text-muted-foreground">
           {campaigns.length} campaign{campaigns.length !== 1 ? 's' : ''}
         </p>
-        <Link to="/create-campaign">
-          <Button size="sm">
-            <Plus className="size-4 mr-1" data-icon="inline-start" aria-hidden="true" />
-            New Campaign
-          </Button>
+        <Link
+          to="/create-campaign"
+          className={buttonVariants({ size: 'sm' })}
+        >
+          <Plus className="size-4 mr-1" data-icon="inline-start" aria-hidden="true" />
+          New Campaign
         </Link>
       </div>
 
       {/* Campaign list */}
       <div className="my-campaigns-list">
         {campaigns.map((campaign) => {
-          const statusCfg = STATUS_CONFIG[campaign.status] || STATUS_CONFIG.pending;
+          const statusCfg = CAMPAIGN_STATUS[campaign.status] || CAMPAIGN_STATUS.pending;
 
           return (
             <article key={campaign._id} className="my-campaigns-item">
               {/* Cover image thumbnail */}
               <div className="my-campaigns-item-img">
                 {campaign.coverImage ? (
-                  <img
-                    src={campaign.coverImage}
-                    alt=""
-                    loading="lazy"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
-                  />
+                  <CampaignImage address={campaign.coverImage} alt="" loading="lazy" />
                 ) : (
                   <div className="my-campaigns-item-img-placeholder">
                     <Megaphone className="size-5 text-muted-foreground/40" aria-hidden="true" />
@@ -239,7 +186,7 @@ function MyCampaignsTab() {
                   </span>
                 </div>
                 <div className="my-campaigns-item-meta">
-                  <span>{formatCategory(campaign.category)}</span>
+                  <span>{formatLabel(campaign.category)}</span>
                   <span className="my-campaigns-item-meta-sep">·</span>
                   <span>{formatDate(campaign.createdAt)}</span>
                 </div>
@@ -268,7 +215,7 @@ function MyCampaignsTab() {
 
                 {/* Payout details nudge for fundraising campaigns */}
                 {campaign.hasPayoutDetails === false && (
-                  <div className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+                  <div className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-400">
                     <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                     <span>Payout details missing —</span>
                     <Link
@@ -296,19 +243,17 @@ function MyCampaignsTab() {
                 <Link
                   to={`/campaigns/${campaign.slug}`}
                   aria-label={`View ${campaign.title}`}
+                  className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
                 >
-                  <Button variant="ghost" size="icon-sm">
-                    <ExternalLink className="size-4" />
-                  </Button>
+                  <ExternalLink className="size-4" aria-hidden="true" />
                 </Link>
                 {canEdit(campaign) && (
                   <Link
                     to={`/campaigns/${campaign.slug}/edit`}
                     aria-label={`Edit ${campaign.title}`}
+                    className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
                   >
-                    <Button variant="ghost" size="icon-sm">
-                      <Pencil className="size-4" />
-                    </Button>
+                    <Pencil className="size-4" aria-hidden="true" />
                   </Link>
                 )}
                 <Button
@@ -317,7 +262,7 @@ function MyCampaignsTab() {
                   aria-label={`Delete ${campaign.title}`}
                   onClick={() => setDeleteTarget(campaign)}
                 >
-                  <Trash2 className="size-4" />
+                  <Trash2 className="size-4" aria-hidden="true" />
                 </Button>
               </div>
             </article>

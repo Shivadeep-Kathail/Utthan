@@ -12,9 +12,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { ACTIONS, getValidActions } from '@/components/admin/campaignActions';
-import {
-  STATUS_BADGE, formatCurrency, formatDateTime, formatSlug,
-} from '@/components/admin/campaignFormat';
+import { CampaignImage } from '@/components/campaigns/CampaignImage';
+import { CAMPAIGN_STATUS } from '@/utils/campaigns';
+import { formatCurrency, formatDateTime, formatLabel } from '@/utils/format';
 import { getAdminCampaign } from '@/api/admin.api';
 import { getPayoutDetails } from '@/api/campaigns.api';
 
@@ -157,7 +157,7 @@ function CampaignReviewDialog({ campaignId, role, onClose, onAction }) {
     return () => { ignore = true; };
   }, [campaignId, isAdmin]);
 
-  const badge = STATUS_BADGE[campaign?.status] ?? STATUS_BADGE.pending;
+  const badge = CAMPAIGN_STATUS[campaign?.status] ?? CAMPAIGN_STATUS.pending;
   const payoutDetails = payout.details;
 
   return (
@@ -185,13 +185,10 @@ function CampaignReviewDialog({ campaignId, role, onClose, onAction }) {
             {/* Cover image */}
             {campaign.coverImage && (
               <div className="relative aspect-video overflow-hidden rounded-lg bg-muted">
-                <img
-                  src={campaign.coverImage}
+                <CampaignImage
+                  address={campaign.coverImage}
                   alt={campaign.title}
                   className="size-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
                 />
               </div>
             )}
@@ -202,8 +199,8 @@ function CampaignReviewDialog({ campaignId, role, onClose, onAction }) {
               <div className="flex flex-wrap gap-2">
                 <Badge variant={badge.variant}>{badge.label}</Badge>
                 {campaign.isDeleted && <Badge variant="destructive">Deleted</Badge>}
-                <Badge variant="outline">{formatSlug(campaign.type)}</Badge>
-                <Badge variant="outline">{formatSlug(campaign.category)}</Badge>
+                <Badge variant="outline">{formatLabel(campaign.type)}</Badge>
+                <Badge variant="outline">{formatLabel(campaign.category)}</Badge>
               </div>
             </div>
 
@@ -254,14 +251,11 @@ function CampaignReviewDialog({ campaignId, role, onClose, onAction }) {
                 </p>
                 <div className="flex gap-2 overflow-x-auto">
                   {campaign.images.map((url, i) => (
-                    <img
+                    <CampaignImage
                       key={i}
-                      src={url}
-                      alt=""
+                      address={url}
+                      alt={`Additional image ${i + 1}`}
                       className="size-20 shrink-0 rounded-md object-cover bg-muted"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
                     />
                   ))}
                 </div>

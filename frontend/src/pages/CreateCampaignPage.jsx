@@ -29,7 +29,9 @@ function CreateCampaignPage() {
         { duration: 6000 },
       );
 
-      navigate(`/campaigns/${slug}`, { replace: true });
+      // The button stays off until the next page is there, or a second click
+      // would create the campaign again
+      await navigate(`/campaigns/${slug}`, { replace: true });
     } catch (err) {
       toast.error(err.message || 'Failed to create campaign.');
     } finally {

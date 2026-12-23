@@ -24,7 +24,7 @@ import { UserDetailsDialog } from '@/components/admin/UserDetailsDialog';
 import {
   ROLES, USER_ACTIONS, getUserActions,
 } from '@/components/admin/userActions';
-import { formatDate } from '@/components/admin/campaignFormat';
+import { formatDate } from '@/utils/format';
 
 const ROLE_OPTIONS = [
   { value: '', label: 'All roles' },

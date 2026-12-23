@@ -2,16 +2,14 @@ const express = require('express');
 const cookieParser = require('cookie-parser');
 
 const cors = require('cors');
-const mongoSanitize = require('@exortek/express-mongo-sanitize');
 const rateLimiter = require('express-rate-limit');
 const helmet = require('helmet');
-const hpp = require('hpp');
-const xss = require('xss');
 
-const path = require('path');
-
+const FRONTEND_URL = require('./config/frontendUrl');
 const AppError = require('./utils/appError');
 const globalErrorHandler = require('./controllers/errorController');
+const checkInput = require('./middleware/checkInput');
+const imageStorage = require('./services/imageStorage');
 
 const userRouter = require('./routes/userRoutes');
 const campaignRouter = require('./routes/campaignRoutes');
@@ -27,19 +25,11 @@ const app = express();
 
 app.use(helmet());
 
-// Serve uploaded files as static assets
-app.use(
-  '/uploads',
-  (req, res, next) => {
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    next();
-  },
-  express.static(path.join(__dirname, 'uploads')),
-);
+app.use('/uploads', imageStorage.serve);
 
 app.use(
   cors({
-    origin: 'http://localhost:8081',
+    origin: FRONTEND_URL,
     credentials: true,
   }),
 );
@@ -82,38 +72,7 @@ app.post('/api/users/forgotPassword', authLimiter());
 app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
 
-app.use(mongoSanitize());
-
-const xssOptions = {
-  whiteList: {},
-};
-
-app.use((req, res, next) => {
-  const sanitize = (obj) => {
-    if (!obj || typeof obj !== 'object') return;
-
-    if (Array.isArray(obj)) {
-      obj.forEach(sanitize);
-      return;
-    }
-
-    Object.keys(obj).forEach((key) => {
-      if (typeof obj[key] === 'string') {
-        obj[key] = xss(obj[key], xssOptions);
-      } else if (obj[key] && typeof obj[key] === 'object') {
-        sanitize(obj[key]);
-      }
-    });
-  };
-
-  sanitize(req.body);
-  sanitize(req.query);
-  sanitize(req.params);
-
-  next();
-});
-
-app.use(hpp());
+app.use(checkInput);
 
 app.get('/', (req, res) => {
   res.status(200).json({

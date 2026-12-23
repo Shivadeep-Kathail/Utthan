@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router-dom';
+import { Outlet, useNavigation } from 'react-router-dom';
 import { AuthProvider } from '@/context/AuthContext';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
@@ -11,9 +11,17 @@ import { Footer } from '@/components/layout/Footer';
  * to auth context via useAuth().
  */
 function GlobalLayout() {
+  const isLoadingPage = useNavigation().state === 'loading';
+
   return (
     <AuthProvider>
       <div className="flex min-h-screen flex-col">
+        {/* The next page is being downloaded. The old one stays until then. */}
+        {isLoadingPage && (
+          <div className="page-loading-bar" role="status">
+            <span className="sr-only">Loading page…</span>
+          </div>
+        )}
         <Navbar />
         <main className="flex-1">
           <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">

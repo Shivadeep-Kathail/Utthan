@@ -1,12 +1,9 @@
 const AppError = require('../utils/appError');
+const FRONTEND_URL = require('../config/frontendUrl');
 const User = require('../models/userModel');
 const { sendEmail } = require('../utils/email');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-
-const FRONTEND_URL = (
-  process.env.FRONTEND_URL || 'http://localhost:8081'
-).replace(/\/+$/, '');
 
 const isText = (value) => typeof value === 'string' && value !== '';
 

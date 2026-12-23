@@ -4,7 +4,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const t = require('./helpers');
 
-before(t.start);
+before(() => t.start());
 after(t.stop);
 
 const statuses = async (count, send) => {

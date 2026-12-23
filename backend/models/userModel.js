@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const validator = require('validator');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
+const { isImageAddress } = require('../utils/images');
+const whenChanged = require('../utils/whenChanged');
 
 const ROLES = ['user', 'moderator', 'admin'];
 
@@ -68,6 +70,11 @@ const userSchema = new mongoose.Schema(
     },
     image: {
       type: String,
+      validate: whenChanged(
+        'image',
+        (value) => !value || isImageAddress(value),
+        'The profile picture must be an uploaded image.',
+      ),
     },
     passwordChangedAt: {
       type: Date,
@@ -124,11 +131,23 @@ userSchema.pre('save', async function () {
   this.passwordChangedAt = Date.now();
 });
 
-userSchema.methods.correctPassword = async function (
-  candidatePassword,
-  userPassword,
-) {
-  return bcrypt.compare(candidatePassword, userPassword);
+/**
+ * Until December 2026 the app changed some characters in every request before
+ * using it, also in passwords. This is how such a password was stored.
+ */
+const asStoredBefore = (password) =>
+  password
+    // eslint-disable-next-line no-control-regex -- these were removed too
+    .replace(/[$\u0000-\u001f\u007f-\u009f]/g, '')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+
+userSchema.methods.correctPassword = async function (candidate, hash) {
+  if (await bcrypt.compare(candidate, hash)) return true;
+
+  // Older accounts must still be able to log in
+  const old = asStoredBefore(candidate);
+  return old !== candidate && old !== '' && bcrypt.compare(old, hash);
 };
 
 /**

@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Menu, X, Sun, Moon, LogOut } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import { isDarkTheme, setDarkTheme } from '@/utils/theme';
 
 const NAV_LINKS = [
   { to: '/', label: 'Home' },
@@ -20,31 +21,11 @@ const NAV_LINKS = [
 function Navbar() {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isDark, setIsDark] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return document.documentElement.classList.contains('dark');
-  });
-
-  useEffect(() => {
-    // Check for saved preference or system preference
-    const saved = localStorage.getItem('utthan-theme');
-    if (saved === 'dark') {
-      document.documentElement.classList.add('dark');
-      setIsDark(true);
-    } else if (saved === 'light') {
-      document.documentElement.classList.remove('dark');
-      setIsDark(false);
-    } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      document.documentElement.classList.add('dark');
-      setIsDark(true);
-    }
-  }, []);
+  const [isDark, setIsDark] = useState(isDarkTheme);
 
   const toggleTheme = () => {
-    const next = !isDark;
-    setIsDark(next);
-    document.documentElement.classList.toggle('dark', next);
-    localStorage.setItem('utthan-theme', next ? 'dark' : 'light');
+    setDarkTheme(!isDark);
+    setIsDark(!isDark);
   };
 
   const closeMobileMenu = () => setMobileMenuOpen(false);

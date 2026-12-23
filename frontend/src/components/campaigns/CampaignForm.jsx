@@ -1,3 +1,4 @@
+import { lazy, Suspense, useState } from 'react';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { z } from 'zod/v4';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -18,8 +19,15 @@ import {
   SelectContent,
   SelectItem,
 } from '@/components/ui/select';
-import { LocationPicker } from '@/components/campaigns/LocationPicker';
+import { Spinner } from '@/components/ui/spinner';
+import { GalleryUpload } from '@/components/campaigns/GalleryUpload';
 import { ImageUpload } from '@/components/campaigns/ImageUpload';
+
+// The map is large, so the rest of the form doesn't wait for it
+const LocationPicker = lazy(async () => {
+  const module = await import('@/components/campaigns/LocationPicker');
+  return { default: module.LocationPicker };
+});
 
 // ── Enums (verified from backend Campaign model) ─────────────────
 
@@ -139,6 +147,7 @@ const campaignSchema = z.preprocess(
       participantGoal: z.coerce.number().optional(),
       items: z.array(itemSchema).optional(),
       coverImage: z.string().min(1, 'Cover image is required'),
+      images: z.array(z.string()),
       location: locationSchema,
       payoutDetails: payoutDetailsSchema.optional(),
     })
@@ -246,6 +255,7 @@ function buildDefaults(initialData) {
     participantGoal: '',
     items: [{ name: '', needed: '' }],
     coverImage: '',
+    images: [],
     location: {
       type: 'Point',
       coordinates: [],
@@ -268,6 +278,7 @@ function buildDefaults(initialData) {
         ? initialData.items.map((it) => ({ name: it.name, needed: it.needed }))
         : [{ name: '', needed: '' }],
     coverImage: initialData.coverImage || '',
+    images: initialData.images ?? [],
     location: initialData.location
       ? {
           type: 'Point',
@@ -326,6 +337,11 @@ function CampaignForm({
   });
 
   const selectedType = watch('type');
+
+  // Saving now would leave out the images that are still on their way
+  const [isCoverUploading, setIsCoverUploading] = useState(false);
+  const [isGalleryUploading, setIsGalleryUploading] = useState(false);
+  const isUploading = isCoverUploading || isGalleryUploading;
 
   const handleFormSubmit = async (data) => {
     if (payoutOnly) {
@@ -410,7 +426,7 @@ function CampaignForm({
           <div className="create-campaign-row">
             {/* Category */}
             <div className="form-field">
-              <label className="form-label">Category</label>
+              <label htmlFor="campaign-category" className="form-label">Category</label>
               <Controller
                 name="category"
                 control={control}
@@ -421,6 +437,7 @@ function CampaignForm({
                     onValueChange={field.onChange}
                   >
                     <SelectTrigger
+                      id="campaign-category"
                       className="w-full"
                       aria-invalid={!!errors.category}
                     >
@@ -445,7 +462,7 @@ function CampaignForm({
 
             {/* Type — disabled in edit mode since backend doesn't allow changing it */}
             <div className="form-field">
-              <label className="form-label">Campaign Type</label>
+              <label htmlFor="campaign-type" className="form-label">Campaign Type</label>
               <Controller
                 name="type"
                 control={control}
@@ -459,6 +476,7 @@ function CampaignForm({
                     disabled={isEdit}
                   >
                     <SelectTrigger
+                      id="campaign-type"
                       className="w-full"
                       aria-invalid={!!errors.type}
                     >
@@ -537,14 +555,15 @@ function CampaignForm({
 
           {/* Method toggle */}
           <div className="form-field">
-            <label className="form-label">Payout Method</label>
+            <span id="payout-method-label" className="form-label">Payout Method</span>
             <Controller
               name="payoutDetails.method"
               control={control}
               render={({ field }) => (
-                <div className="flex gap-2">
+                <div className="flex gap-2" role="group" aria-labelledby="payout-method-label">
                   <Button
                     type="button"
+                    aria-pressed={field.value === 'upi'}
                     variant={field.value === 'upi' ? 'default' : 'outline'}
                     size="sm"
                     onClick={() => field.onChange('upi')}
@@ -553,6 +572,7 @@ function CampaignForm({
                   </Button>
                   <Button
                     type="button"
+                    aria-pressed={field.value === 'bank'}
                     variant={field.value === 'bank' ? 'default' : 'outline'}
                     size="sm"
                     onClick={() => field.onChange('bank')}
@@ -777,7 +797,19 @@ function CampaignForm({
               <ImageUpload
                 value={field.value}
                 onChange={field.onChange}
+                onUploadingChange={setIsCoverUploading}
                 error={errors.coverImage?.message}
+              />
+            )}
+          />
+          <Controller
+            name="images"
+            control={control}
+            render={({ field }) => (
+              <GalleryUpload
+                value={field.value}
+                onChange={field.onChange}
+                onUploadingChange={setIsGalleryUploading}
               />
             )}
           />
@@ -792,15 +824,23 @@ function CampaignForm({
             name="location"
             control={control}
             render={({ field }) => (
-              <LocationPicker
-                value={field.value}
-                onChange={field.onChange}
-                error={
-                  errors.location?.coordinates?.message ||
-                  errors.location?.address?.message ||
-                  errors.location?.message
+              <Suspense
+                fallback={
+                  <div className="flex min-h-96 items-center justify-center">
+                    <Spinner size="lg" />
+                  </div>
                 }
-              />
+              >
+                <LocationPicker
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={
+                    errors.location?.coordinates?.message ||
+                    errors.location?.address?.message ||
+                    errors.location?.message
+                  }
+                />
+              </Suspense>
             )}
           />
         </fieldset>
@@ -828,8 +868,10 @@ function CampaignForm({
           size="lg"
           className="create-campaign-submit"
           loading={isSubmitting}
+          disabled={isUploading}
         >
-          {isEdit ? 'Save Changes' : 'Create Campaign'}
+          {isUploading && 'Uploading images…'}
+          {!isUploading && (isEdit ? 'Save Changes' : 'Create Campaign')}
         </Button>
         <p className="text-xs text-muted-foreground text-center">
           {note ?? 'Your campaign will be reviewed before going live.'}

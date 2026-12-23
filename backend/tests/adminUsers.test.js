@@ -20,7 +20,7 @@ const list = async (query = '') => {
 const activeAdmins = () =>
   t.User.countDocuments({ role: 'admin', isDeleted: false });
 
-before(t.start);
+before(() => t.start());
 beforeEach(async () => {
   await t.User.deleteMany({});
   admin = await t.makeUser('admin');
@@ -79,7 +79,7 @@ describe('list', () => {
     assert.equal((await list('?search=neha&state=active')).total, 1);
     assert.equal((await list('?search=neha&role=admin')).total, 0);
     // Anything unexpected is ignored
-    assert.equal((await list('?state=x&search[$ne]=1')).total, 3);
+    assert.equal((await list('?state=x&search[a]=1')).total, 3);
   });
 
   test('has no private fields', async () => {

@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { Search, MapPin } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 
@@ -100,6 +101,8 @@ export function LocationPicker({ value, onChange, error }) {
   const [query, setQuery] = useState(value?.address ?? '');
   const [suggestions, setSuggestions] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const lastSearch = useRef(0);
   const mapRef = useRef(null);
 
   // Convert GeoJSON [lng, lat] → Leaflet [lat, lng]
@@ -127,8 +130,14 @@ export function LocationPicker({ value, onChange, error }) {
    * Geocode an address string via Nominatim.
    */
   const geocode = useCallback(async (searchQuery) => {
+    // Answers can arrive in another order than the searches were sent
+    const thisSearch = ++lastSearch.current;
+    const isLatest = () => lastSearch.current === thisSearch;
+
+    setSearchError('');
     if (!searchQuery || searchQuery.trim().length < 3) {
       setSuggestions([]);
+      setIsSearching(false);
       return;
     }
 
@@ -142,12 +151,17 @@ export function LocationPicker({ value, onChange, error }) {
           },
         },
       );
+      if (!res.ok) throw new Error(`Search failed: ${res.status}`);
       const data = await res.json();
-      setSuggestions(data);
+      if (isLatest()) setSuggestions(data);
     } catch {
+      if (!isLatest()) return;
       setSuggestions([]);
+      setSearchError(
+        'The address search is not available right now. You can click the map instead.',
+      );
     } finally {
-      setIsSearching(false);
+      if (isLatest()) setIsSearching(false);
     }
   }, []);
 
@@ -218,11 +232,17 @@ export function LocationPicker({ value, onChange, error }) {
           )}
         </div>
 
+        {searchError && (
+          <p className="text-xs text-muted-foreground" role="status">
+            {searchError}
+          </p>
+        )}
+
         {/* Suggestions dropdown */}
         {suggestions.length > 0 && (
-          <ul className="location-picker-suggestions" role="listbox">
+          <ul className="location-picker-suggestions" aria-label="Matching addresses">
             {suggestions.map((s) => (
-              <li key={s.place_id} role="option">
+              <li key={s.place_id}>
                 <button
                   type="button"
                   className="location-picker-suggestion"

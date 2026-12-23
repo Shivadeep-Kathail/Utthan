@@ -4,10 +4,17 @@
  * HTTP. Nothing in here can reach a database that isn't on 127.0.0.1.
  */
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 if (!process.env.TEST_DB_PORT) {
   throw new Error('Run the tests with "npm test", not directly.');
 }
+
+// Uploaded files go here, never into the real uploads folder
+const uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'utthan-uploads-'));
+process.once('exit', () => fs.rmSync(uploadDir, { recursive: true }));
 
 // Fake settings. These replace config.env, which is never loaded.
 Object.assign(process.env, {
@@ -21,11 +28,18 @@ Object.assign(process.env, {
   RATE_LIMIT_MAX: '100000',
   // rateLimit.test.js sets its own, lower limit
   AUTH_RATE_LIMIT_MAX: process.env.AUTH_RATE_LIMIT_MAX || '100000',
-  FRONTEND_URL: 'http://frontend.test',
+  // The browser tests run the website somewhere real
+  FRONTEND_URL: process.env.TEST_FRONTEND_URL || 'http://frontend.test',
+  UPLOAD_DIR: uploadDir,
 });
 
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
+
+// Hashing is slow on purpose. The tests hash many passwords, so do it quickly.
+const { hash } = bcrypt;
+bcrypt.hash = (password) => hash(password, 4);
 
 // Orders are created locally instead of calling Razorpay.
 const razorpay = require('../config/razorpay.config');
@@ -50,13 +64,14 @@ const UPI = { method: 'upi', upiId: 'creator@testbank' };
 let server;
 let baseUrl;
 
-const start = async () => {
+/** Start the app on a free port, or on the given one. */
+const start = async (port = 0) => {
   const name = `test_${crypto.randomBytes(6).toString('hex')}`;
   await mongoose.connect(
     `mongodb://127.0.0.1:${process.env.TEST_DB_PORT}/${name}?directConnection=true`,
   );
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
-  server = app.listen(0, '127.0.0.1');
+  server = app.listen(port, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 };
@@ -175,6 +190,20 @@ const request = async (method, path, { as, body, raw, headers = {} } = {}) => {
   };
 };
 
+/** Upload a file the way the website does, claiming any name and type. */
+const upload = (
+  as,
+  content,
+  { name = 'photo.png', type = 'image/png' } = {},
+) => {
+  const form = new FormData();
+  form.append('image', new Blob([content], { type }), name);
+  return request('POST', '/upload', { as, raw: form });
+};
+
+/** Request an address outside /api, such as an uploaded file. */
+const open = (path) => fetch(`${baseUrl}${path}`);
+
 const sign = (secret, text) =>
   crypto.createHmac('sha256', secret).update(text).digest('hex');
 
@@ -237,6 +266,9 @@ module.exports = {
   signUp,
   login,
   readToken,
+  upload,
+  uploadDir,
+  open,
   emails,
   PASSWORD,
   makeCampaign,

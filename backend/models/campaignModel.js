@@ -1,5 +1,9 @@
 const mongoose = require('mongoose');
-const slugify = require('slugify');
+const { isImageAddress } = require('../utils/images');
+const { createSlug } = require('../utils/slug');
+const whenChanged = require('../utils/whenChanged');
+
+const MAX_IMAGES = 8;
 
 const payoutDetailsSchema = new mongoose.Schema(
   {
@@ -45,17 +49,6 @@ const moderationEntrySchema = new mongoose.Schema(
   },
   { _id: false },
 );
-
-/**
- * Check a value only when it is set or changed. Campaigns saved before a rule
- * existed can then still be edited.
- */
-const whenChanged = (path, isValid, message) => ({
-  validator: function (value) {
-    return !this.isModified(path) || isValid(value);
-  },
-  message,
-});
 
 const wholeNumber = (path, label) =>
   whenChanged(
@@ -191,10 +184,27 @@ const campaignSchema = new mongoose.Schema(
     coverImage: {
       type: String,
       required: [true, 'A Campaign should have a cover image'],
+      validate: whenChanged(
+        'coverImage',
+        isImageAddress,
+        'The cover image must be an uploaded image.',
+      ),
     },
     images: {
       type: [String],
       default: [],
+      validate: [
+        whenChanged(
+          'images',
+          (images) => images.every(isImageAddress),
+          'The gallery can only have uploaded images.',
+        ),
+        whenChanged(
+          'images',
+          (images) => images.length <= MAX_IMAGES,
+          `The gallery can have at most ${MAX_IMAGES} images.`,
+        ),
+      ],
     },
     location: {
       type: {
@@ -267,6 +277,11 @@ campaignSchema.index({ status: 1 });
 campaignSchema.index({ type: 1 });
 campaignSchema.index({ createdAt: -1 });
 
+// The map index only accepts a location that says it is a point
+campaignSchema.pre('validate', function () {
+  if (this.isModified('location')) this.location.type = 'Point';
+});
+
 campaignSchema.pre('validate', function () {
   // Skip if no payoutDetails or not fundraising
   if (!this.payoutDetails) return;
@@ -305,14 +320,9 @@ campaignSchema.pre('validate', function () {
 campaignSchema.pre('save', async function () {
   if (!this.isNew) return;
 
-  const baseSlug = slugify(this.title, { lower: true, strict: true });
-  let slug = baseSlug;
-  let counter = 2;
-  while (await this.constructor.findOne({ slug, _id: { $ne: this._id } })) {
-    slug = `${baseSlug}-${counter}`;
-    counter++;
-  }
-  this.slug = slug;
+  this.slug = await createSlug(this.title, (slug) =>
+    this.constructor.exists({ slug }),
+  );
 });
 
 campaignSchema.virtual('fundingProgress').get(function () {

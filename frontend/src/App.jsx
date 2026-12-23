@@ -2,9 +2,6 @@ import { RouterProvider } from 'react-router-dom';
 import { Toaster } from '@/components/ui/sonner';
 import router from '@/router';
 
-// TODO: decide — map/geocoding library (react-leaflet vs @react-google-maps/api)
-// TODO: decide — image-upload approach (direct S3/Cloudinary vs backend-proxy)
-
 /**
  * Root application component.
  *

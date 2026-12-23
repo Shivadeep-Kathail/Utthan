@@ -1,14 +1,6 @@
 /** Helpers for showing donations, shared by donors and creators. */
 
-/** Format a number of rupees, e.g. ₹1,00,000. */
-export function formatCurrency(amount) {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
+import { formatCurrency } from '@/utils/format';
 
 /**
  * Whole rupees a fundraising campaign can still receive. Rounded up like the
@@ -52,3 +44,10 @@ export function getDonationStatus({ status, createdAt }) {
   if (status === 'created' && isRecent) return STATUS.pending;
   return STATUS[status] ?? STATUS.created;
 }
+
+/** Label and style for each status of a goods pledge. */
+export const PLEDGE_STATUS = {
+  pledged: { label: 'Pledged', className: 'donations-status--pledged' },
+  collected: { label: 'Collected', className: 'donations-status--collected' },
+  cancelled: { label: 'Cancelled', className: 'donations-status--cancelled' },
+};

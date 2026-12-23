@@ -18,7 +18,11 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 
 /** Changing any of these on a live campaign sends it back for review. */
-const REVIEWED_FIELDS = ['title', 'description', 'category', 'coverImage'];
+const REVIEWED_FIELDS = ['title', 'description', 'category', 'coverImage', 'images'];
+
+/** The gallery is a list, so compare what is in it. */
+const isChanged = (value, before) =>
+  JSON.stringify(value) !== JSON.stringify(before);
 
 /** What the creator should know before saving, by campaign status. */
 const SAVE_NOTES = {
@@ -114,7 +118,8 @@ function EditCampaignPage() {
           : 'Campaign updated successfully!',
         { duration: needsReview ? 6000 : 4000 },
       );
-      navigate(`/campaigns/${updated.slug}`, { replace: true });
+      // The button stays off until the next page is there
+      await navigate(`/campaigns/${updated.slug}`, { replace: true });
     } catch (err) {
       toast.error(err.message || 'Failed to update campaign.');
       setUnconfirmed(null);
@@ -127,7 +132,7 @@ function EditCampaignPage() {
     const needsReview =
       isCreator &&
       campaign.status === 'active' &&
-      REVIEWED_FIELDS.some((field) => data[field] !== campaign[field]);
+      REVIEWED_FIELDS.some((field) => isChanged(data[field], campaign[field]));
 
     if (needsReview) {
       setUnconfirmed(data);
@@ -189,7 +194,7 @@ function EditCampaignPage() {
       {/* Payout details load warning */}
       {payoutLoadError && (
         <div className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 mb-4">
-          <AlertCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" aria-hidden="true" />
+          <AlertCircle className="size-4 shrink-0 text-amber-800 dark:text-amber-400 mt-0.5" aria-hidden="true" />
           <p className="text-xs text-amber-700 dark:text-amber-300">
             {payoutLoadError}
           </p>

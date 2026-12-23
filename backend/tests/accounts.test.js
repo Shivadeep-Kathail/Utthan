@@ -24,7 +24,7 @@ const askForLink = async (email) => {
 };
 const tokenIn = (link) => link.split('/').at(-1);
 
-before(t.start);
+before(() => t.start());
 after(t.stop);
 
 describe('changing the password', () => {

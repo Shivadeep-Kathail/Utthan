@@ -52,16 +52,6 @@ export function createCampaign(data) {
 }
 
 /**
- * Upload a single image file.
- *
- * Uses multipart/form-data — the Content-Type header is explicitly
- * set to undefined so the browser auto-generates the correct
- * multipart boundary. axiosClient defaults to application/json
- * which would break file uploads.
- *
- * Returns: { status, data: { url: 'http://...' } }
- */
-/**
  * List the logged-in user's own campaigns (all statuses).
  * NOT paginated — returns the full array. Each campaign also has
  * hasPayoutDetails (fundraising) and moderationReason (rejected/flagged).
@@ -177,6 +167,17 @@ export function getPayoutDetails(slug) {
     .then((res) => res.data);
 }
 
+/**
+ * Upload a single image file.
+ *
+ * Uses multipart/form-data — the Content-Type header is explicitly
+ * set to undefined so the browser auto-generates the correct
+ * multipart boundary. axiosClient defaults to application/json
+ * which would break file uploads.
+ *
+ * Returns: { status, data: { url: '/uploads/...' } }. Show it with getImageUrl().
+ * Errors: 400 (not an image, too large)
+ */
 export function uploadImage(file) {
   const formData = new FormData();
   formData.append('image', file);

@@ -1,12 +1,9 @@
-const AppError = require('./../utils/appError');
+const AppError = require('../utils/appError');
 
-const handleCastErrorDB = (err) => {
-  const message = `Invalid ${err.path}: ${err.value}.`;
-  return new AppError(message, 400);
-};
+const handleCastErrorDB = (err) => new AppError(`Invalid ${err.path}.`, 400);
 
 const handleDuplicateFieldsDB = (err) => {
-  const value = Object.values(err.keyValue)[0];
+  const value = Object.values(err.keyValue ?? {})[0];
   const message = `Duplicate field value: ${value}. Please use another value.`;
   return new AppError(message, 400);
 };
@@ -17,78 +14,45 @@ const handleValidationErrorDB = (err) => {
   return new AppError(message, 400);
 };
 
-/** Turn known database errors into a clear message for the client. */
+// Express could not read the request. These are its names for the reasons.
+const UNREADABLE = {
+  'entity.parse.failed': 'The request is not valid JSON.',
+  'entity.too.large': 'The request is too large.',
+};
+const handleUnreadableRequest = (err) =>
+  new AppError(
+    UNREADABLE[err.type] ?? 'The request could not be understood.',
+    err.status,
+  );
+
+/** Turn known errors into a clear message for the client. */
 const translate = (err) => {
+  if (err.isOperational) return err;
   if (err.name === 'CastError') return handleCastErrorDB(err);
   if (err.code === 11000) return handleDuplicateFieldsDB(err);
   if (err.name === 'ValidationError') return handleValidationErrorDB(err);
+  if (err.status >= 400 && err.status < 500) {
+    return handleUnreadableRequest(err);
+  }
   return err;
 };
 
-const sendDevError = (err, stack, req, res) => {
-  if (req.originalUrl.startsWith('/api')) {
-    res.status(err.statusCode).json({
-      status: err.status,
-      error: err,
-      message: err.message,
-      stack,
-    });
-  } else {
-    res.status(err.statusCode).render('error', {
-      title: 'Something went wrong!',
-      msg: err.message,
-    });
-  }
-};
-
-const sendProdError = (err, req, res) => {
-  if (req.originalUrl.startsWith('/api')) {
-    //operational error: trusted errors- send message to clients
-    if (err.isOperational) {
-      res.status(err.statusCode).json({
-        status: err.status,
-        message: err.message,
-      });
-    } else {
-      //programming error or some unknown erros: do not leak error deatils to clients
-
-      console.error('ERROR: ', err);
-
-      res.status(500).json({
-        status: 'error',
-        message: 'Something went wrong!',
-      });
-    }
-  } else {
-    //operational error: trusted errors- send message to clients
-    if (err.isOperational) {
-      res.status(err.statusCode).render('error', {
-        title: 'Something went wrong!',
-        msg: err.message,
-      });
-    } else {
-      //programming error or some unknown erros: do not leak error deatils to clients
-
-      console.error('ERROR: ', err);
-
-      res.status(500).render('error', {
-        title: 'Something went wrong!',
-        msg: 'Please try again later.',
-      });
-    }
-  }
-};
-
 module.exports = (err, req, res, next) => {
-  const error = translate(err);
-  error.statusCode = error.statusCode || 500;
-  error.status = error.status || 'error';
+  // Half of the response is already sent, so Express can only cut it off
+  if (res.headersSent) return next(err);
 
-  // The status and message are the same everywhere. Development also gets the
-  // details, with the stack of the original error.
-  if (process.env.NODE_ENV === 'development') {
-    sendDevError(error, err.stack, req, res);
-  } else {
-    sendProdError(error, req, res);
-  }
+  const error = translate(err);
+
+  if (!error.isOperational) console.error('ERROR: ', err);
+
+  // Errors nobody expected may contain internal details, so visitors only get
+  // a general message. Development also gets the stack of the original error.
+  const isDevelopment = process.env.NODE_ENV === 'development';
+  const isSafeToShow = error.isOperational || isDevelopment;
+
+  res.status(isSafeToShow ? (error.statusCode ?? 500) : 500).json({
+    status: (isSafeToShow && error.status) || 'error',
+    message: isSafeToShow ? error.message : 'Something went wrong!',
+    ...(isDevelopment && { stack: err.stack }),
+  });
 };

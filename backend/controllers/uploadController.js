@@ -1,21 +1,13 @@
-const AppError = require('../utils/appError');
+const imageStorage = require('../services/imageStorage');
 
 /**
- * Handle a single image upload.
+ * Store the image that uploadMiddleware read and checked.
  *
- * Returns an absolute URL so the frontend (different origin in dev)
- * can render the image without 404-ing against its own origin.
- *
- * Response shape:
- * { status: 'success', data: { url: 'http://localhost:8080/uploads/...' } }
+ * Response: { status: 'success', data: { url: '/uploads/...' } }
  */
-exports.uploadImage = (req, res, next) => {
-  if (!req.file) {
-    return next(new AppError('No image file provided.', 400));
-  }
-
-  // Build absolute URL from the current request — works regardless of port
-  const url = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
+exports.uploadImage = async (req, res) => {
+  const { buffer, extension } = req.image;
+  const url = await imageStorage.save(buffer, extension);
 
   res.status(200).json({
     status: 'success',

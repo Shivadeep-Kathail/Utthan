@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
+import { formatCurrency, formatLabel } from '@/utils/format';
+import { CampaignImage } from '@/components/campaigns/CampaignImage';
 
 /**
  * Type configuration — label text and CSS modifier for the type badge.
@@ -22,28 +24,6 @@ const TYPE_CONFIG = {
     progressClass: 'campaign-card-progress-fill--goods-donation',
   },
 };
-
-/**
- * Convert a hyphenated category slug to a human-readable label.
- * e.g. 'animal-welfare' → 'Animal Welfare'
- */
-function formatCategory(category) {
-  if (!category) return '';
-  return category
-    .split('-')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
-
-/** Format a number as Indian-locale currency (no decimals). */
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
 
 /**
  * Derive progress percentage and human-readable text
@@ -76,7 +56,8 @@ function getProgressInfo(campaign) {
  * the homepage's Featured Campaigns section.
  *
  * Shows: cover image, type badge, category, title, progress bar,
- * and location address. Entire card is a link to the detail page.
+ * and location address. The title is the link; it is stretched over the
+ * card, so a click anywhere on it opens the campaign.
  */
 function CampaignCard({ campaign }) {
   const config = TYPE_CONFIG[campaign.type] ?? TYPE_CONFIG.fundraising;
@@ -85,57 +66,50 @@ function CampaignCard({ campaign }) {
 
   return (
     <article className="campaign-card">
-      <Link
-        to={`/campaigns/${campaign.slug}`}
-        className="campaign-card-link"
-        aria-label={`View campaign: ${campaign.title}`}
-      >
-        {/* ── Image ── */}
-        <div className="campaign-card-img-wrapper">
-          {campaign.coverImage && (
-            <img
-              src={campaign.coverImage}
-              alt=""
-              className="campaign-card-img"
-              loading="lazy"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
+      {/* ── Image ── */}
+      <div className="campaign-card-img-wrapper">
+        <CampaignImage
+          address={campaign.coverImage}
+          alt=""
+          className="campaign-card-img"
+          loading="lazy"
+        />
+        <span className={`campaign-card-type-badge ${config.badgeClass}`}>
+          {config.label}
+        </span>
+      </div>
+
+      {/* ── Body ── */}
+      <div className="campaign-card-body">
+        <span className="campaign-card-category">
+          {formatLabel(campaign.category)}
+        </span>
+
+        <h3 className="campaign-card-title">
+          <Link to={`/campaigns/${campaign.slug}`} className="campaign-card-link">
+            {campaign.title}
+          </Link>
+        </h3>
+
+        {/* Progress */}
+        <div className="campaign-card-progress">
+          <div className="campaign-card-progress-track" role="progressbar" aria-label="Progress of this campaign" aria-valuenow={Math.round(clampedProgress)} aria-valuemin={0} aria-valuemax={100}>
+            <div
+              className={`campaign-card-progress-fill ${config.progressClass}`}
+              style={{ width: `${clampedProgress}%` }}
             />
-          )}
-          <span className={`campaign-card-type-badge ${config.badgeClass}`}>
-            {config.label}
-          </span>
-        </div>
-
-        {/* ── Body ── */}
-        <div className="campaign-card-body">
-          <span className="campaign-card-category">
-            {formatCategory(campaign.category)}
-          </span>
-
-          <h3 className="campaign-card-title">{campaign.title}</h3>
-
-          {/* Progress */}
-          <div className="campaign-card-progress">
-            <div className="campaign-card-progress-track" role="progressbar" aria-valuenow={Math.round(clampedProgress)} aria-valuemin={0} aria-valuemax={100}>
-              <div
-                className={`campaign-card-progress-fill ${config.progressClass}`}
-                style={{ width: `${clampedProgress}%` }}
-              />
-            </div>
-            <span className="campaign-card-progress-text">{text}</span>
           </div>
-
-          {/* Location */}
-          {campaign.location?.address && (
-            <div className="campaign-card-location">
-              <MapPin className="campaign-card-location-icon" aria-hidden="true" />
-              <span>{campaign.location.address}</span>
-            </div>
-          )}
+          <span className="campaign-card-progress-text">{text}</span>
         </div>
-      </Link>
+
+        {/* Location */}
+        {campaign.location?.address && (
+          <div className="campaign-card-location">
+            <MapPin className="campaign-card-location-icon" aria-hidden="true" />
+            <span>{campaign.location.address}</span>
+          </div>
+        )}
+      </div>
     </article>
   );
 }

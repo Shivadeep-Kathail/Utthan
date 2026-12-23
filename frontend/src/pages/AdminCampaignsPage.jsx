@@ -19,9 +19,8 @@ import { ACTIONS, getValidActions } from '@/components/admin/campaignActions';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
 import { CampaignReviewDialog } from '@/components/admin/CampaignReviewDialog';
-import {
-  STATUS_BADGE, formatCurrency, formatDate, formatSlug,
-} from '@/components/admin/campaignFormat';
+import { CAMPAIGN_STATUS } from '@/utils/campaigns';
+import { formatCurrency, formatDate, formatLabel } from '@/utils/format';
 
 const TABS = [
   { value: 'pending', label: 'Pending' },
@@ -260,7 +259,7 @@ function CampaignTable({ children }) {
 
 /** Campaign table row */
 function CampaignRow({ campaign, role, onAction, onReview }) {
-  const badge = STATUS_BADGE[campaign.status] ?? STATUS_BADGE.pending;
+  const badge = CAMPAIGN_STATUS[campaign.status] ?? CAMPAIGN_STATUS.pending;
 
   return (
     <TableRow>
@@ -278,7 +277,7 @@ function CampaignRow({ campaign, role, onAction, onReview }) {
           </Link>
         )}
       </TableCell>
-      <TableCell className="whitespace-nowrap">{formatSlug(campaign.type)}</TableCell>
+      <TableCell className="whitespace-nowrap">{formatLabel(campaign.type)}</TableCell>
       <TableCell>
         <div className="text-sm">
           <p>{campaign.creator?.name || '—'}</p>
