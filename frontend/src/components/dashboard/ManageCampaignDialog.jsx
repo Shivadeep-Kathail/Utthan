@@ -19,7 +19,6 @@ import {
   getParticipants,
   getCampaignDonations,
   getCampaignBySlug,
-  getPayoutDetails,
 } from '@/api/campaigns.api';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -557,19 +556,6 @@ function ManageDonations({ campaign }) {
 /* ── Main Manage Campaign Dialog ───────────────────────────────── */
 
 function ManageCampaignDialog({ campaign, open, onOpenChange, onCampaignUpdate }) {
-  const [payoutMissing, setPayoutMissing] = useState(false);
-
-  useEffect(() => {
-    if (!campaign || campaign.type !== 'fundraising' || !open) {
-      setPayoutMissing(false);
-      return;
-    }
-
-    getPayoutDetails(campaign.slug)
-      .then((res) => setPayoutMissing(!res.data?.payoutDetails))
-      .catch(() => setPayoutMissing(false));
-  }, [campaign, open]);
-
   if (!campaign) return null;
 
   const TypeIcon =
@@ -604,7 +590,7 @@ function ManageCampaignDialog({ campaign, open, onOpenChange, onCampaignUpdate }
 
         <div className="py-2 flex-1 overflow-y-auto">
           {/* Payout details warning for fundraising campaigns */}
-          {campaign.type === 'fundraising' && payoutMissing && (
+          {campaign.hasPayoutDetails === false && (
             <div className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 mb-3">
               <AlertCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" aria-hidden="true" />
               <div className="text-xs text-amber-700 dark:text-amber-300">

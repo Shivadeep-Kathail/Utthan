@@ -62,6 +62,47 @@ const locationSchema = z.object({
   address: z.string().min(1, 'Address is required'),
 });
 
+const payoutDetailsSchema = z
+  .object({
+    method: z.enum(['upi', 'bank']),
+    upiId: z.string().trim().optional(),
+    accountHolderName: z.string().trim().optional(),
+    accountNumber: z.string().trim().optional(),
+    ifsc: z.string().trim().toUpperCase().optional(),
+  })
+  .superRefine((details, ctx) => {
+    const check = (isValid, field, message) => {
+      if (!isValid) ctx.addIssue({ code: 'custom', path: [field], message });
+    };
+
+    if (details.method === 'upi') {
+      check(
+        /^[a-zA-Z0-9._-]+@[a-zA-Z0-9]+$/.test(details.upiId ?? ''),
+        'upiId',
+        'Enter a valid UPI ID (e.g. name@bank)',
+      );
+      return;
+    }
+    check(
+      details.accountHolderName,
+      'accountHolderName',
+      'Account holder name is required',
+    );
+    check(
+      /^\d{9,18}$/.test(details.accountNumber ?? ''),
+      'accountNumber',
+      'Account number must be 9-18 digits',
+    );
+    check(
+      /^[A-Z]{4}0[A-Z0-9]{6}$/.test(details.ifsc ?? ''),
+      'ifsc',
+      'Invalid IFSC code (e.g. HDFC0001234)',
+    );
+  });
+
+/** Used when only the payout details of a campaign can be edited. */
+const payoutOnlySchema = z.object({ payoutDetails: payoutDetailsSchema });
+
 const campaignSchema = z.preprocess(
   // Strip type-conditional fields BEFORE validation so that default
   // values for hidden fields (e.g. items: [{ name: '', needed: '' }])
@@ -99,13 +140,7 @@ const campaignSchema = z.preprocess(
       items: z.array(itemSchema).optional(),
       coverImage: z.string().min(1, 'Cover image is required'),
       location: locationSchema,
-      payoutDetails: z.object({
-        method: z.enum(['upi', 'bank']),
-        upiId: z.string().optional(),
-        accountHolderName: z.string().optional(),
-        accountNumber: z.string().optional(),
-        ifsc: z.string().optional(),
-      }).optional(),
+      payoutDetails: payoutDetailsSchema.optional(),
     })
     .refine(
       (data) => {
@@ -139,46 +174,6 @@ const campaignSchema = z.preprocess(
         return data.payoutDetails != null;
       },
       { message: 'Payout details are required for fundraising campaigns', path: ['payoutDetails'] },
-    )
-    .refine(
-      (data) => {
-        if (data.type !== 'fundraising' || !data.payoutDetails) return true;
-        if (data.payoutDetails.method === 'upi') {
-          return data.payoutDetails.upiId && /^[a-zA-Z0-9._-]+@[a-zA-Z0-9]+$/.test(data.payoutDetails.upiId);
-        }
-        return true;
-      },
-      { message: 'Enter a valid UPI ID (e.g. name@bank)', path: ['payoutDetails', 'upiId'] },
-    )
-    .refine(
-      (data) => {
-        if (data.type !== 'fundraising' || !data.payoutDetails) return true;
-        if (data.payoutDetails.method === 'bank') {
-          return data.payoutDetails.accountHolderName && data.payoutDetails.accountHolderName.trim().length > 0;
-        }
-        return true;
-      },
-      { message: 'Account holder name is required', path: ['payoutDetails', 'accountHolderName'] },
-    )
-    .refine(
-      (data) => {
-        if (data.type !== 'fundraising' || !data.payoutDetails) return true;
-        if (data.payoutDetails.method === 'bank') {
-          return data.payoutDetails.accountNumber && /^\d{9,18}$/.test(data.payoutDetails.accountNumber);
-        }
-        return true;
-      },
-      { message: 'Account number must be 9-18 digits', path: ['payoutDetails', 'accountNumber'] },
-    )
-    .refine(
-      (data) => {
-        if (data.type !== 'fundraising' || !data.payoutDetails) return true;
-        if (data.payoutDetails.method === 'bank') {
-          return data.payoutDetails.ifsc && /^[A-Z]{4}0[A-Z0-9]{6}$/.test(data.payoutDetails.ifsc.toUpperCase());
-        }
-        return true;
-      },
-      { message: 'Invalid IFSC code (e.g. HDFC0001234)', path: ['payoutDetails', 'ifsc'] },
     ),
 );
 
@@ -272,8 +267,17 @@ function buildDefaults(initialData) {
  * - initialData: campaign data for pre-filling (edit mode)
  * - onSubmit:    async (validatedData) => void
  * - isSubmitting: boolean
+ * - payoutOnly:  show and submit only the payout details (edit mode)
+ * - note:        text under the submit button
  */
-function CampaignForm({ mode = 'create', initialData, onSubmit, isSubmitting }) {
+function CampaignForm({
+  mode = 'create',
+  initialData,
+  onSubmit,
+  isSubmitting,
+  payoutOnly = false,
+  note,
+}) {
   const isEdit = mode === 'edit';
 
   const {
@@ -283,7 +287,7 @@ function CampaignForm({ mode = 'create', initialData, onSubmit, isSubmitting }) 
     watch,
     formState: { errors },
   } = useForm({
-    resolver: zodResolver(campaignSchema),
+    resolver: zodResolver(payoutOnly ? payoutOnlySchema : campaignSchema),
     defaultValues: buildDefaults(initialData),
   });
 
@@ -295,6 +299,11 @@ function CampaignForm({ mode = 'create', initialData, onSubmit, isSubmitting }) 
   const selectedType = watch('type');
 
   const handleFormSubmit = async (data) => {
+    if (payoutOnly) {
+      await onSubmit(data);
+      return;
+    }
+
     // Clean up type-conditional fields before sending
     const payload = { ...data };
     if (payload.type !== 'fundraising') {
@@ -324,132 +333,136 @@ function CampaignForm({ mode = 'create', initialData, onSubmit, isSubmitting }) 
       className="create-campaign-form"
     >
       {/* ── Basic Info ──────────────────────────────────── */}
-      <fieldset className="create-campaign-section">
-        <legend className="create-campaign-section-title">
-          Basic Information
-        </legend>
+      {!payoutOnly && (
+        <fieldset className="create-campaign-section">
+          <legend className="create-campaign-section-title">
+            Basic Information
+          </legend>
 
-        <div className="form-field">
-          <label htmlFor="campaign-title" className="form-label">
-            Campaign Title
-          </label>
-          <Input
-            id="campaign-title"
-            placeholder="Give your campaign a compelling title (10-100 chars)"
-            aria-invalid={!!errors.title}
-            {...register('title')}
-          />
-          {errors.title && (
-            <p className="form-error" role="alert">
-              {errors.title.message}
-            </p>
-          )}
-        </div>
-
-        <div className="form-field">
-          <label htmlFor="campaign-description" className="form-label">
-            Description
-          </label>
-          <textarea
-            id="campaign-description"
-            className="create-campaign-textarea"
-            placeholder="Describe what your campaign is about and why it matters (50-1000 chars)"
-            rows={5}
-            aria-invalid={!!errors.description}
-            {...register('description')}
-          />
-          <div className="create-campaign-char-count">
-            {watch('description')?.length || 0} / 1000
-          </div>
-          {errors.description && (
-            <p className="form-error" role="alert">
-              {errors.description.message}
-            </p>
-          )}
-        </div>
-
-        <div className="create-campaign-row">
-          {/* Category */}
           <div className="form-field">
-            <label className="form-label">Category</label>
-            <Controller
-              name="category"
-              control={control}
-              render={({ field }) => (
-                <Select
-                  value={field.value}
-                  onValueChange={field.onChange}
-                >
-                  <SelectTrigger
-                    className="w-full"
-                    aria-invalid={!!errors.category}
-                  >
-                    <SelectValue placeholder="Select a category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CATEGORIES.map((cat) => (
-                      <SelectItem key={cat.value} value={cat.value}>
-                        {cat.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+            <label htmlFor="campaign-title" className="form-label">
+              Campaign Title
+            </label>
+            <Input
+              id="campaign-title"
+              placeholder="Give your campaign a compelling title (10-100 chars)"
+              aria-invalid={!!errors.title}
+              {...register('title')}
             />
-            {errors.category && (
+            {errors.title && (
               <p className="form-error" role="alert">
-                {errors.category.message}
+                {errors.title.message}
               </p>
             )}
           </div>
 
-          {/* Type — disabled in edit mode since backend doesn't allow changing it */}
           <div className="form-field">
-            <label className="form-label">Campaign Type</label>
-            <Controller
-              name="type"
-              control={control}
-              render={({ field }) => (
-                <Select
-                  value={field.value}
-                  onValueChange={(val) => {
-                    field.onChange(val);
-                  }}
-                  disabled={isEdit}
-                >
-                  <SelectTrigger
-                    className="w-full"
-                    aria-invalid={!!errors.type}
-                  >
-                    <SelectValue placeholder="Select type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TYPES.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>
-                        <t.icon className="size-4 mr-1.5 inline" aria-hidden="true" />
-                        {t.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+            <label htmlFor="campaign-description" className="form-label">
+              Description
+            </label>
+            <textarea
+              id="campaign-description"
+              className="create-campaign-textarea"
+              placeholder="Describe what your campaign is about and why it matters (50-1000 chars)"
+              rows={5}
+              aria-invalid={!!errors.description}
+              {...register('description')}
             />
-            {isEdit && (
-              <p className="text-xs text-muted-foreground mt-1">
-                Campaign type cannot be changed after creation.
-              </p>
-            )}
-            {errors.type && (
+            <div className="create-campaign-char-count">
+              {watch('description')?.length || 0} / 1000
+            </div>
+            {errors.description && (
               <p className="form-error" role="alert">
-                {errors.type.message}
+                {errors.description.message}
               </p>
             )}
           </div>
-        </div>
-      </fieldset>
+
+          <div className="create-campaign-row">
+            {/* Category */}
+            <div className="form-field">
+              <label className="form-label">Category</label>
+              <Controller
+                name="category"
+                control={control}
+                render={({ field }) => (
+                  <Select
+                  items={CATEGORIES}
+                    value={field.value}
+                    onValueChange={field.onChange}
+                  >
+                    <SelectTrigger
+                      className="w-full"
+                      aria-invalid={!!errors.category}
+                    >
+                      <SelectValue placeholder="Select a category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CATEGORIES.map((cat) => (
+                        <SelectItem key={cat.value} value={cat.value}>
+                          {cat.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              {errors.category && (
+                <p className="form-error" role="alert">
+                  {errors.category.message}
+                </p>
+              )}
+            </div>
+
+            {/* Type — disabled in edit mode since backend doesn't allow changing it */}
+            <div className="form-field">
+              <label className="form-label">Campaign Type</label>
+              <Controller
+                name="type"
+                control={control}
+                render={({ field }) => (
+                  <Select
+                  items={TYPES}
+                    value={field.value}
+                    onValueChange={(val) => {
+                      field.onChange(val);
+                    }}
+                    disabled={isEdit}
+                  >
+                    <SelectTrigger
+                      className="w-full"
+                      aria-invalid={!!errors.type}
+                    >
+                      <SelectValue placeholder="Select type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TYPES.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>
+                          <t.icon className="size-4 mr-1.5 inline" aria-hidden="true" />
+                          {t.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              {isEdit && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  Campaign type cannot be changed after creation.
+                </p>
+              )}
+              {errors.type && (
+                <p className="form-error" role="alert">
+                  {errors.type.message}
+                </p>
+              )}
+            </div>
+          </div>
+        </fieldset>
+      )}
 
       {/* ── Type-Conditional Fields ─────────────────────── */}
-      {selectedType === 'fundraising' && (
+      {selectedType === 'fundraising' && !payoutOnly && (
         <fieldset className="create-campaign-section create-campaign-conditional">
           <legend className="create-campaign-section-title">
             <DollarSign className="inline size-4 mr-1" aria-hidden="true" />
@@ -725,40 +738,44 @@ function CampaignForm({ mode = 'create', initialData, onSubmit, isSubmitting }) 
       )}
 
       {/* ── Cover Image ─────────────────────────────────── */}
-      <fieldset className="create-campaign-section">
-        <legend className="create-campaign-section-title">Media</legend>
-        <Controller
-          name="coverImage"
-          control={control}
-          render={({ field }) => (
-            <ImageUpload
-              value={field.value}
-              onChange={field.onChange}
-              error={errors.coverImage?.message}
-            />
-          )}
-        />
-      </fieldset>
+      {!payoutOnly && (
+        <fieldset className="create-campaign-section">
+          <legend className="create-campaign-section-title">Media</legend>
+          <Controller
+            name="coverImage"
+            control={control}
+            render={({ field }) => (
+              <ImageUpload
+                value={field.value}
+                onChange={field.onChange}
+                error={errors.coverImage?.message}
+              />
+            )}
+          />
+        </fieldset>
+      )}
 
       {/* ── Location ────────────────────────────────────── */}
-      <fieldset className="create-campaign-section">
-        <legend className="create-campaign-section-title">Location</legend>
-        <Controller
-          name="location"
-          control={control}
-          render={({ field }) => (
-            <LocationPicker
-              value={field.value}
-              onChange={field.onChange}
-              error={
-                errors.location?.coordinates?.message ||
-                errors.location?.address?.message ||
-                errors.location?.message
-              }
-            />
-          )}
-        />
-      </fieldset>
+      {!payoutOnly && (
+        <fieldset className="create-campaign-section">
+          <legend className="create-campaign-section-title">Location</legend>
+          <Controller
+            name="location"
+            control={control}
+            render={({ field }) => (
+              <LocationPicker
+                value={field.value}
+                onChange={field.onChange}
+                error={
+                  errors.location?.coordinates?.message ||
+                  errors.location?.address?.message ||
+                  errors.location?.message
+                }
+              />
+            )}
+          />
+        </fieldset>
+      )}
 
       {/* ── Submit ──────────────────────────────────────── */}
       <div className="create-campaign-footer">
@@ -786,9 +803,7 @@ function CampaignForm({ mode = 'create', initialData, onSubmit, isSubmitting }) 
           {isEdit ? 'Save Changes' : 'Create Campaign'}
         </Button>
         <p className="text-xs text-muted-foreground text-center">
-          {isEdit
-            ? 'Your changes will be saved immediately.'
-            : 'Your campaign will be reviewed before going live.'}
+          {note ?? 'Your campaign will be reviewed before going live.'}
         </p>
       </div>
     </form>

@@ -16,6 +16,36 @@ const payoutDetailsSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const moderationEntrySchema = new mongoose.Schema(
+  {
+    action: {
+      type: String,
+      enum: [
+        'approve',
+        'reject',
+        'flag',
+        'reinstate',
+        'close',
+        'delete',
+        'restore',
+        'edit',
+        'resubmit',
+      ],
+      required: true,
+    },
+    from: { type: String, required: true },
+    to: { type: String, required: true },
+    reason: { type: String, trim: true, maxlength: 500 },
+    by: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
+    at: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
 const campaignSchema = new mongoose.Schema(
   {
     title: {
@@ -178,6 +208,12 @@ const campaignSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
     },
+    // Who changed the campaign's state, when and why. Only moderators and
+    // admins see it; creators get the latest reason through my-campaigns.
+    moderationHistory: {
+      type: [moderationEntrySchema],
+      select: false,
+    },
     payoutDetails: {
       type: payoutDetailsSchema,
       select: false,
@@ -265,7 +301,8 @@ campaignSchema.virtual('participationProgress').get(function () {
 });
 
 campaignSchema.virtual('goodsProgress').get(function () {
-  if (this.type !== 'goods-donation') return null;
+  // items is missing when a list asked for specific fields only
+  if (this.type !== 'goods-donation' || !this.items?.length) return null;
 
   const needed = this.items.reduce((sum, item) => sum + item.needed, 0);
   const received = this.items.reduce((sum, item) => sum + item.received, 0);

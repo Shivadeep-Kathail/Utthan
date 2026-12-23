@@ -1,0 +1,345 @@
+import { useState, useEffect } from 'react';
+import { MapPin, Loader2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { ACTIONS, getValidActions } from '@/components/admin/campaignActions';
+import {
+  STATUS_BADGE, formatCurrency, formatDateTime, formatSlug,
+} from '@/components/admin/campaignFormat';
+import { getAdminCampaign } from '@/api/admin.api';
+import { getPayoutDetails } from '@/api/campaigns.api';
+
+/** Type-specific fields */
+function TypeFields({ campaign }) {
+  if (campaign.type === 'fundraising') {
+    return (
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Goal" value={formatCurrency(campaign.amountNeeded ?? 0)} />
+        <Field label="Raised" value={formatCurrency(campaign.amountRaised ?? 0)} />
+      </div>
+    );
+  }
+  if (campaign.type === 'participation') {
+    return (
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Goal" value={`${campaign.participantGoal ?? 0} participants`} />
+        <Field label="Joined" value={`${campaign.participantCount ?? 0} participants`} />
+      </div>
+    );
+  }
+  if (campaign.type === 'goods-donation' && campaign.items?.length > 0) {
+    return (
+      <div className="space-y-1">
+        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Items</p>
+        <div className="rounded-md border border-border">
+          {campaign.items.map((item, i) => (
+            <div
+              key={i}
+              className="flex items-center justify-between px-3 py-1.5 text-sm border-b border-border last:border-b-0"
+            >
+              <span>{item.name}</span>
+              <span className="text-muted-foreground">
+                {item.received} / {item.needed}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
+
+/** Label-value pair */
+function Field({ label, value }) {
+  return (
+    <div>
+      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{label}</p>
+      <p className="text-sm text-foreground">{value}</p>
+    </div>
+  );
+}
+
+/** What each history entry says */
+const HISTORY_LABELS = {
+  approve: 'Approved',
+  reject: 'Rejected',
+  flag: 'Flagged',
+  reinstate: 'Reinstated',
+  close: 'Closed',
+  delete: 'Deleted',
+  restore: 'Restored',
+  edit: 'Edited',
+  resubmit: 'Edited and resubmitted',
+};
+
+/** Who changed the campaign's status, when and why. Newest first. */
+function History({ entries }) {
+  if (!entries?.length) return null;
+  return (
+    <div>
+      <p className="mb-1 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        History
+      </p>
+      <ol className="space-y-2 rounded-md border border-border p-3">
+        {[...entries].reverse().map((entry, i) => (
+          <li key={i} className="text-sm">
+            <p>
+              <span className="font-medium">
+                {HISTORY_LABELS[entry.action] ?? entry.action}
+              </span>{' '}
+              <span className="text-muted-foreground">
+                by {entry.by?.name ?? 'a deleted user'} · {formatDateTime(entry.at)}
+              </span>
+            </p>
+            {entry.reason && (
+              <p className="break-words whitespace-pre-wrap text-muted-foreground">
+                {entry.reason}
+              </p>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/**
+ * Campaign review dialog — the full campaign, its history, and the actions
+ * a moderator can take on it.
+ *
+ * It loads a fresh copy when opened, so what is reviewed is what gets
+ * approved: the backend refuses the approval if the creator edits it meanwhile.
+ *
+ * For fundraising campaigns, admins also see the payout details. Moderators
+ * don't have access to them. They are never logged or cached.
+ */
+function CampaignReviewDialog({ campaignId, role, onClose, onAction }) {
+  const [campaign, setCampaign] = useState(null);
+  const [error, setError] = useState(null);
+  const [payout, setPayout] = useState({ loading: true });
+
+  const isAdmin = role === 'admin';
+  const isFundraising = campaign?.type === 'fundraising';
+
+  useEffect(() => {
+    let ignore = false;
+
+    async function load() {
+      try {
+        const res = await getAdminCampaign(campaignId);
+        if (ignore) return;
+        const loaded = res.data.campaign;
+        setCampaign(loaded);
+        if (!isAdmin || loaded.type !== 'fundraising') return;
+
+        try {
+          const payoutRes = await getPayoutDetails(loaded.slug);
+          if (!ignore) setPayout({ details: payoutRes.data.payoutDetails });
+        } catch {
+          if (!ignore) setPayout({ error: true });
+        }
+      } catch (err) {
+        if (!ignore) setError(err);
+      }
+    }
+
+    load();
+    return () => { ignore = true; };
+  }, [campaignId, isAdmin]);
+
+  const badge = STATUS_BADGE[campaign?.status] ?? STATUS_BADGE.pending;
+  const payoutDetails = payout.details;
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-lg max-h-[80vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Campaign Review</DialogTitle>
+          <DialogDescription>
+            Check the details before you decide.
+          </DialogDescription>
+        </DialogHeader>
+
+        {error && (
+          <p className="py-6 text-center text-sm text-destructive" role="alert">
+            {error.message}
+          </p>
+        )}
+        {!campaign && !error && (
+          <div className="flex justify-center py-10">
+            <Spinner size="lg" />
+          </div>
+        )}
+        {campaign && (
+          <div className="min-w-0 space-y-4">
+            {/* Cover image */}
+            {campaign.coverImage && (
+              <div className="relative aspect-video overflow-hidden rounded-lg bg-muted">
+                <img
+                  src={campaign.coverImage}
+                  alt={campaign.title}
+                  className="size-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              </div>
+            )}
+
+            {/* Title + meta */}
+            <div className="space-y-2">
+              <h3 className="text-lg font-semibold break-words text-foreground">{campaign.title}</h3>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant={badge.variant}>{badge.label}</Badge>
+                {campaign.isDeleted && <Badge variant="destructive">Deleted</Badge>}
+                <Badge variant="outline">{formatSlug(campaign.type)}</Badge>
+                <Badge variant="outline">{formatSlug(campaign.category)}</Badge>
+              </div>
+            </div>
+
+            {/* Creator */}
+            <Field
+              label="Creator"
+              value={`${campaign.creator?.name || '—'} (${campaign.creator?.email || '—'})`}
+            />
+
+            {/* Description */}
+            <div>
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Description</p>
+              <p className="text-sm break-words text-foreground whitespace-pre-wrap">{campaign.description}</p>
+            </div>
+
+            {/* Location */}
+            {campaign.location?.address && (
+              <div className="flex items-start gap-2">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <div>
+                  <p className="text-sm text-foreground">{campaign.location.address}</p>
+                  {campaign.location.description && (
+                    <p className="text-xs text-muted-foreground">{campaign.location.description}</p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Dates */}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Created" value={formatDateTime(campaign.createdAt)} />
+              <Field label="Updated" value={formatDateTime(campaign.updatedAt)} />
+            </div>
+
+            {/* Type-specific fields */}
+            <TypeFields campaign={campaign} />
+
+            {/* Additional images */}
+            {campaign.images?.length > 0 && (
+              <div>
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">
+                  Additional Images ({campaign.images.length})
+                </p>
+                <div className="flex gap-2 overflow-x-auto">
+                  {campaign.images.map((url, i) => (
+                    <img
+                      key={i}
+                      src={url}
+                      alt=""
+                      className="size-20 shrink-0 rounded-md object-cover bg-muted"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <History entries={campaign.moderationHistory} />
+
+            {/* Payout details — admin only, fundraising only */}
+            {isFundraising && isAdmin && (
+              <div className="rounded-md border border-border p-3 space-y-2">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  Payout Details (Admin Only)
+                </p>
+                {payout.loading ? (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" />
+                    Loading payout details…
+                  </div>
+                ) : payout.error ? (
+                  <p className="text-sm text-muted-foreground">
+                    Unable to load payout details.
+                  </p>
+                ) : payoutDetails ? (
+                  <div className="space-y-1 text-sm">
+                    <p>
+                      <span className="text-muted-foreground">Method: </span>
+                      <span className="font-medium">{payoutDetails.method?.toUpperCase()}</span>
+                    </p>
+                    {payoutDetails.method === 'upi' && payoutDetails.upiId && (
+                      <p>
+                        <span className="text-muted-foreground">UPI ID: </span>
+                        <span className="font-medium">{payoutDetails.upiId}</span>
+                      </p>
+                    )}
+                    {payoutDetails.method === 'bank' && (
+                      <>
+                        {payoutDetails.accountHolderName && (
+                          <p>
+                            <span className="text-muted-foreground">Account Holder: </span>
+                            <span className="font-medium">{payoutDetails.accountHolderName}</span>
+                          </p>
+                        )}
+                        {payoutDetails.accountNumber && (
+                          <p>
+                            <span className="text-muted-foreground">Account Number: </span>
+                            <span className="font-medium">{payoutDetails.accountNumber}</span>
+                          </p>
+                        )}
+                        {payoutDetails.ifsc && (
+                          <p>
+                            <span className="text-muted-foreground">IFSC: </span>
+                            <span className="font-medium">{payoutDetails.ifsc}</span>
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No payout details available.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <DialogFooter className="sticky -bottom-4 flex-row flex-wrap justify-end bg-muted">
+          {campaign &&
+            getValidActions(campaign, role).map((name) => (
+              <Button
+                key={name}
+                variant={ACTIONS[name].destructive ? 'destructive' : 'default'}
+                onClick={() => onAction(campaign, name)}
+              >
+                {ACTIONS[name].label}
+              </Button>
+            ))}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export { CampaignReviewDialog };

@@ -1,20 +1,22 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { PageSpinner } from '@/components/feedback/PageSpinner';
+import { NotAuthorizedPage } from '@/pages/NotAuthorizedPage';
 
 /**
- * Route guard that requires authentication.
+ * Route guard that requires authentication and optionally role.
  *
  * - While AuthContext is hydrating → show full-page spinner.
  * - If unauthenticated → redirect to /login with the current path
  *   stored in location.state.from (for redirect-after-login).
- * - If authenticated → render child routes via <Outlet />.
+ * - If authenticated but wrong role → show "Not authorized" page.
+ * - If authenticated (and role matches) → render child routes via <Outlet />.
  *
- * Accepts optional `allowedRoles` prop for forward compatibility
- * (Phase 7 will implement role-based restriction).
+ * This is UX only — not a security boundary. Backend enforces
+ * role restrictions on every API call.
  */
-function ProtectedRoute({ allowedRoles: _allowedRoles }) {
-  const { isAuthenticated, isLoading } = useAuth();
+function ProtectedRoute({ allowedRoles }) {
+  const { user, isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -23,6 +25,13 @@ function ProtectedRoute({ allowedRoles: _allowedRoles }) {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  // If allowedRoles is specified, check the user's role
+  if (allowedRoles && allowedRoles.length > 0) {
+    if (!allowedRoles.includes(user?.role)) {
+      return <NotAuthorizedPage />;
+    }
   }
 
   return <Outlet />;

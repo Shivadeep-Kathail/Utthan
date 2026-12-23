@@ -1,0 +1,150 @@
+/**
+ * Shared setup for the tests. Each test file gets its own database on the
+ * temporary MongoDB started by run.js, and talks to the real Express app over
+ * HTTP. Nothing in here can reach a database that isn't on 127.0.0.1.
+ */
+const crypto = require('node:crypto');
+
+if (!process.env.TEST_DB_PORT) {
+  throw new Error('Run the tests with "npm test", not directly.');
+}
+
+// Fake settings. These replace config.env, which is never loaded.
+Object.assign(process.env, {
+  NODE_ENV: 'test',
+  JWT_SECRET_KEY: 'test-secret',
+  JWT_EXPIRY: '1h',
+  JWT_COOKIE_EXPIRY: '1',
+  RAZORPAY_KEY_ID: 'test-key',
+  RAZORPAY_KEY_SECRET: 'test-key-secret',
+  RAZORPAY_WEBHOOK_SECRET: 'test-webhook-secret',
+  RATE_LIMIT_MAX: '100000',
+});
+
+const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+
+// Orders are created locally instead of calling Razorpay.
+const razorpay = require('../config/razorpay.config');
+razorpay.orders.create = async (order) => ({
+  id: `order_${crypto.randomUUID()}`,
+  ...order,
+});
+
+const app = require('../app');
+const User = require('../models/userModel');
+const Campaign = require('../models/campaignModel');
+const Donation = require('../models/donationModel');
+
+const UPI = { method: 'upi', upiId: 'creator@testbank' };
+
+let server;
+let baseUrl;
+
+const start = async () => {
+  const name = `test_${crypto.randomBytes(6).toString('hex')}`;
+  await mongoose.connect(
+    `mongodb://127.0.0.1:${process.env.TEST_DB_PORT}/${name}?directConnection=true`,
+  );
+  await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
+  server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+};
+
+const stop = async () => {
+  await mongoose.connection.dropDatabase();
+  await mongoose.disconnect();
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+};
+
+/** Create a user directly in the database, already logged in. */
+const makeUser = async (role = 'user', fields = {}) => {
+  const _id = new mongoose.Types.ObjectId();
+  const user = {
+    _id,
+    name: `Test ${role}`,
+    email: `${role}-${_id}@example.com`,
+    password: 'not-a-real-hash',
+    role,
+    isDeleted: false,
+    ...fields,
+  };
+  await User.collection.insertOne(user);
+  const token = jwt.sign({ id: _id }, process.env.JWT_SECRET_KEY, {
+    expiresIn: '1h',
+  });
+  return { id: _id.toString(), name: user.name, email: user.email, token };
+};
+
+/** A valid request body for creating a campaign. */
+const campaignBody = (fields = {}) => {
+  const type = fields.type || 'fundraising';
+  return {
+    title: 'A perfectly valid title',
+    description: 'A description that is long enough. '.repeat(3),
+    type,
+    category: 'education',
+    coverImage: 'https://example.com/cover.png',
+    location: {
+      type: 'Point',
+      coordinates: [79.0882, 21.1458],
+      address: 'Nagpur, Maharashtra',
+    },
+    ...(type === 'fundraising' && { amountNeeded: 1000, payoutDetails: UPI }),
+    ...(type === 'participation' && { participantGoal: 10 }),
+    ...(type === 'goods-donation' && { items: [{ name: 'Rice', needed: 10 }] }),
+    ...fields,
+  };
+};
+
+/** Create a campaign directly in the database, in any state. */
+const makeCampaign = (creator, fields = {}) =>
+  Campaign.create({
+    ...campaignBody(fields),
+    creator: creator.id,
+    status: 'active',
+    ...fields,
+  });
+
+/** Send a request. `as` is a user from makeUser, or nothing when logged out. */
+const request = async (method, path, { as, body, headers = {} } = {}) => {
+  const res = await fetch(`${baseUrl}/api${path}`, {
+    method,
+    headers: {
+      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...(as && { Cookie: `jwt=${as.token}` }),
+      ...headers,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    // Empty or non-JSON response
+  }
+  return {
+    status: res.status,
+    text,
+    json,
+    data: json?.data,
+    headers: res.headers,
+  };
+};
+
+module.exports = {
+  start,
+  stop,
+  request,
+  makeUser,
+  makeCampaign,
+  campaignBody,
+  UPI,
+  User,
+  Campaign,
+  Donation,
+  mongoose,
+};

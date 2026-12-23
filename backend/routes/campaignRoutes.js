@@ -50,7 +50,7 @@ router.get(
 // Campaign Management Routes
 router
   .route('/:slug')
-  .get(campaignController.getCampaign)
+  .get(auth.optionalAuth, campaignController.getCampaign)
   .patch(auth.protect, campaignController.updateCampaign)
   .delete(auth.protect, campaignController.deleteCampaign);
 

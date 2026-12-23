@@ -1,5 +1,6 @@
 "use client"
 
+import { useSyncExternalStore } from "react";
 import { Toaster as Sonner } from "sonner";
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
@@ -7,12 +8,20 @@ import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon
  * Sonner toaster adapted for Vite (no next-themes dependency).
  * Theme detection reads the `dark` class on <html> instead.
  */
+const isDarkMode = () => document.documentElement.classList.contains('dark');
+
+/** Run the callback whenever the theme is switched. */
+const watchTheme = (callback) => {
+  const observer = new MutationObserver(callback);
+  observer.observe(document.documentElement, { attributeFilter: ['class'] });
+  return () => observer.disconnect();
+};
+
 const Toaster = ({
   ...props
 }) => {
-  // Detect dark mode from the HTML element class (set by Navbar toggle)
-  const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
-  const theme = isDark ? 'dark' : 'light';
+  // The Navbar toggle can change the theme at any time
+  const theme = useSyncExternalStore(watchTheme, isDarkMode) ? 'dark' : 'light';
 
   return (
     <Sonner

@@ -17,7 +17,7 @@ function ProfilePage() {
     <section className="space-y-6 py-8">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
           <UserCog className="size-5 text-primary" aria-hidden="true" />
         </div>
         <div>

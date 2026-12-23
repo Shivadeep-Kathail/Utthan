@@ -11,7 +11,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 
-import { getMyCampaigns, deleteCampaign, getPayoutDetails } from '@/api/campaigns.api';
+import { getMyCampaigns, deleteCampaign } from '@/api/campaigns.api';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -76,6 +76,17 @@ function formatDate(dateStr) {
 }
 
 /**
+ * While a campaign is flagged or closed, its creator can only change its
+ * payout details, which only fundraising campaigns have.
+ */
+function canEdit(campaign) {
+  return (
+    !['flagged', 'closed'].includes(campaign.status) ||
+    campaign.type === 'fundraising'
+  );
+}
+
+/**
  * MyCampaignsTab — lists all campaigns created by the current user.
  *
  * Shows campaigns of ALL statuses (pending, active, closed, flagged, rejected)
@@ -87,9 +98,6 @@ function MyCampaignsTab() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Payout details status for fundraising campaigns: { [campaignId]: boolean }
-  const [payoutStatus, setPayoutStatus] = useState({});
-
   // Delete confirmation dialog state
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -99,12 +107,11 @@ function MyCampaignsTab() {
 
   const handleCampaignUpdate = (updatedCampaign) => {
     if (!updatedCampaign) return;
-    setCampaigns((prev) =>
-      prev.map((c) => (c._id === updatedCampaign._id ? updatedCampaign : c)),
-    );
-    setManageTarget((prev) =>
-      prev && prev._id === updatedCampaign._id ? updatedCampaign : prev,
-    );
+    // Merge: hasPayoutDetails and moderationReason only come with this list
+    const merge = (c) =>
+      c?._id === updatedCampaign._id ? { ...c, ...updatedCampaign } : c;
+    setCampaigns((prev) => prev.map(merge));
+    setManageTarget(merge);
   };
 
   const fetchCampaigns = useCallback(async () => {
@@ -122,29 +129,6 @@ function MyCampaignsTab() {
   useEffect(() => {
     fetchCampaigns();
   }, [fetchCampaigns]);
-
-  // Check payout details status for fundraising campaigns
-  useEffect(() => {
-    const fundraisingCampaigns = campaigns.filter((c) => c.type === 'fundraising');
-    if (fundraisingCampaigns.length === 0) return;
-
-    Promise.allSettled(
-      fundraisingCampaigns.map((c) =>
-        getPayoutDetails(c.slug).then((res) => ({
-          id: c._id,
-          hasDetails: !!res.data?.payoutDetails,
-        })),
-      ),
-    ).then((results) => {
-      const statusMap = {};
-      results.forEach((r) => {
-        if (r.status === 'fulfilled') {
-          statusMap[r.value.id] = r.value.hasDetails;
-        }
-      });
-      setPayoutStatus(statusMap);
-    });
-  }, [campaigns]);
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
@@ -260,8 +244,30 @@ function MyCampaignsTab() {
                   <span>{formatDate(campaign.createdAt)}</span>
                 </div>
 
+                {/* Why a moderator rejected or flagged it */}
+                {['rejected', 'flagged'].includes(campaign.status) && (
+                  <div className="mt-1.5 text-xs break-words text-muted-foreground">
+                    {campaign.moderationReason && (
+                      <p>
+                        <span className="font-medium text-foreground">Reason: </span>
+                        {campaign.moderationReason}
+                      </p>
+                    )}
+                    {campaign.status === 'rejected' ? (
+                      <Link
+                        to={`/campaigns/${campaign.slug}/edit`}
+                        className="font-medium text-primary underline underline-offset-2"
+                      >
+                        Edit and resubmit
+                      </Link>
+                    ) : (
+                      <p>Hidden from the public while our moderators review it.</p>
+                    )}
+                  </div>
+                )}
+
                 {/* Payout details nudge for fundraising campaigns */}
-                {campaign.type === 'fundraising' && payoutStatus[campaign._id] === false && (
+                {campaign.hasPayoutDetails === false && (
                   <div className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
                     <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                     <span>Payout details missing —</span>
@@ -295,14 +301,16 @@ function MyCampaignsTab() {
                     <ExternalLink className="size-4" />
                   </Button>
                 </Link>
-                <Link
-                  to={`/campaigns/${campaign.slug}/edit`}
-                  aria-label={`Edit ${campaign.title}`}
-                >
-                  <Button variant="ghost" size="icon-sm">
-                    <Pencil className="size-4" />
-                  </Button>
-                </Link>
+                {canEdit(campaign) && (
+                  <Link
+                    to={`/campaigns/${campaign.slug}/edit`}
+                    aria-label={`Edit ${campaign.title}`}
+                  >
+                    <Button variant="ghost" size="icon-sm">
+                      <Pencil className="size-4" />
+                    </Button>
+                  </Link>
+                )}
                 <Button
                   variant="destructive"
                   size="icon-sm"

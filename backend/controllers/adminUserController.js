@@ -2,49 +2,31 @@ const User = require('../models/userModel');
 const AppError = require('../utils/appError');
 const ApiFeatures = require('../utils/apiFeatures');
 
-exports.getAllUsers = async (req, res, next) => {
-  const features = new ApiFeatures(
-    User.find().select('-password -passwordChangedAt -__v'),
-    req.query,
-  )
-    .filter()
-    .sort()
-    .limitFields()
-    .paginate();
+const LIST_OPTIONS = {
+  filter: ['role', 'email'],
+  range: ['createdAt'],
+  sort: ['createdAt', 'name', 'email', 'role'],
+  fields: ['name', 'email', 'role', 'phone', 'image', 'isDeleted', 'createdAt'],
+};
 
-  const users = await features.query;
+const getUsersByQuery = (query) => async (req, res) => {
+  const { rows, paging } = await new ApiFeatures(
+    User.find(query),
+    req.query,
+    LIST_OPTIONS,
+  ).run();
 
   res.status(200).json({
     status: 'success',
-    page: features.page,
-    results: users.length,
+    ...paging,
     data: {
-      users,
+      users: rows,
     },
   });
 };
 
-exports.getDeletedUsers = async (req, res, next) => {
-  const features = new ApiFeatures(
-    User.find({ isDeleted: true }).select('-password -passwordChangedAt -__v'),
-    req.query,
-  )
-    .filter()
-    .sort()
-    .limitFields()
-    .paginate();
-
-  const users = await features.query;
-
-  res.status(200).json({
-    status: 'success',
-    page: features.page,
-    results: users.length,
-    data: {
-      users,
-    },
-  });
-};
+exports.getAllUsers = getUsersByQuery({});
+exports.getDeletedUsers = getUsersByQuery({ isDeleted: true });
 
 exports.getUser = async (req, res, next) => {
   const user = await User.findById(req.params.id).select(

@@ -29,7 +29,7 @@
 
 Every architectural decision in this project is deliberate and documented below, from the payment flow to the auth model. See [Key design decisions](#key-design-decisions).
 
-> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging and a personal dashboard. The admin and moderator panel, real-time features and AI features are next. See [Project status](#project-status).
+> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard and campaign moderation. User management, real-time features and AI features are next. See [Project status](#project-status).
 
 **Live demo:** coming soon.
 
@@ -40,7 +40,8 @@ Every architectural decision in this project is deliberate and documented below,
 - **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use token), profile update, password change and account deletion
 - **Roles:** `user`, `moderator` and `admin`, enforced with composable middleware
 - **Campaigns:** three types on one model, ten categories, cover image plus gallery, GeoJSON location with address, SEO-friendly slug URLs, soft delete with owner and admin permissions
-- **Moderation:** new campaigns start as `pending` and go through an admin/moderator approval workflow (approve, reject, flag, close, restore)
+- **Moderation:** new campaigns start as `pending` and go through an admin/moderator approval workflow (approve, reject, flag, reinstate, close, restore). Rejecting or flagging needs a reason, which the creator sees, and every change is recorded with who made it and when
+- **Moderation panel:** pending, active, flagged, rejected, closed and deleted campaigns with live counts, a review dialog with the campaign's history, and permanent deletion for admins only
 - **Discovery:** filter by type and category, sort, paginate, and limit fields; filters are synced to the URL on the frontend
 - **Payments:** Razorpay orders, HMAC signature verification and a signed webhook, with idempotent confirmation
 - **Goods donations:** pledge, edit, cancel and mark collected; pledges are validated against the quantity still needed, and marking a pledge collected updates the campaign's received counts inside a MongoDB transaction
@@ -58,7 +59,7 @@ Every architectural decision in this project is deliberate and documented below,
 
 **In progress and planned**
 
-- Admin and moderator panel in the UI (the moderation and user-management endpoints already exist)
+- User management in the admin panel (the endpoints already exist)
 - Real-time notifications (the dashboard tab is a placeholder)
 - Live platform stats on the landing page (currently placeholder values)
 - Nearby-campaign discovery using MongoDB geospatial queries
@@ -83,10 +84,18 @@ stateDiagram-v2
     pending --> active: Admin or moderator approves
     pending --> rejected: Admin or moderator rejects
     active --> flagged: Flagged for review
-    active --> closed: Goal reached or closed by admin
+    active --> closed: Goal reached, or closed by admin or moderator
+    active --> pending: Creator changes key details
+    flagged --> active: Reinstated
+    flagged --> rejected: Rejected
+    rejected --> pending: Creator edits and resubmits
 ```
 
-Only `active` campaigns accept donations, pledges and participants. The public listing shows `active` and `closed` campaigns. A soft-deleted campaign that an admin restores returns to `pending`.
+Only `active` campaigns accept donations, pledges and participants. The public can see `active` and `closed` campaigns. In any other state, a campaign is only visible to its creator, moderators and admins.
+
+- Changing the title, description, category or images of a live campaign sends it back to `pending`. Location and payout details can change without a new review.
+- On a `flagged` or `closed` campaign, the creator can only change the payout details.
+- Any campaign can be soft-deleted, and a restored one returns to `pending`. Only an admin can delete one permanently, and never one that has received money.
 
 ## How a donation works
 
@@ -121,6 +130,8 @@ sequenceDiagram
 - **Guard rails on self-dealing.** Creators cannot donate to or join their own campaigns, and participation is capped by `participantGoal` when one is set.
 - **Razorpay as the sole gateway.** Chosen for INR-first support and UPI.
 - **Slugs for public URLs, ObjectIds internally.** A slug is generated once at creation and never changes, so shared links survive title edits. Duplicate titles get a numeric suffix.
+- **One place for moderation rules.** Moderator and admin status changes go through `services/campaignLifecycle.js`, each as a single update that also checks the current status. If two moderators act at once, one succeeds and the other gets a `409`.
+- **Allowlisted queries.** Each list endpoint names the fields that can be filtered, sorted and returned. Anything else in the query string is ignored, so private fields such as payout details can't be requested.
 - **Soft deletes.** Campaigns and users are flagged rather than removed, and admins can restore or permanently delete.
 - **Geo-ready schema.** Campaign locations are GeoJSON points with a `2dsphere` index, ready for nearby search.
 - **Planned AI trust scorer.** Category-specific document verification with Gemini Vision: extract structured fields from an uploaded document, cross-validate them against the campaign's claims, and produce an authenticity confidence score.
@@ -135,18 +146,21 @@ Utthan/
 │   ├── config/                # Razorpay client, .env.example
 │   ├── controllers/           # auth, user, campaign, donation, goods donation,
 │   │                          # participation, payment + webhook, upload, admin, errors
-│   ├── middleware/            # auth (protect, requireRole), upload (multer)
+│   ├── middleware/            # auth (protect, optionalAuth, requireRole), upload (multer)
 │   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation
 │   ├── routes/
 │   ├── scripts/               # dev utilities (approve campaigns, backfill slugs, test signatures)
+│   ├── services/              # campaign lifecycle
+│   ├── tests/                 # API tests (npm test)
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
 ├── frontend/
 │   ├── index.html             # loads the Razorpay Checkout SDK
 │   └── src/
 │       ├── api/               # Axios client and modules: auth, campaigns, donations,
-│       │                      # goods donations, payments
+│       │                      # goods donations, payments, admin
 │       ├── components/
+│       │   ├── admin/         # campaign review, confirmations, moderation actions
 │       │   ├── auth/          # route guards, auth layout
 │       │   ├── campaigns/     # card, form, image upload, location picker
 │       │   ├── dashboard/     # my campaigns, my donations, participation,
@@ -157,7 +171,7 @@ Utthan/
 │       │   └── ui/            # shadcn/ui primitives
 │       ├── context/           # AuthContext
 │       ├── pages/             # home, campaigns, campaign detail, create, edit,
-│       │                      # dashboard, profile, admin (placeholder), auth pages
+│       │                      # dashboard, profile, admin, auth pages
 │       ├── utils/             # API error normalization
 │       └── router.jsx
 ├── LICENSE
@@ -171,17 +185,19 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Area | Base path | Endpoints |
 | --- | --- | --- |
 | Users | `/users` | `POST /signup` `/login` `/logout` `/forgotPassword` · `PATCH /resetPassword/:token` · `GET /me` · `PATCH /updateMe` `/updatePassword` · `DELETE /deleteMe` |
-| Campaigns | `/campaign` | `GET /` (public) · `POST /` · `GET /my-campaigns` · `GET /my-participations` · `GET /:slug` (public) · `PATCH /:slug` · `DELETE /:slug` |
-| Campaign sub-resources | `/campaign/:slug` | `POST /join` · `DELETE /leave` · `GET /participation` (am I joined?) · `GET /participants` (creator or admin) · `GET /donations` (creator or admin) |
+| Campaigns | `/campaign` | `GET /` (public) · `POST /` · `GET /my-campaigns` · `GET /my-participations` · `GET /:slug` (public when active or closed) · `PATCH /:slug` · `DELETE /:slug` |
+| Campaign sub-resources | `/campaign/:slug` | `POST /join` · `DELETE /leave` · `GET /participation` (am I joined?) · `GET /participants` (creator or admin) · `GET /donations` (creator or admin) · `GET /payout-details` (creator or admin) |
 | Donations | `/donations` | `GET /me` · `GET /:id` · `GET /admin` (admin, moderator) |
 | Payments | `/payments` | `POST /create-order` · `POST /verify-payment` |
 | Webhook | `/webhooks/razorpay` | `POST` (signature-verified, raw body) |
 | Goods donations | `/goods-donations` | `POST /campaigns/:slug` · `GET /my` · `GET /campaigns/:slug` · `GET /:id` · `PATCH /:id` · `PATCH /:id/cancel` · `PATCH /:id/collect` |
 | Uploads | `/upload` | `POST /` (multipart field `image`) |
-| Admin: campaigns | `/admin/campaigns` | `GET /` `/active` `/pending` `/flagged` `/deleted` `/:id` · `PATCH /:id/approve` `/reject` `/flag` `/close` `/restore` · `DELETE /:id` |
+| Admin: campaigns | `/admin/campaigns` | `GET /` `/counts` `/pending` `/active` `/flagged` `/rejected` `/closed` `/deleted` `/:id` · `PATCH /:id/approve` `/reject` `/flag` `/reinstate` `/close` `/soft-delete` `/restore` · `DELETE /:id` (admin only) |
 | Admin: users | `/admin/users` | `GET /` `/deleted` `/:id` · `PATCH /:id/role` `/recover` · `DELETE /:id` |
 
-The listing endpoints accept `type`, `category`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`.
+The campaign lists accept `type`, `category`, `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
+
+`reject` and `flag` need a `reason` of 10 to 500 characters. A status change that isn't allowed, or that someone else made first, returns `409`.
 
 ## Getting started
 
@@ -213,6 +229,9 @@ Fill in `config.env`:
 ```env
 NODE_ENV=development
 PORT=8080
+
+# Requests allowed per visitor every 15 minutes (100 when empty). Raise it for development
+RATE_LIMIT_MAX=5000
 
 # MongoDB: <PASSWORD> in the URL is replaced with DATABASE_PWD at startup
 DATABASE=mongodb+srv://<user>:<PASSWORD>@<cluster>.mongodb.net/utthan
@@ -254,12 +273,18 @@ VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend;
 ### 4. Try it out
 
 1. Sign up through the UI, then create a campaign at `/create-campaign`. It starts as `pending`, and you can see it, edit it or delete it from the *My Campaigns* tab on your dashboard.
-2. Approve it so it appears in the public listing. There is no admin UI yet, so either use the helper script or call the admin API:
-```bash
-   node scripts/approveCampaign.js <campaign-slug>    # or: --all
-```
-3. Promote an account to admin by editing its `role` field in MongoDB (signup deliberately ignores any role in the request). After that, `PATCH /api/admin/campaigns/:id/approve` works.
+2. Promote another account to admin by editing its `role` field in MongoDB (signup deliberately ignores any role in the request).
+3. Sign in as that admin, open **Admin → Campaigns** and approve the campaign so it appears in the public listing.
 4. Sign in with a **second account** to try the supporter side: creators cannot donate to or join their own campaigns. Donate through Razorpay test mode, join a participation campaign, or pledge goods, then watch the activity appear on the dashboards of both accounts.
+
+### Running the tests
+
+```bash
+cd backend
+npm test                             # or one file: npm test -- lifecycle
+```
+
+The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
 ### Testing payments locally
 
@@ -275,6 +300,8 @@ VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend;
 - [x] RBAC middleware (user, moderator, admin)
 - [x] Campaign CRUD with slugs, ownership checks and soft delete
 - [x] Admin moderation endpoints and admin user management
+- [x] Campaign lifecycle with reasons, history and conflict handling
+- [x] Automated API tests
 - [x] Filtering, sorting, pagination and field limiting
 - [x] Razorpay orders, payment verification and webhook
 - [x] Goods donation flow
@@ -305,8 +332,9 @@ VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend;
 - [x] Dashboard: my campaigns (with manage dialog), my donations and pledges, participation
 - [x] Profile and account settings page
 - [ ] Dashboard notifications (tab is a placeholder)
-- [ ] Admin and moderator panel (route exists, page is a placeholder)
-- [ ] Role-based route guard for `/admin`
+- [x] Role-based route guard for `/admin`
+- [x] Campaign moderation panel for admins and moderators
+- [ ] User management page (placeholder)
 - [ ] Nearby-campaign map discovery
 - [ ] Live stats on the landing page (currently placeholder values)
 
@@ -318,7 +346,7 @@ VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend;
 
 ## Roadmap
 
-1. Finish the remaining core journeys: the admin and moderator panel, role-based route guarding, notifications and real landing-page stats.
+1. Finish the remaining core journeys: user management, notifications and real landing-page stats.
 2. Add nearby discovery and real-time progress.
 3. Add the AI features in this order: auto-tagger, trust scorer, personalized feed.
 4. Deploy, and publish API documentation.

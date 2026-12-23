@@ -13,6 +13,7 @@ import axiosClient from '@/api/axiosClient';
  *   page               — 1-indexed (default: 1)
  *   limit              — items per page, clamped to [1, 100] (default: 25)
  *   [field][gte|gt|lte|lt] — comparison operators
+ * Lists also return total and totalPages.
  */
 
 // ── Public (no auth required) ──────────────────────────────────
@@ -28,8 +29,9 @@ export function getCampaigns(params = {}) {
 }
 
 /**
- * Get a single campaign by slug (public).
- * Backend populates creator with name + email.
+ * Get a single campaign by slug. Active and closed campaigns are public;
+ * others are 404 unless you are the creator, a moderator or an admin.
+ * Backend populates creator with name only.
  */
 export function getCampaignBySlug(slug) {
   return axiosClient
@@ -61,7 +63,8 @@ export function createCampaign(data) {
  */
 /**
  * List the logged-in user's own campaigns (all statuses).
- * NOT paginated — returns the full array.
+ * NOT paginated — returns the full array. Each campaign also has
+ * hasPayoutDetails (fundraising) and moderationReason (rejected/flagged).
  * Response: { status, results, data: { campaigns } }
  */
 export function getMyCampaigns() {
@@ -72,7 +75,9 @@ export function getMyCampaigns() {
 
 /**
  * Update a campaign by slug.
- * Backend allows: title, description, category, coverImage, images, location.
+ * Backend allows: title, description, category, coverImage, images, location,
+ * payoutDetails. Key changes to a live campaign set it back to pending.
+ * Errors: 409 (flagged/closed, or it was moderated at the same moment)
  * Response: { status, data: { campaign } }
  */
 export function updateCampaign(slug, data) {

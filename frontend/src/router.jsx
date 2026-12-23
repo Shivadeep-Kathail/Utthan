@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { GlobalLayout } from '@/components/layout/GlobalLayout';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { GuestRoute } from '@/components/auth/GuestRoute';
@@ -14,7 +14,9 @@ import DashboardPage from '@/pages/DashboardPage';
 import ProfilePage from '@/pages/ProfilePage';
 import CreateCampaignPage from '@/pages/CreateCampaignPage';
 import EditCampaignPage from '@/pages/EditCampaignPage';
-import AdminPage from '@/pages/AdminPage';
+import AdminLayout from '@/pages/AdminPage';
+import AdminCampaignsPage from '@/pages/AdminCampaignsPage';
+import AdminUsersPage from '@/pages/AdminUsersPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 
 /**
@@ -24,7 +26,8 @@ import NotFoundPage from '@/pages/NotFoundPage';
  * - Public:    /, /campaigns, /campaigns/:slug
  * - Guest:     /login, /signup, /forgot-password (redirect if logged in)
  * - Public:    /reset-password/:token (user may not have a session)
- * - Protected: /dashboard, /profile, /create-campaign, /admin (must be logged in)
+ * - Protected: /dashboard, /profile, /create-campaign (must be logged in)
+ * - Admin:     /admin/* (must be admin or moderator; /admin/users is admin only)
  * - Catch-all: * → 404
  */
 const router = createBrowserRouter([
@@ -57,7 +60,25 @@ const router = createBrowserRouter([
           { path: 'profile', element: <ProfilePage /> },
           { path: 'create-campaign', element: <CreateCampaignPage /> },
           { path: 'campaigns/:slug/edit', element: <EditCampaignPage /> },
-          { path: 'admin', element: <AdminPage /> },
+        ],
+      },
+
+      // Admin routes (must be admin or moderator)
+      {
+        element: <ProtectedRoute allowedRoles={['admin', 'moderator']} />,
+        children: [
+          {
+            path: 'admin',
+            element: <AdminLayout />,
+            children: [
+              { index: true, element: <Navigate to="campaigns" replace /> },
+              { path: 'campaigns', element: <AdminCampaignsPage /> },
+              {
+                element: <ProtectedRoute allowedRoles={['admin']} />,
+                children: [{ path: 'users', element: <AdminUsersPage /> }],
+              },
+            ],
+          },
         ],
       },
 

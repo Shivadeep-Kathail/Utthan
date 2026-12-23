@@ -67,7 +67,9 @@ function Button({
           <Spinner size="sm" />
         </span>
       )}
-      <span className={cn(loading && "opacity-0")}>{children}</span>
+      <span className={cn("inline-flex items-center gap-1", loading && "opacity-0")}>
+        {children}
+      </span>
     </ButtonPrimitive>
   );
 }

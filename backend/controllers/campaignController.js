@@ -1,30 +1,115 @@
+const { isDeepStrictEqual } = require('util');
 const Campaign = require('../models/campaignModel');
 const AppError = require('../utils/appError');
 const ApiFeatures = require('../utils/apiFeatures');
 const filterObject = require('../utils/filterObj');
+const lifecycle = require('../services/campaignLifecycle');
+
+const PUBLIC_STATUSES = ['active', 'closed'];
+
+const LIST_OPTIONS = {
+  filter: ['type', 'category', 'status'],
+  range: ['amountNeeded', 'amountRaised', 'participantGoal', 'createdAt'],
+  sort: [
+    'createdAt',
+    'title',
+    'amountNeeded',
+    'amountRaised',
+    'participantGoal',
+    'participantCount',
+  ],
+  fields: [
+    'title',
+    'slug',
+    'creator',
+    'description',
+    'type',
+    'category',
+    'status',
+    'amountNeeded',
+    'amountRaised',
+    'participantGoal',
+    'participantCount',
+    'items',
+    'coverImage',
+    'images',
+    'location',
+    'createdAt',
+    'updatedAt',
+  ],
+};
+
+// Changing any of these on a live campaign sends it back for review
+const REVIEWED_FIELDS = [
+  'title',
+  'description',
+  'category',
+  'coverImage',
+  'images',
+];
+const EDITABLE_FIELDS = [...REVIEWED_FIELDS, 'location', 'payoutDetails'];
+
+// The goal each campaign type needs. Goals of other types are dropped.
+const TYPE_FIELDS = {
+  fundraising: ['amountNeeded', 'payoutDetails'],
+  participation: ['participantGoal'],
+  'goods-donation': ['items'],
+};
+
+// Internal fields that must never be in a response to a creator or visitor
+const PRIVATE_FIELDS = [
+  'payoutDetails',
+  'moderationHistory',
+  'isDeleted',
+  'deletedAt',
+  'deletedBy',
+];
+
+const toPublicCampaign = (campaign) => {
+  const result = campaign.toObject();
+  PRIVATE_FIELDS.forEach((field) => delete result[field]);
+  return result;
+};
+
+const toCreatorCampaign = (campaign) => ({
+  ...toPublicCampaign(campaign),
+  moderationReason: lifecycle.currentReason(campaign),
+});
 
 exports.createCampaign = async (req, res, next) => {
-  const data = { ...req.body };
-  delete data.creator;
-  delete data.status;
+  const type = req.body?.type ?? 'fundraising';
+  const data = filterObject(
+    req.body,
+    'title',
+    'description',
+    'category',
+    'coverImage',
+    'images',
+    'location',
+    ...(Object.hasOwn(TYPE_FIELDS, type) ? TYPE_FIELDS[type] : []),
+  );
 
-  // Reject payoutDetails for non-fundraising campaigns
-  if (data.type !== 'fundraising') {
-    delete data.payoutDetails;
+  if (type === 'goods-donation') {
+    if (!Array.isArray(data.items) || data.items.length === 0) {
+      return next(new AppError('Please list at least one item.', 400));
+    }
+    // "received" is left out: it only changes when pledges are collected
+    data.items = data.items.map((item) => ({
+      name: item?.name,
+      needed: item?.needed,
+    }));
   }
 
   const newCampaign = await Campaign.create({
     ...data,
+    type,
     creator: req.user.id,
   });
-
-  const responseObj = newCampaign.toObject();
-  delete responseObj.payoutDetails;
 
   res.status(201).json({
     status: 'success',
     data: {
-      campaign: responseObj,
+      campaign: toPublicCampaign(newCampaign),
     },
   });
 };
@@ -33,104 +118,178 @@ exports.getCampaign = async (req, res, next) => {
   const campaign = await Campaign.findOne({
     slug: req.params.slug,
     isDeleted: false,
-  }).populate('creator', 'name email');
-  if (!campaign) {
+  }).populate('creator', 'name');
+
+  // Until it is approved, and while it is flagged or rejected, a campaign is
+  // only visible to its creator and the moderation team.
+  const canSeeHidden =
+    ['admin', 'moderator'].includes(req.user?.role) ||
+    (req.user && campaign?.creator?._id.equals(req.user.id));
+  if (
+    !campaign ||
+    !(PUBLIC_STATUSES.includes(campaign.status) || canSeeHidden)
+  ) {
     return next(new AppError('No campaign found', 404));
   }
 
   res.status(200).json({
     status: 'success',
     data: {
-      campaign,
+      campaign: toPublicCampaign(campaign),
     },
   });
 };
 
 exports.getMyCampaigns = async (req, res, next) => {
-  const campaigns = await Campaign.find({
-    creator: req.user.id,
-    isDeleted: false,
-  });
+  const mine = { creator: req.user.id, isDeleted: false };
+  const [campaigns, withPayoutDetails] = await Promise.all([
+    Campaign.find(mine).select('+moderationHistory').sort('-createdAt'),
+    // Only the ids are read, so bank details never leave the database here
+    Campaign.distinct('_id', {
+      ...mine,
+      'payoutDetails.method': { $exists: true },
+    }),
+  ]);
+  const hasPayoutDetails = new Set(withPayoutDetails.map(String));
 
   res.status(200).json({
     status: 'success',
     results: campaigns.length,
     data: {
-      campaigns,
+      campaigns: campaigns.map((campaign) => ({
+        ...toCreatorCampaign(campaign),
+        ...(campaign.type === 'fundraising' && {
+          hasPayoutDetails: hasPayoutDetails.has(campaign._id.toString()),
+        }),
+      })),
     },
   });
 };
 
 exports.getAllCampaigns = async (req, res, next) => {
-  const features = new ApiFeatures(
+  const { rows, paging } = await new ApiFeatures(
     Campaign.find({
       isDeleted: false,
-      status: { $in: ['active', 'closed'] },
+      status: { $in: PUBLIC_STATUSES },
     }).populate('creator', 'name'),
     req.query,
-  )
-    .filter()
-    .sort()
-    .limitFields()
-    .paginate();
+    LIST_OPTIONS,
+  ).run();
 
-  const campaigns = await features.query;
   res.status(200).json({
     status: 'success',
-    results: campaigns.length,
-    page: features.page,
+    ...paging,
     data: {
-      campaigns,
+      campaigns: rows.map(toPublicCampaign),
     },
   });
+};
+
+const isUnchanged = (campaign, field, value) => {
+  const current = campaign.toObject()[field];
+  if (field === 'payoutDetails') return false; // not loaded, so can't compare
+  if (field === 'location') {
+    return ['address', 'coordinates'].every((key) =>
+      isDeepStrictEqual(current?.[key], value[key]),
+    );
+  }
+  return isDeepStrictEqual(
+    current,
+    typeof value === 'string' ? value.trim() : value,
+  );
 };
 
 exports.updateCampaign = async (req, res, next) => {
   const campaign = await Campaign.findOne({
     slug: req.params.slug,
     isDeleted: false,
-  });
+  }).select('+moderationHistory');
   if (!campaign) {
     return next(new AppError('No Campaign found!', 404));
   }
-  if (
-    campaign.creator.toString() !== req.user.id &&
-    req.user.role !== 'admin'
-  ) {
+
+  const isCreator = campaign.creator.equals(req.user.id);
+  if (!isCreator && req.user.role !== 'admin') {
     return next(new AppError('Permission to update campaign denied!', 403));
   }
 
-  const filteredBody = filterObject(
-    req.body,
-    'title',
-    'description',
-    'category',
-    'coverImage',
-    'images',
-    'location',
-    'payoutDetails',
-  );
-
+  const filteredBody = filterObject(req.body, ...EDITABLE_FIELDS);
   // Only allow payoutDetails updates for fundraising campaigns
   if (campaign.type !== 'fundraising') {
     delete filteredBody.payoutDetails;
   }
-
   if (Object.keys(filteredBody).length === 0) {
     return next(new AppError('No valid fields provided for update.', 422));
   }
+  for (const field of ['location', 'payoutDetails']) {
+    const value = filteredBody[field];
+    if (value !== undefined && (value === null || typeof value !== 'object')) {
+      return next(new AppError(`Invalid ${field}.`, 400));
+    }
+  }
 
-  // Aternative for making another query with findByIdAndUpdate
-  Object.assign(campaign, filteredBody);
-  await campaign.save();
+  // The edit form sends every field, so work out what really changed
+  const changed = Object.keys(filteredBody).filter(
+    (field) => !isUnchanged(campaign, field, filteredBody[field]),
+  );
+  const { status } = campaign;
 
-  const responseObj = campaign.toObject();
-  delete responseObj.payoutDetails;
+  if (
+    isCreator &&
+    ['flagged', 'closed'].includes(status) &&
+    changed.some((field) => field !== 'payoutDetails')
+  ) {
+    return next(
+      new AppError(
+        `Only payout details can be changed on a ${status} campaign.`,
+        409,
+      ),
+    );
+  }
+
+  changed.forEach((field) => campaign.set(field, filteredBody[field]));
+
+  let action = null;
+  if (!isCreator) {
+    if (changed.length > 0) action = 'edit';
+  } else if (status === 'rejected') {
+    action = 'resubmit';
+    campaign.status = 'pending';
+  } else if (
+    status === 'active' &&
+    changed.some((field) => REVIEWED_FIELDS.includes(field))
+  ) {
+    action = 'edit';
+    campaign.status = 'pending';
+  }
+  if (action) {
+    campaign.moderationHistory.push({
+      action,
+      from: status,
+      to: campaign.status,
+      by: req.user.id,
+    });
+  }
+
+  // Save only if nobody moderated the campaign in the meantime. Otherwise an
+  // edit could slip into a campaign that was approved a moment ago.
+  campaign.$where = { status, isDeleted: false };
+  try {
+    await campaign.save();
+  } catch (err) {
+    if (err.name !== 'DocumentNotFoundError') throw err;
+    return next(
+      new AppError(
+        'This campaign was just reviewed. Reload it and try again.',
+        409,
+      ),
+    );
+  }
 
   res.status(200).json({
     status: 'success',
     data: {
-      campaign: responseObj,
+      campaign: toCreatorCampaign(campaign),
     },
   });
 };
@@ -143,30 +302,24 @@ exports.deleteCampaign = async (req, res, next) => {
   if (!campaign) {
     return next(new AppError('No Campaign found!', 404));
   }
-  if (campaign.creator.toString() !== req.user.id) {
+  if (!campaign.creator.equals(req.user.id)) {
     return next(
       new AppError('Only the campaign creator can delete this campaign.', 403),
     );
   }
 
-  campaign.isDeleted = true;
-  campaign.deletedAt = new Date();
-  campaign.deletedBy = req.user.id;
-  await campaign.save();
+  await lifecycle.softDelete(campaign._id, req.user.id);
 
-  res.status(204).json({
-    status: 'success',
-    data: null,
-  });
+  res.status(204).end();
 };
 
 exports.getPayoutDetails = async (req, res, next) => {
   const campaign = await Campaign.findOne({
     slug: req.params.slug,
-    isDeleted: false,
   }).select('+payoutDetails');
 
-  if (!campaign) {
+  // Admins can still review the details of a deleted campaign
+  if (!campaign || (campaign.isDeleted && req.user.role !== 'admin')) {
     return next(new AppError('No campaign found', 404));
   }
 

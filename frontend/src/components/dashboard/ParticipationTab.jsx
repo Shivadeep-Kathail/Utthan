@@ -172,6 +172,8 @@ function ParticipationTab() {
             const campaign = participation.campaign;
             const hasValidCampaign = campaign?.title && campaign?.slug;
 
+            const isPublic = ['active', 'closed'].includes(campaign?.status);
+
             const statusCfg = hasValidCampaign
               ? STATUS_CONFIG[campaign.status] ?? STATUS_CONFIG.pending
               : null;
@@ -179,7 +181,10 @@ function ParticipationTab() {
             return (
               <article key={participation._id} className="donations-row">
                 <div className="donations-row-main">
-                  {hasValidCampaign ? (
+                  {hasValidCampaign && !isPublic ? (
+                    // Its page is hidden while it is reviewed, so don't link to it
+                    <span>{campaign.title}</span>
+                  ) : hasValidCampaign ? (
                     <Link
                       to={`/campaigns/${campaign.slug}`}
                       className="donations-campaign-link"

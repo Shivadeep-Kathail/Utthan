@@ -60,27 +60,41 @@ exports.getMyDonations = async (req, res, next) => {
   });
 };
 
-exports.getAllDonations = async (req, res, next) => {
-  const features = new ApiFeatures(
+exports.getAllDonations = async (req, res) => {
+  const { rows, paging } = await new ApiFeatures(
     Donation.find().populate('donor', 'name email').populate({
       path: 'campaign',
       select: 'title status isDeleted',
     }),
     req.query,
-  )
-    .filter()
-    .sort()
-    .limitFields()
-    .paginate();
-
-  const donations = await features.query;
+    {
+      filter: ['status', 'campaign', 'donor'],
+      range: ['amount', 'createdAt', 'paidAt'],
+      sort: ['createdAt', 'amount', 'paidAt', 'status'],
+      fields: [
+        'donor',
+        'campaign',
+        'amount',
+        'currency',
+        'status',
+        'paidAt',
+        'razorpayOrderId',
+        'razorpayPaymentId',
+        'receipt',
+        'paymentMethod',
+        'isAnonymous',
+        'failureReason',
+        'createdAt',
+        'updatedAt',
+      ],
+    },
+  ).run();
 
   res.status(200).json({
     status: 'success',
-    results: donations.length,
-    page: features.page,
+    ...paging,
     data: {
-      donations,
+      donations: rows,
     },
   });
 };

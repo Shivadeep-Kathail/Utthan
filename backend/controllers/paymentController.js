@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const Campaign = require('../models/campaignModel');
 const Donation = require('../models/donationModel');
 const AppError = require('../utils/appError');
+const lifecycle = require('../services/campaignLifecycle');
 
 exports.createOrder = async (req, res, next) => {
   const { campaign, amount } = req.body;
@@ -100,10 +101,7 @@ exports.verifyPayment = async (req, res, next) => {
   if (!campaign) {
     return next(new AppError('Campaign not found.', 404));
   }
-  if (campaign.amountRaised >= campaign.amountNeeded) {
-    campaign.status = 'closed';
-    await campaign.save();
-  }
+  await lifecycle.closeIfFunded(campaign._id);
 
   res.status(200).json({
     status: 'success',
@@ -181,10 +179,7 @@ exports.webhook = async (req, res, next) => {
       if (!campaign) {
         return next(new AppError('Campaign not found.', 404));
       }
-      if (campaign.amountRaised >= campaign.amountNeeded) {
-        campaign.status = 'closed';
-        await campaign.save();
-      }
+      await lifecycle.closeIfFunded(campaign._id);
       break;
     }
 

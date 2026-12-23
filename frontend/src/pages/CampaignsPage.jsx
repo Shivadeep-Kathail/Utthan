@@ -100,7 +100,7 @@ function CampaignsPage() {
       const res = await campaignsApi.getCampaigns(params);
       const items = res.data?.campaigns ?? [];
       setCampaigns(items);
-      setHasMore(items.length >= PAGE_LIMIT);
+      setHasMore(page < res.totalPages);
     } catch (err) {
       setError(err);
       setCampaigns([]);
@@ -147,7 +147,7 @@ function CampaignsPage() {
           />
 
           {/* Type filter */}
-          <Select value={type} onValueChange={(val) => updateParam('type', val)}>
+          <Select items={TYPE_OPTIONS} value={type} onValueChange={(val) => updateParam('type', val)}>
             <SelectTrigger className="campaigns-select-trigger" aria-label="Filter by type">
               <SelectValue placeholder="All types" />
             </SelectTrigger>
@@ -162,6 +162,7 @@ function CampaignsPage() {
 
           {/* Category filter */}
           <Select
+            items={CATEGORY_OPTIONS}
             value={category}
             onValueChange={(val) => updateParam('category', val)}
           >
@@ -178,7 +179,7 @@ function CampaignsPage() {
           </Select>
 
           {/* Sort */}
-          <Select value={sort} onValueChange={(val) => updateParam('sort', val)}>
+          <Select items={SORT_OPTIONS} value={sort} onValueChange={(val) => updateParam('sort', val)}>
             <SelectTrigger className="campaigns-select-trigger" aria-label="Sort campaigns">
               <SelectValue />
             </SelectTrigger>

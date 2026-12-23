@@ -60,8 +60,10 @@ function AuthProvider({ children }) {
 
   const logoutAction = useCallback(async () => {
     await authApi.logout();
+    // Leave the page first. Otherwise a protected page redirects to /login and
+    // remembers itself as the place to return to for whoever logs in next.
+    await navigate('/', { replace: true, flushSync: true });
     setUser(null);
-    navigate('/', { replace: true });
   }, [navigate]);
 
   const refetch = useCallback(async () => {

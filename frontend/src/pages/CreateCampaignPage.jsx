@@ -41,7 +41,7 @@ function CreateCampaignPage() {
     <section className="create-campaign-page">
       {/* Header */}
       <div className="create-campaign-header">
-        <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
           <PenLine className="size-5 text-primary" aria-hidden="true" />
         </div>
         <div>

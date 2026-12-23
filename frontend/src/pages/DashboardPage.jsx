@@ -23,7 +23,7 @@ function DashboardPage() {
     <section className="space-y-6 py-8">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
           <LayoutDashboard className="size-5 text-primary" aria-hidden="true" />
         </div>
         <div>
@@ -38,24 +38,27 @@ function DashboardPage() {
 
       {/* Tabbed content */}
       <Tabs defaultValue="campaigns">
-        <TabsList>
-          <TabsTrigger value="campaigns">
-            <Megaphone className="size-4" data-icon="inline-start" aria-hidden="true" />
-            My Campaigns
-          </TabsTrigger>
-          <TabsTrigger value="donations">
-            <Heart className="size-4" data-icon="inline-start" aria-hidden="true" />
-            My Donations
-          </TabsTrigger>
-          <TabsTrigger value="participation">
-            <Users className="size-4" data-icon="inline-start" aria-hidden="true" />
-            Participation
-          </TabsTrigger>
-          <TabsTrigger value="notifications">
-            <Bell className="size-4" data-icon="inline-start" aria-hidden="true" />
-            Notifications
-          </TabsTrigger>
-        </TabsList>
+        {/* Scrolls sideways on phones, where the tabs don't fit */}
+        <div className="overflow-x-auto pb-1">
+          <TabsList>
+            <TabsTrigger value="campaigns">
+              <Megaphone className="size-4" data-icon="inline-start" aria-hidden="true" />
+              My Campaigns
+            </TabsTrigger>
+            <TabsTrigger value="donations">
+              <Heart className="size-4" data-icon="inline-start" aria-hidden="true" />
+              My Donations
+            </TabsTrigger>
+            <TabsTrigger value="participation">
+              <Users className="size-4" data-icon="inline-start" aria-hidden="true" />
+              Participation
+            </TabsTrigger>
+            <TabsTrigger value="notifications">
+              <Bell className="size-4" data-icon="inline-start" aria-hidden="true" />
+              Notifications
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="campaigns">
           <MyCampaignsTab />

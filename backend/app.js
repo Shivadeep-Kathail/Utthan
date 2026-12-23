@@ -48,7 +48,7 @@ app.set('query parser', 'extended');
 
 const apiLimiter = rateLimiter({
   windowMs: 15 * 60 * 1000,
-  limit: 100,
+  limit: Number(process.env.RATE_LIMIT_MAX) || 100,
 });
 
 app.use('/api', apiLimiter);
