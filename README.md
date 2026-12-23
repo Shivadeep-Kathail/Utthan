@@ -330,7 +330,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Twenty-six browser tests cover the main journeys: signing up, creating and approving a campaign, also when the address search is down or the creator's account is deactivated, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Twenty-seven browser tests cover the main journeys: signing up, creating and approving a campaign, also when the address search is down or the creator's account is deactivated, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend

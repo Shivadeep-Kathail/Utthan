@@ -33,7 +33,16 @@ const SAVE_NOTES = {
 };
 
 /**
- * EditCampaignPage — edit an existing campaign.
+ * Starts afresh for every campaign. The form only reads its values once, so
+ * otherwise it could show one campaign and save it as another.
+ */
+function EditCampaignPage() {
+  const { slug } = useParams();
+  return <EditCampaign key={slug} slug={slug} />;
+}
+
+/**
+ * EditCampaign — edit an existing campaign.
  *
  * Uses the shared CampaignForm component in "edit" mode.
  * Fetches the campaign data by slug, pre-fills the form,
@@ -49,8 +58,7 @@ const SAVE_NOTES = {
  *   flagged, closed   — payout details only (fundraising)
  * Admins editing someone else's campaign don't trigger a review.
  */
-function EditCampaignPage() {
-  const { slug } = useParams();
+function EditCampaign({ slug }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [campaign, setCampaign] = useState(null);

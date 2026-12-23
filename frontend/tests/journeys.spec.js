@@ -1,5 +1,5 @@
 import {
-  API, expect, logIn, moderate, openCampaign, openCreator, PASSWORD, test,
+  API, createCampaign, expect, logIn, moderate, openCampaign, openCreator, PASSWORD, test,
 } from './helpers.js';
 
 const PHOTO = {
@@ -232,7 +232,8 @@ test('the home page shows real numbers, or none', async ({ openAs }) => {
   await expect(numbers).toHaveCount(0);
 });
 
-// Last, because 'create a campaign and approve it' counts what awaits review
+// These two are last, because 'create a campaign and approve it' counts what
+// awaits review
 test('a campaign stays hidden while its creator is deactivated', async ({ openAs }) => {
   const title = 'Trees along the road';
   const [moderator, admin] = await Promise.all(['moderator', 'admin'].map(openAs));
@@ -252,4 +253,38 @@ test('a campaign stays hidden while its creator is deactivated', async ({ openAs
   const dialog = moderator.getByRole('dialog');
   await expect(dialog.getByText(/until an admin recovers the account/)).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Reinstate' })).toHaveCount(0);
+});
+
+test('going back to another edit page shows and saves that campaign', async ({ openAs }) => {
+  const { page, campaign: books } = await openCreator(
+    openAs, 'Creator of two', 'Books for the school', 'fundraising',
+  );
+  const lamps = await createCampaign(page, 'Lamps for the school', 'fundraising', {
+    payoutDetails: { method: 'upi', upiId: 'lamps@testbank' },
+  });
+  const title = page.getByLabel('Campaign Title');
+
+  await page.goto('/dashboard');
+  await page.getByRole('link', { name: `Edit ${books.title}` }).click();
+  await expect(title).toHaveValue(books.title);
+  await page.getByRole('link', { name: 'Dashboard' }).click();
+  await page.getByRole('link', { name: `Edit ${lamps.title}` }).click();
+  await expect(title).toHaveValue(lamps.title);
+
+  // Two pages back at once, straight from one edit page to the other
+  await page.evaluate(() => window.history.go(-2));
+  await expect(page).toHaveURL(`/campaigns/${books.slug}/edit`);
+  await expect(title).toHaveValue(books.title);
+  await expect(page.getByLabel('UPI ID')).toHaveValue('creator@testbank');
+
+  await page.getByLabel('Description').fill('Books for every child in the school. '.repeat(3));
+  await page.getByRole('button', { name: /save/i }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(books.title);
+
+  const readPayout = async ({ slug }) => {
+    const res = await page.request.get(`${API}/campaign/${slug}/payout-details`);
+    return (await res.json()).data.payoutDetails.upiId;
+  };
+  expect(await readPayout(books)).toBe('creator@testbank');
+  expect(await readPayout(lamps)).toBe('lamps@testbank');
 });

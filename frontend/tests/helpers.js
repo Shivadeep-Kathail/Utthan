@@ -108,6 +108,24 @@ const TYPES = {
   'goods-donation': { items: [{ name: 'Rice', needed: 10 }] },
 };
 
+/** Create a campaign as the person logged in on this page. Returns it. */
+export async function createCampaign(page, title, type, fields = {}) {
+  const created = await page.request.post(`${API}/campaign`, {
+    data: {
+      title,
+      description: 'A description that is long enough. '.repeat(3),
+      type,
+      category: 'education',
+      coverImage: 'https://example.com/cover.png',
+      location: { type: 'Point', coordinates: [77.2, 28.6], address: 'Delhi' },
+      ...TYPES[type],
+      ...fields,
+    },
+  });
+  expect(created.status()).toBe(201);
+  return (await created.json()).data.campaign;
+}
+
 /**
  * Sign up someone only this test uses, with a campaign that is waiting for
  * review.
@@ -123,20 +141,9 @@ export async function openCreator(openAs, name, title, type = 'participation') {
       passwordConfirm: PASSWORD,
     },
   });
-  const created = await page.request.post(`${API}/campaign`, {
-    data: {
-      title,
-      description: 'A description that is long enough. '.repeat(3),
-      type,
-      category: 'education',
-      coverImage: 'https://example.com/cover.png',
-      location: { type: 'Point', coordinates: [77.2, 28.6], address: 'Delhi' },
-      ...TYPES[type],
-    },
-  });
-  expect(created.status()).toBe(201);
+  const campaign = await createCampaign(page, title, type);
   await page.goto('/');
-  return { page, campaign: (await created.json()).data.campaign };
+  return { page, campaign };
 }
 
 /** What a moderator does with a campaign: approve, close, … */
