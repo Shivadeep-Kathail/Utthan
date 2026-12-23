@@ -37,7 +37,7 @@ Every architectural decision in this project is deliberate and documented below,
 
 **Working today**
 
-- **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use token), profile update, password change and account deletion. Changing the password logs out every other device, and a session that ends sends you to login and back to the same page
+- **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use token), profile update, password change and account deletion. Changing the password logs out every other device, and a session that ends sends you to login and back to the same page. When the server can't say who is logged in, pages offer to try again instead of asking for a login. "Forgot password" answers the same, and just as fast, with and without an account
 - **Roles:** `user`, `moderator` and `admin`, enforced with composable middleware
 - **Campaigns:** three types on one model, ten categories, cover image plus gallery, GeoJSON location with address, SEO-friendly slug URLs, soft delete with owner and admin permissions
 - **Moderation:** new campaigns start as `pending` and go through an admin/moderator approval workflow (approve, reject, flag, reinstate, close, restore). Rejecting or flagging needs a reason, which the creator sees, and every change is recorded with who made it and when
@@ -59,7 +59,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected in either place. The dashboard says how many are waiting
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
-- **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, signup and password reset), request size limits, centralized error handling, and an input check that refuses database operators and repeated parameters. Text is stored exactly as typed, and React escapes it when it is shown
+- **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, signup and password reset), request size limits, centralized error handling, maximum lengths, and an input check that refuses database operators and repeated parameters. Text is stored exactly as typed, and React escapes it when it is shown
 - **UI:** responsive, light and dark themes, keyboard use and readable contrast (WCAG AA), and an error screen instead of a blank page. Each page's code is downloaded only when it is opened
 
 **In progress and planned**
@@ -330,7 +330,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Twenty-seven browser tests cover the main journeys: signing up, creating and approving a campaign, also when the address search is down or the creator's account is deactivated, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Thirty-one browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down or the creator's account is deactivated, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend

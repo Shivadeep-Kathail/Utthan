@@ -86,6 +86,91 @@ describe('text is stored exactly as it was typed', () => {
   });
 });
 
+describe('text that is too long', () => {
+  const NAME = 'n'.repeat(100);
+  const ADDRESS = 'a'.repeat(500);
+  const at = (address) => ({
+    location: { type: 'Point', coordinates: [79, 21], address },
+  });
+  const inOneDay = new Date(Date.now() + 864e5).toISOString();
+
+  const expectTooLong = (res) => {
+    assert.equal(res.status, 400, res.text);
+    assert.match(res.json.message, /at most (100|500) characters/);
+  };
+
+  test('is refused in names and addresses, up to the limit it is not', async () => {
+    const user = await t.makeUser();
+    const donor = await t.makeUser();
+    const create = (fields) =>
+      t.request('POST', '/campaign', {
+        as: user,
+        body: t.campaignBody(fields),
+      });
+    const goods = (name) => ({
+      type: 'goods-donation',
+      items: [{ name, needed: 5 }],
+    });
+    const bank = (accountHolderName) => ({
+      payoutDetails: {
+        method: 'bank',
+        accountHolderName,
+        accountNumber: '123456789',
+        ifsc: 'HDFC0001234',
+      },
+    });
+    const rename = (name) =>
+      t.request('PATCH', '/users/updateMe', { as: user, body: { name } });
+
+    assert.equal((await rename(NAME)).status, 200);
+    expectTooLong(await rename(`${NAME}n`));
+    for (const [fits, tooLong] of [
+      [at(ADDRESS), at(`${ADDRESS}a`)],
+      [goods(NAME), goods(`${NAME}n`)],
+      [bank(NAME), bank(`${NAME}n`)],
+    ]) {
+      const res = await create(fits);
+      assert.equal(res.status, 201, res.text);
+      expectTooLong(await create(tooLong));
+    }
+
+    const campaign = await t.makeCampaign(user, goods('Rice'));
+    const pledge = (address) => ({
+      as: donor,
+      body: {
+        items: [{ item: 'Rice', quantity: 1 }],
+        address,
+        preferredCollectionDate: inOneDay,
+      },
+    });
+    const path = `/goods-donations/campaigns/${campaign.slug}`;
+    expectTooLong(await t.request('POST', path, pledge(`${ADDRESS}a`)));
+    const res = await t.request('POST', path, pledge(ADDRESS));
+    assert.equal(res.status, 201, res.text);
+  });
+
+  test('from before these limits does not stop other changes', async () => {
+    const user = await t.makeUser('user', { name: `${NAME}${NAME}` });
+    const phone = await t.request('PATCH', '/users/updateMe', {
+      as: user,
+      body: { name: `${NAME}${NAME}`, phone: 9876543210 },
+    });
+    assert.equal(phone.status, 200, phone.text);
+
+    const campaign = await t.makeCampaign(user, { status: 'pending' });
+    const long = at(`${ADDRESS}${ADDRESS}`);
+    await t.Campaign.collection.updateOne(
+      { _id: campaign._id },
+      { $set: long },
+    );
+    const edited = await t.request('PATCH', `/campaign/${campaign.slug}`, {
+      as: user,
+      body: { title: 'Another title for this', ...long },
+    });
+    assert.equal(edited.status, 200, edited.text);
+  });
+});
+
 describe('passwords with characters that used to be changed', () => {
   test('a new account can log in, and only with the exact password', async () => {
     const password = 'pa$$<word>1';

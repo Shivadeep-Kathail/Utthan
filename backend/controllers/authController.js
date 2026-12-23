@@ -3,6 +3,7 @@ const FRONTEND_URL = require('../config/frontendUrl');
 const User = require('../models/userModel');
 const live = require('../services/live');
 const { sendEmail } = require('../utils/email');
+const safely = require('../utils/safely');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
@@ -98,21 +99,8 @@ exports.updatePassword = async (req, res, next) => {
   sendToken(user, 200, res);
 };
 
-exports.forgotPassword = async (req, res, next) => {
-  const email = req.body?.email;
-  if (!isText(email)) {
-    return next(new AppError('Please provide your email address.', 400));
-  }
-
-  const user = await User.findOne({ email, ...User.ACTIVE });
-  if (!user) {
-    return res.status(200).json({
-      status: 'success',
-      message:
-        'If an account exists with the provided email, a password reset link has been sent.',
-    });
-  }
-
+/** The link works once, for 10 minutes. */
+const sendResetLink = safely('Password reset email', async (user) => {
   const resetToken = user.createPasswordResetToken();
   await user.save({ validateBeforeSave: false });
 
@@ -123,28 +111,29 @@ exports.forgotPassword = async (req, res, next) => {
     "If you didn't ask for this, ignore this email. Your password stays the same.",
   ].join('\n\n');
 
-  try {
-    await sendEmail({
-      email: user.email,
-      subject: 'Reset your Utthan password',
-      message,
-    });
+  await sendEmail({
+    email: user.email,
+    subject: 'Reset your Utthan password',
+    message,
+  });
+});
 
-    res.status(200).json({
-      status: 'success',
-      message:
-        'If an account exists with the provided email, a password reset link has been sent.',
-    });
-  } catch (err) {
-    console.log(err);
-    user.passwordResetToken = undefined;
-    user.passwordResetTokenExpiry = undefined;
-    await user.save({ validateBeforeSave: false });
-
-    return next(
-      new AppError('Error sending reset email. Please try again later.', 500),
-    );
+exports.forgotPassword = async (req, res, next) => {
+  const email = req.body?.email;
+  if (!isText(email)) {
+    return next(new AppError('Please provide your email address.', 400));
   }
+
+  const user = await User.findOne({ email, ...User.ACTIVE });
+
+  // The answer must not show whether there is an account. So it is the same,
+  // and just as fast: the email is sent afterwards, and errors are only logged.
+  res.status(200).json({
+    status: 'success',
+    message:
+      'If an account exists with the provided email, a password reset link has been sent.',
+  });
+  if (user) await sendResetLink(user);
 };
 
 exports.resetPassword = async (req, res, next) => {

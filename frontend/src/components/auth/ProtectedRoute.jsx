@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { PageError } from '@/components/feedback/PageError';
 import { PageSpinner } from '@/components/feedback/PageSpinner';
 import { NotAuthorizedPage } from '@/pages/NotAuthorizedPage';
 
@@ -7,6 +8,7 @@ import { NotAuthorizedPage } from '@/pages/NotAuthorizedPage';
  * Route guard that requires authentication and optionally role.
  *
  * - While AuthContext is hydrating → show full-page spinner.
+ * - If we couldn't find out who is logged in → show the error, with a retry.
  * - If unauthenticated → redirect to /login with the current path
  *   stored in location.state.from (for redirect-after-login).
  * - If authenticated but wrong role → show "Not authorized" page.
@@ -16,13 +18,17 @@ import { NotAuthorizedPage } from '@/pages/NotAuthorizedPage';
  * role restrictions on every API call.
  */
 function ProtectedRoute({ allowedRoles }) {
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading, sessionError, retrySession } = useAuth();
   const location = useLocation();
   // Handed on, because every <Outlet> starts a new context
   const context = useOutletContext();
 
   if (isLoading) {
     return <PageSpinner message="Checking authentication…" />;
+  }
+
+  if (!isAuthenticated && sessionError) {
+    return <PageError error={sessionError} onRetry={retrySession} />;
   }
 
   if (!isAuthenticated) {

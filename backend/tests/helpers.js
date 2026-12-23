@@ -49,11 +49,11 @@ razorpay.orders.create = async (order) => ({
   ...order,
 });
 
-// Emails are collected here instead of being sent.
+// Emails are collected here instead of being sent. A test can replace
+// `mail.deliver` to act like a mail server that is down.
 const emails = [];
-require('../utils/email').sendEmail = async (message) => {
-  emails.push(message);
-};
+const mail = { deliver: async (message) => emails.push(message) };
+require('../utils/email').sendEmail = (message) => mail.deliver(message);
 
 const app = require('../app');
 const live = require('../services/live');
@@ -135,6 +135,17 @@ const signUp = async (name, fields = {}) => {
 
 const login = (email, password = PASSWORD) =>
   request('POST', '/users/login', { body: { email, password } });
+
+/** Emails are sent after the answer, so wait for the one to this address. */
+const emailTo = async (address) => {
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const found = emails.findLast(({ email }) => email === address);
+    if (found) return found;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`No email to ${address}.`);
+};
 
 /** A valid request body for creating a campaign. */
 const campaignBody = (fields = {}) => {
@@ -305,6 +316,8 @@ module.exports = {
   getIo: () => io,
   open,
   emails,
+  emailTo,
+  mail,
   PASSWORD,
   makeCampaign,
   campaignBody,

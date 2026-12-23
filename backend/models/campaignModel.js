@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { isImageAddress } = require('../utils/images');
+const { ADDRESS, NAME, maxLength } = require('../utils/maxLength');
 const { createSlug } = require('../utils/slug');
 const whenChanged = require('../utils/whenChanged');
 
@@ -13,7 +14,11 @@ const payoutDetailsSchema = new mongoose.Schema(
       required: [true, 'Payout method is required'],
     },
     upiId: { type: String, trim: true },
-    accountHolderName: { type: String, trim: true },
+    accountHolderName: {
+      type: String,
+      trim: true,
+      validate: maxLength('accountHolderName', 'The account holder name', NAME),
+    },
     accountNumber: { type: String, trim: true },
     ifsc: { type: String, trim: true, uppercase: true },
   },
@@ -130,6 +135,7 @@ const campaignSchema = new mongoose.Schema(
             type: String,
             required: true,
             trim: true,
+            validate: maxLength('name', 'The name of an item', NAME),
           },
           needed: {
             type: Number,
@@ -229,9 +235,15 @@ const campaignSchema = new mongoose.Schema(
       address: {
         type: String,
         required: [true, 'A Campaign must have an address'],
+        validate: maxLength('location.address', 'The address', ADDRESS),
       },
       description: {
         type: String,
+        validate: maxLength(
+          'location.description',
+          'The description of the location',
+          ADDRESS,
+        ),
       },
     },
     isDeleted: {

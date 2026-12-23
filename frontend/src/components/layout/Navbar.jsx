@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
+import { toast } from 'sonner';
 import { Menu, X, Sun, Moon, LogOut } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -33,7 +34,11 @@ function Navbar() {
 
   const handleLogout = async () => {
     closeMobileMenu();
-    await logout();
+    try {
+      await logout();
+    } catch (err) {
+      toast.error(`You are still logged in. ${err.message}`);
+    }
   };
 
   const isAdmin = user?.role === 'admin' || user?.role === 'moderator';

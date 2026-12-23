@@ -10,17 +10,21 @@ import * as authApi from '@/api/auth.api';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 
+// Ten digits, written with or without spaces, dashes and the code of India
+const PHONE = /^(?:\+?91|0)?([1-9]\d{9})$/;
+
 const profileSchema = z.object({
   name: z.string().min(1, 'Name is required').max(100, 'Name is too long'),
   phone: z
     .string()
-    .transform((v) => v.replace(/\D/g, ''))
-    .pipe(
-      z.string().refine(
-        (v) => v.length === 0 || v.length === 10,
-        'Phone number must be exactly 10 digits',
-      ),
-    ),
+    .transform((v) => v.replace(/[\s().-]/g, ''))
+    .refine((v) => v === '' || PHONE.test(v), 'Enter a 10-digit phone number')
+    .transform((v) => v.replace(PHONE, '$1')),
+});
+
+const toFormValues = (user) => ({
+  name: user?.name ?? '',
+  phone: user?.phone?.toString() ?? '',
 });
 
 /**
@@ -38,21 +42,15 @@ function UpdateProfileForm() {
     formState: { errors, isDirty },
   } = useForm({
     resolver: zodResolver(profileSchema),
-    defaultValues: {
-      name: user?.name ?? '',
-      phone: user?.phone?.toString() ?? '',
-    },
+    defaultValues: toFormValues(user),
   });
 
-  // Reset form when user changes (e.g. after refetch)
+  // Show a name or number that was changed elsewhere. The user is also loaded
+  // again after other changes, and those must not undo what is being typed.
+  const { name, phone } = toFormValues(user);
   useEffect(() => {
-    if (user) {
-      reset({
-        name: user.name ?? '',
-        phone: user.phone?.toString() ?? '',
-      });
-    }
-  }, [user, reset]);
+    reset({ name, phone });
+  }, [name, phone, reset]);
 
   const onSubmit = async (data) => {
     setIsSubmitting(true);
@@ -62,6 +60,7 @@ function UpdateProfileForm() {
         phone: data.phone ? Number(data.phone) : null, // null removes it
       });
       setUser(res.data.user);
+      reset(toFormValues(res.data.user));
       toast.success('Profile updated');
     } catch (err) {
       toast.error(err.message);

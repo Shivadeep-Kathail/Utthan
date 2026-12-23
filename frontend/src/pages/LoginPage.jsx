@@ -133,7 +133,7 @@ function LoginPage() {
             </Button>
             <p className="form-footer-links">
               Don&apos;t have an account?{' '}
-              <Link to="/signup">Sign up</Link>
+              <Link to="/signup" state={location.state}>Sign up</Link>
             </p>
           </div>
         </div>

@@ -17,10 +17,10 @@ import {
 
 /**
  * Delete account section with confirmation dialog.
- * Calls DELETE /users/deleteMe, then logs the user out.
+ * Calls DELETE /users/deleteMe, which also ends every session.
  */
 function DeleteAccountSection() {
-  const { logout } = useAuth();
+  const { clearSession } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -30,8 +30,7 @@ function DeleteAccountSection() {
       await authApi.deleteMe();
       toast.success('Account deleted');
       setOpen(false);
-      // Logout clears state and redirects to home
-      await logout();
+      await clearSession();
     } catch (err) {
       toast.error(err.message);
     } finally {

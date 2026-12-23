@@ -53,7 +53,11 @@ const TYPES = [
 // ── Zod schema (mirrors backend Mongoose validation) ─────────────
 
 const itemSchema = z.object({
-  name: z.string().trim().min(1, 'Item name is required'),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Item name is required')
+    .max(100, 'Item name cannot exceed 100 characters'),
   needed: z.coerce.number().min(1, 'Must need at least 1'),
 });
 
@@ -67,7 +71,11 @@ const locationSchema = z.object({
         lng >= -180 && lng <= 180 && lat >= -90 && lat <= 90,
       'Invalid coordinates',
     ),
-  address: z.string().trim().min(1, 'Address is required'),
+  address: z
+    .string()
+    .trim()
+    .min(1, 'Address is required')
+    .max(500, 'Address cannot exceed 500 characters'),
 });
 
 const payoutDetailsSchema = z
@@ -95,6 +103,11 @@ const payoutDetailsSchema = z
       details.accountHolderName,
       'accountHolderName',
       'Account holder name is required',
+    );
+    check(
+      (details.accountHolderName ?? '').length <= 100,
+      'accountHolderName',
+      'Account holder name cannot exceed 100 characters',
     );
     check(
       /^\d{9,18}$/.test(details.accountNumber ?? ''),

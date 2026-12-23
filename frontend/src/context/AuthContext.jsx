@@ -11,7 +11,8 @@ const AuthContext = createContext(null);
  *
  * Hydration: on mount, calls GET /users/me.
  *  - 401 → not logged in (expected, no redirect, no toast).
- *  - Other error → still set user=null, but toast the error.
+ *  - Other error → we can't tell. Protected pages show it, with a button to
+ *    try again, instead of asking a logged-in person to log in.
  *  - Success → set user from response.
  *
  * Session expiry is handled here once, for every page: when a request is
@@ -24,9 +25,11 @@ function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionEnded, setSessionEnded] = useState(false);
+  const [sessionError, setSessionError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const navigate = useNavigate();
 
-  // Hydrate from cookie on mount
+  // Hydrate from cookie on mount, and when asked to try again
   useEffect(() => {
     let cancelled = false;
 
@@ -37,9 +40,9 @@ function AuthProvider({ children }) {
       })
       .catch((err) => {
         // 401 = not logged in — expected, don't toast
-        if (!err.isUnauthorized) {
-          toast.error(err.message);
-        }
+        if (cancelled || err.isUnauthorized) return;
+        toast.error(err.message);
+        setSessionError(err);
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -48,6 +51,12 @@ function AuthProvider({ children }) {
     return () => {
       cancelled = true;
     };
+  }, [attempt]);
+
+  const retrySession = useCallback(() => {
+    setSessionError(null);
+    setIsLoading(true);
+    setAttempt((number) => number + 1);
   }, []);
 
   // Watch for refused requests while logged in
@@ -70,6 +79,7 @@ function AuthProvider({ children }) {
         if (ignore || !err.isUnauthorized) return;
         const { pathname, search, hash } = window.location;
         setUser(null);
+        setSessionError(null);
         setSessionEnded(true);
         navigate('/login', {
           replace: true,
@@ -99,14 +109,20 @@ function AuthProvider({ children }) {
     return res.data.user;
   }, []);
 
-  const logoutAction = useCallback(async () => {
-    await authApi.logout();
+  /** Show the website as logged out, after the server has ended the session. */
+  const clearSession = useCallback(async () => {
     // Leave the page first. Otherwise a protected page redirects to /login and
     // remembers itself as the place to return to for whoever logs in next.
     await navigate('/', { replace: true, flushSync: true });
     setUser(null);
+    setSessionError(null);
     setSessionEnded(false);
   }, [navigate]);
+
+  const logoutAction = useCallback(async () => {
+    await authApi.logout();
+    await clearSession();
+  }, [clearSession]);
 
   const value = useMemo(
     () => ({
@@ -114,12 +130,18 @@ function AuthProvider({ children }) {
       isAuthenticated: user !== null,
       isLoading,
       sessionEnded,
+      sessionError,
+      retrySession,
+      clearSession,
       login: loginAction,
       signup: signupAction,
       logout: logoutAction,
       setUser,
     }),
-    [user, isLoading, sessionEnded, loginAction, signupAction, logoutAction],
+    [
+      user, isLoading, sessionEnded, sessionError, retrySession, clearSession,
+      loginAction, signupAction, logoutAction,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

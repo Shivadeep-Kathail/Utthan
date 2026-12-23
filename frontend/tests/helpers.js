@@ -126,14 +126,11 @@ export async function createCampaign(page, title, type, fields = {}) {
   return (await created.json()).data.campaign;
 }
 
-/**
- * Sign up someone only this test uses, with a campaign that is waiting for
- * review.
- */
-export async function openCreator(openAs, name, title, type = 'participation') {
+/** Sign up someone only this test uses, and open the website as them. */
+export async function openNewcomer(openAs, name) {
   const page = await openAs();
   // The page shares the cookie, so this also logs them in
-  await page.request.post(`${API}/users/signup`, {
+  const signedUp = await page.request.post(`${API}/users/signup`, {
     data: {
       name,
       email: `${randomUUID()}@example.com`,
@@ -141,8 +138,15 @@ export async function openCreator(openAs, name, title, type = 'participation') {
       passwordConfirm: PASSWORD,
     },
   });
-  const campaign = await createCampaign(page, title, type);
+  expect(signedUp.status()).toBe(201);
   await page.goto('/');
+  return page;
+}
+
+/** The same, with a campaign of theirs that is waiting for review. */
+export async function openCreator(openAs, name, title, type = 'participation') {
+  const page = await openNewcomer(openAs, name);
+  const campaign = await createCampaign(page, title, type);
   return { page, campaign };
 }
 

@@ -18,11 +18,18 @@ const askForLink = async (email) => {
   t.emails.length = 0;
   const res = await forgot(email);
   assert.equal(res.status, 200, res.text);
+  const { message } = await t.emailTo(email);
   assert.equal(t.emails.length, 1);
-  const [link] = t.emails[0].message.match(/https?:\S+/);
+  const [link] = message.match(/https?:\S+/);
   return link;
 };
 const tokenIn = (link) => link.split('/').at(-1);
+
+/** No email was sent, and none is still on its way. */
+const expectNoEmail = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(t.emails.length, 0);
+};
 
 before(() => t.start());
 after(t.stop);
@@ -114,7 +121,101 @@ describe('resetting the password', () => {
     assert.equal((await forgot(undefined)).status, 400);
     const noBody = await t.request('POST', '/users/forgotPassword');
     assert.equal(noBody.status, 400);
-    assert.equal(t.emails.length, 0);
+    await expectNoEmail();
+  });
+
+  // Otherwise anyone could find out who has an account
+  test('answers the same for everyone when emails cannot be sent', async (ctx) => {
+    const user = await t.signUp('Falguni');
+    const errors = ctx.mock.method(console, 'error', () => {});
+    const { deliver } = t.mail;
+    const noAnswer = new Promise(() => {});
+    try {
+      for (const broken of [
+        () => Promise.reject(new Error('The mail server is down')),
+        () => noAnswer,
+      ]) {
+        const attempt = new Promise((resolve) => {
+          t.mail.deliver = () => {
+            resolve();
+            return broken();
+          };
+        });
+        const known = await Promise.race([
+          forgot(user.email),
+          new Promise((resolve) => setTimeout(resolve, 2000, 'still waiting')),
+        ]);
+        const unknown = await forgot('nobody@example.com');
+        assert.equal(known.status, 200, known.text ?? known);
+        assert.deepEqual(
+          [known.status, known.text],
+          [unknown.status, unknown.text],
+        );
+        await attempt; // it is made after the answer
+      }
+    } finally {
+      t.mail.deliver = deliver;
+    }
+    assert.match(
+      errors.mock.calls[0].arguments.join(' '),
+      /mail server is down/,
+    );
+
+    // The person can simply ask again
+    assert.equal(
+      (await reset(tokenIn(await askForLink(user.email)))).status,
+      200,
+    );
+  });
+});
+
+describe('passwords longer than can be checked', () => {
+  // Only the first 72 bytes count: 72 English letters, or 24 Hindi ones
+  const both = (password) => ({ password, passwordConfirm: password });
+  const LONGEST = 'क'.repeat(24);
+  const TOO_LONG = `${LONGEST}1`;
+
+  test('are refused when they are chosen', async () => {
+    const tooLong = (res) => {
+      assert.equal(res.status, 400, res.text);
+      assert.match(res.json.message, /too long/);
+    };
+    const body = { name: 'Leela', email: 'long@example.com' };
+    for (const password of [TOO_LONG, 'x'.repeat(73)]) {
+      tooLong(
+        await t.request('POST', '/users/signup', {
+          body: { ...body, ...both(password) },
+        }),
+      );
+    }
+
+    const user = await t.signUp('Leela', both(LONGEST));
+    assert.equal((await t.login(user.email, LONGEST)).status, 200);
+    tooLong(
+      await changePassword(user, {
+        passwordCurrent: LONGEST,
+        ...both(TOO_LONG),
+      }),
+    );
+    const token = tokenIn(await askForLink(user.email));
+    tooLong(await reset(token, both(TOO_LONG)));
+    assert.equal((await t.login(user.email, LONGEST)).status, 200);
+  });
+
+  test('of older accounts still work, and can be replaced', async () => {
+    const user = await t.signUp('Lalita');
+    const { password } = await t.User.findById(
+      (await t.signUp('Lalit', both(LONGEST))).id,
+    ).select('+password');
+    await t.User.updateOne({ _id: user.id }, { password });
+
+    const older = await t.login(user.email, TOO_LONG);
+    assert.equal(older.status, 200, older.text);
+    const res = await changePassword(
+      { token: t.readToken(older) },
+      { passwordCurrent: TOO_LONG, ...newPassword },
+    );
+    assert.equal(res.status, 200, res.text);
   });
 });
 
@@ -135,7 +236,7 @@ describe('deleted accounts', () => {
     assert.equal((await reset(tokenIn(link))).status, 400);
     t.emails.length = 0;
     assert.equal((await forgot(user.email)).status, 200);
-    assert.equal(t.emails.length, 0);
+    await expectNoEmail();
   });
 
   test('their live campaigns are flagged for review', async () => {

@@ -9,11 +9,12 @@ import { useAuth } from '@/context/AuthContext';
 import * as authApi from '@/api/auth.api';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
+import { newPasswordSchema } from '@/utils/passwords';
 
 const changePasswordSchema = z
   .object({
     passwordCurrent: z.string().min(1, 'Current password is required'),
-    password: z.string().min(8, 'New password must be at least 8 characters'),
+    password: newPasswordSchema,
     passwordConfirm: z.string().min(1, 'Please confirm your new password'),
   })
   .refine((data) => data.password === data.passwordConfirm, {

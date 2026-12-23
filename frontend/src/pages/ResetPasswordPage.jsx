@@ -10,12 +10,13 @@ import { useAuth } from '@/context/AuthContext';
 import { AuthLayout } from '@/components/auth/AuthLayout';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
+import { newPasswordSchema } from '@/utils/passwords';
 
 import foodBoxesImg from '@/assets/Volunteers-assemblying-food-boxes-12-22-24.webp';
 
 const resetSchema = z
   .object({
-    password: z.string().min(8, 'Password must be at least 8 characters'),
+    password: newPasswordSchema,
     passwordConfirm: z.string().min(1, 'Please confirm your password'),
   })
   .refine((data) => data.password === data.passwordConfirm, {

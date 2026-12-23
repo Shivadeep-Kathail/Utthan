@@ -341,6 +341,7 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
             id="pledge-address"
             type="text"
             placeholder="Your address for collection"
+            maxLength={500}
             value={address}
             onChange={(e) => {
               setAddress(e.target.value);

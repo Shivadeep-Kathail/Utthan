@@ -23,7 +23,8 @@ const forgotSchema = z.object({
  * Privacy rule: the generic success message covers BOTH the "email found"
  * and "email not found" outcomes (already unified by the backend).
  * But genuine network/server failures should show a real error — never
- * mask an actual failure with a false success.
+ * mask an actual failure with a false success. The backend doesn't tell when
+ * the email itself couldn't be sent, because that would show who has an account.
  */
 function ForgotPasswordPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -74,7 +75,8 @@ function ForgotPasswordPage() {
           <p className="text-sm text-foreground font-medium">Check your inbox</p>
           <p className="text-sm text-muted-foreground">
             If an account exists with that email, we&apos;ve sent a password
-            reset link. It may take a minute to arrive.
+            reset link. If it doesn&apos;t arrive within a few minutes, check
+            your spam folder or ask for a new one.
           </p>
           <Link
             to="/login"

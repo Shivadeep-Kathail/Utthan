@@ -3,6 +3,7 @@ const validator = require('validator');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { isImageAddress } = require('../utils/images');
+const { NAME, maxLength } = require('../utils/maxLength');
 const whenChanged = require('../utils/whenChanged');
 
 const ROLES = ['user', 'moderator', 'admin'];
@@ -24,6 +25,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Please enter your name.'],
       trim: true,
+      validate: maxLength('name', 'Your name', NAME),
     },
     email: {
       type: String,
@@ -37,6 +39,12 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Please enter your password'],
       minlength: [8, 'Minimum length of password is 8'],
+      // bcrypt ignores everything after 72 bytes, so any ending would do
+      validate: whenChanged(
+        'password',
+        (password) => !bcrypt.truncates(password),
+        'This password is too long. Use at most 72 letters, or 24 in Hindi.',
+      ),
       select: false,
     },
     passwordConfirm: {

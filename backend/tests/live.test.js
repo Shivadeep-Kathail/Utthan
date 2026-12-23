@@ -594,7 +594,8 @@ describe('logins', () => {
         body: { email: user.email },
       }),
     );
-    const [, token] = t.emails.at(-1).message.match(/reset-password\/(\w+)/);
+    const { message } = await t.emailTo(user.email);
+    const [, token] = message.match(/reset-password\/(\w+)/);
     ok(
       await t.request('PATCH', `/users/resetPassword/${token}`, {
         body: { password: 'NewPassword1', passwordConfirm: 'NewPassword1' },

@@ -12,6 +12,7 @@ const mongoose = require('mongoose');
 const Campaign = require('../models/campaignModel');
 const GoodsDonation = require('../models/GoodsDonationModel');
 const AppError = require('../utils/appError');
+const { ADDRESS, getMessage } = require('../utils/maxLength');
 const { closeIfComplete } = require('./campaignLifecycle');
 const { countPledged, toKey } = require('./campaignProgress');
 const live = require('./live');
@@ -50,6 +51,9 @@ const readItems = (items) => {
 const readAddress = (address) => {
   if (typeof address !== 'string' || !address.trim()) {
     throw new AppError('Please give an address for the collection.', 400);
+  }
+  if (address.trim().length > ADDRESS) {
+    throw new AppError(getMessage('The address', ADDRESS), 400);
   }
   return address.trim();
 };

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod/v4';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,6 +10,7 @@ import { AuthLayout } from '@/components/auth/AuthLayout';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
+import { newPasswordSchema } from '@/utils/passwords';
 
 import communityImg from '@/assets/pexels-community-helping-6646917.jpg';
 
@@ -17,7 +18,7 @@ const signupSchema = z
   .object({
     name: z.string().min(1, 'Name is required').max(100, 'Name is too long'),
     email: z.email('Please enter a valid email address'),
-    password: z.string().min(8, 'Password must be at least 8 characters'),
+    password: newPasswordSchema,
     passwordConfirm: z.string().min(1, 'Please confirm your password'),
   })
   .refine((data) => data.password === data.passwordConfirm, {
@@ -28,10 +29,12 @@ const signupSchema = z
 /**
  * Signup page — split-screen layout with form validation.
  * No role field (backend assigns 'user' by default).
+ * Like LoginPage, it leads back to the page the visitor came from.
  */
 function SignupPage() {
   const { signup } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const {
@@ -49,7 +52,7 @@ function SignupPage() {
     try {
       await signup(data);
       toast.success('Account created successfully!');
-      navigate('/dashboard', { replace: true });
+      navigate(location.state?.from ?? '/dashboard', { replace: true });
     } catch (err) {
       // Map duplicate email error to the email field
       if (
@@ -154,7 +157,7 @@ function SignupPage() {
             </Button>
             <p className="form-footer-links">
               Already have an account?{' '}
-              <Link to="/login">Log in</Link>
+              <Link to="/login" state={location.state}>Log in</Link>
             </p>
           </div>
         </div>
