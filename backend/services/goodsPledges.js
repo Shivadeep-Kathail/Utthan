@@ -13,6 +13,7 @@ const Campaign = require('../models/campaignModel');
 const GoodsDonation = require('../models/GoodsDonationModel');
 const AppError = require('../utils/appError');
 const { closeIfComplete } = require('./campaignLifecycle');
+const notifications = require('./notifications');
 
 const toKey = (name) => name.trim().toLowerCase();
 
@@ -129,14 +130,14 @@ const reserve = async (campaign, totals, session, except) => {
   });
 };
 
-exports.create = (slug, donorId, body) => {
+exports.create = async (slug, donorId, body) => {
   const totals = readItems(body?.items);
   const address = readAddress(body.address);
   const preferredCollectionDate = readCollectionDate(
     body.preferredCollectionDate,
   );
 
-  return mongoose.connection.transaction(async (session) => {
+  const pledge = await mongoose.connection.transaction(async (session) => {
     const campaign = await Campaign.findOne({
       slug,
       isDeleted: false,
@@ -152,7 +153,7 @@ exports.create = (slug, donorId, body) => {
       throw new AppError('You cannot pledge to your own campaign.', 400);
     }
 
-    const [pledge] = await GoodsDonation.create(
+    const [created] = await GoodsDonation.create(
       [
         {
           donor: donorId,
@@ -164,8 +165,11 @@ exports.create = (slug, donorId, body) => {
       ],
       { session },
     );
-    return pledge;
+    return created;
   });
+
+  await notifications.pledgeCreated(pledge);
+  return pledge;
 };
 
 const findPledge = async (id, session = null) => {
@@ -237,7 +241,9 @@ const finish = async (id, status, session = null) => {
 
 exports.cancel = async (id, donorId) => {
   requireDonor(await findPledge(id), donorId, 'cancel');
-  return finish(id, 'cancelled');
+  const pledge = await finish(id, 'cancelled');
+  await notifications.pledgeCancelled(pledge);
+  return pledge;
 };
 
 /** The creator picked the items up, so they count as received. */
@@ -255,7 +261,7 @@ exports.collect = async (id, creatorId) => {
     );
   }
 
-  return mongoose.connection.transaction(async (session) => {
+  const result = await mongoose.connection.transaction(async (session) => {
     // Claim the pledge first. Its items are the ones saved at this moment,
     // even if the donor was editing them.
     const pledge = await finish(id, 'collected', session);
@@ -268,7 +274,10 @@ exports.collect = async (id, creatorId) => {
         { session, timestamps: false },
       );
     }
-    await closeIfComplete(campaign._id, session);
-    return pledge;
+    return { pledge, closed: await closeIfComplete(campaign._id, session) };
   });
+
+  await notifications.pledgeCollected(result.pledge, campaign);
+  if (result.closed) await notifications.goalReached(result.closed);
+  return result.pledge;
 };

@@ -17,6 +17,7 @@
  */
 const Campaign = require('../models/campaignModel');
 const AppError = require('../utils/appError');
+const notifications = require('./notifications');
 
 const REASON_MIN = 10;
 const REASON_MAX = 500;
@@ -149,8 +150,11 @@ exports.moderate = async (action, id, userId, { reason, reviewedAt } = {}) => {
     { status: to },
     { ...entry, from: campaign.status },
   );
-  if (to !== 'active') return updated;
-  return (await closeIfComplete(id)) ?? updated;
+  const closed = to === 'active' ? await closeIfComplete(id) : null;
+
+  await notifications.campaignModerated(action, updated, entry.reason);
+  if (closed) await notifications.goalReached(closed);
+  return closed ?? updated;
 };
 
 exports.softDelete = async (id, userId) => {
@@ -182,11 +186,13 @@ exports.restore = async (id, userId) => {
 /**
  * Hide a user's live campaigns when their account is deactivated, so nobody
  * gives to a campaign that has no one running it. Runs inside the caller's
- * transaction.
+ * transaction. Returns the campaigns it has hidden.
  */
-exports.flagCampaignsOf = (creatorId, userId, reason, session) =>
-  Campaign.updateMany(
-    { creator: creatorId, status: 'active', isDeleted: false },
+exports.flagCampaignsOf = async (creatorId, userId, reason, session) => {
+  const live = { creator: creatorId, status: 'active', isDeleted: false };
+  const campaigns = await Campaign.find(live).session(session);
+  await Campaign.updateMany(
+    live,
     {
       $set: { status: 'flagged' },
       $push: {
@@ -202,6 +208,8 @@ exports.flagCampaignsOf = (creatorId, userId, reason, session) =>
     },
     { session },
   );
+  return campaigns;
+};
 
 /**
  * The reason a campaign is currently rejected or flagged, for its creator.

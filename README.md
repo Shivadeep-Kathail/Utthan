@@ -50,10 +50,11 @@ Every architectural decision in this project is deliberate and documented below,
 - **Participation:** join and leave with one entry per user, a participant cap, and a creator view of participants
 - **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name
 - **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list or on a map. The location is only asked for after a click, and it is never stored
+- **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges, new participants and reached goals; donors hear when a payment is confirmed or a pledge collected; participants hear when a moderator closes a campaign they joined. A bell shows how many are unread, and the dashboard lists them. They are deleted after 90 days
 - **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search
 - **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone donates, and a payment that was made but not yet confirmed is never shown as failed
 - **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and a multi-item goods pledge form with collection address and preferred date, with your own pledges listed and cancellable on the same page
-- **Dashboard:** *My Campaigns* (status badges, edit, delete, and a manage dialog), *My Donations* (payments and goods pledges, total donated, cancel a pledge) and *Participation* (campaigns you joined, with leave)
+- **Dashboard:** *My Campaigns* (status badges, edit, delete, and a manage dialog), *My Donations* (payments and goods pledges, total donated, cancel a pledge), *Participation* (campaigns you joined, with leave) and *Notifications*
 - **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type, and lets the creator mark pledges as collected
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
@@ -62,8 +63,7 @@ Every architectural decision in this project is deliberate and documented below,
 
 **In progress and planned**
 
-- Real-time notifications (the dashboard tab is a placeholder)
-- Live campaign progress over WebSockets
+- Live campaign progress and notifications over WebSockets
 - AI-assisted verification of campaign documents with Gemini Vision
 - Campaign auto-tagging and a personalized feed
 
@@ -142,6 +142,7 @@ sequenceDiagram
 - **Soft deletes.** Campaigns and users are marked rather than removed, and admins can restore them. Permanent deletion is refused for campaigns that received money and for users with any campaigns, donations, pledges or participations.
 - **Images behind a small interface.** `services/imageStorage.js` saves and serves images, and campaigns store relative addresses such as `/uploads/...`. Moving to cloud storage only changes that one file.
 - **Nearby search without keeping locations.** Campaign locations are GeoJSON points with a `2dsphere` index, and MongoDB's `$geoNear` finds and measures the nearest ones ([services/nearbyCampaigns.js](backend/services/nearbyCampaigns.js)). A visitor's place is rounded to about 100 metres, and is never saved, logged or put in the page's address.
+- **Notifications never get in the way.** They are written after a payment or decision has been saved, by [services/notifications.js](backend/services/notifications.js), which logs its errors instead of throwing them. Only the request that really made the change sends them, so a payment confirmed by both the browser and Razorpay notifies once. A MongoDB TTL index deletes them after 90 days.
 - **Planned AI trust scorer.** Category-specific document verification with Gemini Vision: extract structured fields from an uploaded document, cross-validate them against the campaign's claims, and produce an authenticity confidence score.
 
 ## Project structure
@@ -153,15 +154,15 @@ Utthan/
 │   ├── server.js              # DB connection and server start
 │   ├── config/                # Razorpay client, website address, .env.example
 │   ├── controllers/           # auth, user, campaign, donation, goods donation,
-│   │                          # participation, payment + webhook, upload, admin, errors
+│   │                          # participation, payment + webhook, notification, upload, admin, errors
 │   ├── middleware/            # auth (protect, optionalAuth, requireRole), upload (multer),
 │   │                          # input check
-│   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation
+│   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation, Notification
 │   ├── routes/
 │   ├── scripts/               # dev utilities (approve campaigns, test signatures, reconcile totals,
 │   │                          # repair older data)
 │   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
-│   │                          # nearby campaigns
+│   │                          # nearby campaigns, notifications
 │   ├── tests/                 # API tests (npm test), server for the browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
@@ -170,19 +171,19 @@ Utthan/
 │   ├── tests/                 # browser tests (npm test)
 │   └── src/
 │       ├── api/               # Axios client and modules: auth, campaigns, donations,
-│       │                      # goods donations, payments, stats, admin
+│       │                      # goods donations, payments, notifications, stats, admin
 │       ├── components/
 │       │   ├── admin/         # statistics, campaign review, user details, confirmations, actions
 │       │   ├── auth/          # route guards, auth layout
 │       │   ├── campaigns/     # card, form, image uploads, location picker, nearby
 │       │   │                  # list and map, progress, donate and pledge dialogs
 │       │   ├── dashboard/     # my campaigns, my donations, participation,
-│       │   │                  # manage dialog, account settings forms
+│       │   │                  # notifications, manage dialog, account settings forms
 │       │   ├── home/          # hero, stats, campaign types, featured campaigns
-│       │   ├── layout/        # navbar, footer, global layout
+│       │   ├── layout/        # navbar, notification bell, footer, global layout
 │       │   ├── feedback/      # spinners, skeletons, error states
 │       │   └── ui/            # shadcn/ui primitives
-│       ├── context/           # AuthContext
+│       ├── context/           # logged-in user, unread notifications
 │       ├── pages/             # home, campaigns, campaign detail, create, edit,
 │       │                      # dashboard, profile, admin, auth pages
 │       ├── hooks/             # joining and leaving a campaign, the visitor's place
@@ -205,6 +206,7 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Payments | `/payments` | `POST /create-order` · `POST /verify-payment` |
 | Webhook | `/webhooks/razorpay` | `POST` (signature-verified, raw body) |
 | Goods donations | `/goods-donations` | `POST /campaigns/:slug` · `GET /my` · `GET /campaigns/:slug` · `GET /:id` · `PATCH /:id` · `PATCH /:id/cancel` · `PATCH /:id/collect` |
+| Notifications | `/notifications` | `GET /` · `GET /unread-count` · `PATCH /read-all` · `PATCH /:id/read` (always only your own) |
 | Uploads | `/upload` | `POST /` (multipart field `image`) |
 | Statistics | `/stats` | `GET /` (public, at most five minutes old) |
 | Admin: statistics | `/admin/stats` | `GET /` (admin, moderator) |
@@ -316,7 +318,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Ten browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, the numbers on the home page, and finding campaigns nearby with and without sharing a location. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Twelve browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, and a session that ends while someone reads a public page. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -352,6 +354,7 @@ npm run lint
 - [x] Image upload endpoint that checks the real file content
 - [x] Security middleware and centralized error handling
 - [x] Nearby / within-radius discovery endpoint
+- [x] Stored notifications, deleted after 90 days
 - [ ] Live progress with Socket.io
 - [ ] Gemini Vision trust scorer
 - [ ] Auto-tagger and personalized feed
@@ -374,7 +377,7 @@ npm run lint
 - [x] Join, leave and goods-pledge actions
 - [x] Dashboard: my campaigns (with manage dialog), my donations and pledges, participation
 - [x] Profile and account settings page
-- [ ] Dashboard notifications (tab is a placeholder)
+- [x] Notification bell and dashboard tab
 - [x] Role-based route guard for `/admin`
 - [x] Campaign moderation panel for admins and moderators
 - [x] User management page for admins
@@ -392,7 +395,7 @@ npm run lint
 
 ## Roadmap
 
-1. Add notifications and real-time progress.
+1. Add real-time progress and live notifications.
 2. Add the AI features in this order: auto-tagger, trust scorer, personalized feed.
 3. Deploy, and publish API documentation.
 

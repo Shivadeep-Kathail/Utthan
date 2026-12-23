@@ -4,8 +4,7 @@ const Campaign = require('../models/campaignModel');
 const Donation = require('../models/donationModel');
 const AppError = require('../utils/appError');
 const payments = require('../services/payments');
-
-const formatRupees = (amount) => `₹${amount.toLocaleString('en-IN')}`;
+const formatRupees = require('../utils/formatRupees');
 
 const isText = (value) => typeof value === 'string' && value.length > 0;
 

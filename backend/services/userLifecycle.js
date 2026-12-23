@@ -18,6 +18,7 @@ const GoodsDonation = require('../models/GoodsDonationModel');
 const Participation = require('../models/participationModel');
 const AppError = require('../utils/appError');
 const { flagCampaignsOf } = require('./campaignLifecycle');
+const notifications = require('./notifications');
 
 const ACTIVE_ADMIN = { role: 'admin', ...User.ACTIVE };
 
@@ -74,6 +75,7 @@ const update = (user, changes, session) =>
     session,
   });
 
+/** Returns the user, and the campaigns that are hidden because of it. */
 const deactivateInSession = async (user, byId, reason, session) => {
   const updated = await update(
     user,
@@ -83,8 +85,8 @@ const deactivateInSession = async (user, byId, reason, session) => {
     },
     session,
   );
-  await flagCampaignsOf(user._id, byId, reason, session);
-  return updated;
+  const hidden = await flagCampaignsOf(user._id, byId, reason, session);
+  return { user: updated, hidden };
 };
 
 exports.changeRole = (id, adminId, role) => {
@@ -106,10 +108,11 @@ exports.changeRole = (id, adminId, role) => {
   });
 };
 
-exports.deactivate = (id, adminId) => {
+exports.deactivate = async (id, adminId) => {
   refuseSelf(id, adminId, 'You cannot deactivate your own account here.');
 
-  return changeAccess(async (session) => {
+  const reason = "The creator's account was deactivated.";
+  const { user, hidden } = await changeAccess(async (session) => {
     await requireStillAdmin(adminId, session);
     const user = await findUser(id, session);
     if (user.isDeleted) {
@@ -121,35 +124,36 @@ exports.deactivate = (id, adminId) => {
         409,
       );
     }
-    return deactivateInSession(
-      user,
-      adminId,
-      "The creator's account was deactivated.",
-      session,
-    );
+    return deactivateInSession(user, adminId, reason, session);
   });
+
+  await notifications.campaignsFlagged(hidden, reason);
+  return user;
 };
 
 /** A user deletes their own account. Admins can only leave if another stays. */
-exports.closeOwn = (id) =>
-  changeAccess(async (session) => {
+exports.closeOwn = async (id) => {
+  const reason = 'The creator deleted their account.';
+  const { hidden } = await changeAccess(async (session) => {
     const user = await findUser(id, session);
     if (user.isDeleted) throw new AppError('User not found.', 404);
-    await deactivateInSession(
-      user,
-      user._id,
-      'The creator deleted their account.',
-      session,
-    );
-    if (user.role !== 'admin') return;
+    const result = await deactivateInSession(user, user._id, reason, session);
 
-    if (!(await User.exists(ACTIVE_ADMIN).session(session))) {
+    if (
+      user.role === 'admin' &&
+      !(await User.exists(ACTIVE_ADMIN).session(session))
+    ) {
       throw new AppError(
         'You are the only admin. Make someone else an admin first.',
         409,
       );
     }
+    return result;
   });
+
+  // Waiting for them if an admin recovers the account
+  await notifications.campaignsFlagged(hidden, reason);
+};
 
 /** Their campaigns stay flagged until a moderator reinstates them. */
 exports.recover = async (id) => {
@@ -209,4 +213,5 @@ exports.purge = async (id, adminId) => {
       409,
     );
   }
+  await notifications.removeAllOf(user._id);
 };

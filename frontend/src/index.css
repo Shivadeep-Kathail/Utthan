@@ -3261,6 +3261,130 @@ span.nearby-marker,
 }
 
 /* ═══════════════════════════════════════════════════════════════════
+   NOTIFICATIONS — Phase 8c
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* On the bell */
+.notification-badge {
+    position: absolute;
+    top: -0.125rem;
+    right: -0.25rem;
+    min-width: 1.125rem;
+    padding: 0 0.25rem;
+    border-radius: 9999px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.125rem;
+    text-align: center;
+}
+
+.notifications {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 0.75rem);
+    overflow: hidden;
+}
+
+.notification {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+    background: var(--card);
+    outline: none;
+}
+
+.notification:not(:last-child) {
+    border-bottom: 1px solid var(--border);
+}
+
+.notification--unread {
+    background: color-mix(in oklch, var(--primary) 7%, var(--card));
+}
+
+.notification:has(.notification-link):hover {
+    background: var(--muted);
+}
+
+.notification-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: var(--muted);
+    color: var(--muted-foreground);
+}
+
+.notification--unread .notification-icon {
+    background: var(--primary);
+    color: var(--primary-foreground);
+}
+
+.notification-body {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.notification-title {
+    font-weight: 500;
+    color: var(--foreground);
+}
+
+.notification--unread .notification-title {
+    font-weight: 700;
+}
+
+/* The link covers the whole row, except for the button */
+.notification-link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+}
+
+.notification-link:focus-visible {
+    outline: none;
+}
+
+.notification-link:focus-visible::after {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+
+.notification-text {
+    color: var(--foreground);
+}
+
+.notification-time {
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+}
+
+.notification-mark {
+    position: relative;
+    z-index: 1;
+}
+
+@media (max-width: 640px) {
+    .notification {
+        flex-wrap: wrap;
+    }
+
+    .notification-body {
+        flex-basis: calc(100% - 3rem);
+    }
+
+    .notification-mark {
+        margin-left: 2.375rem;
+    }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
    CREATOR MANAGEMENT DIALOG — Phase 6b
    ═══════════════════════════════════════════════════════════════════ */
 

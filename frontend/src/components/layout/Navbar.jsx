@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router-dom';
 import { Menu, X, Sun, Moon, LogOut } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { NotificationBell } from '@/components/layout/NotificationBell';
 import { useAuth } from '@/context/AuthContext';
 import { isDarkTheme, setDarkTheme } from '@/utils/theme';
 
@@ -15,7 +16,7 @@ const NAV_LINKS = [
  * Responsive navbar with auth-conditional rendering.
  *
  * Logged out: NAV_LINKS + Login/Signup
- * Logged in:  NAV_LINKS + Dashboard + Profile + user greeting + Logout
+ * Logged in:  NAV_LINKS + Dashboard + Profile + bell + user greeting + Logout
  * Admin/Mod:  Also shows Admin link
  */
 function Navbar() {
@@ -95,6 +96,7 @@ function Navbar() {
 
           {!isLoading && isAuthenticated ? (
             <>
+              <NotificationBell />
               <span className="text-sm text-muted-foreground">
                 {user?.name?.split(' ')[0]}
               </span>
@@ -136,6 +138,7 @@ function Navbar() {
           >
             {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
           </Button>
+          {!isLoading && isAuthenticated && <NotificationBell onClick={closeMobileMenu} />}
           <Button
             variant="ghost"
             size="icon"

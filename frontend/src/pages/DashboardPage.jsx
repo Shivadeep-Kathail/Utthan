@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { LayoutDashboard, Megaphone, Heart, Bell, Users } from 'lucide-react';
 
 import { useAuth } from '@/context/AuthContext';
@@ -5,6 +7,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { MyCampaignsTab } from '@/components/dashboard/MyCampaignsTab';
 import { MyDonationsTab } from '@/components/dashboard/MyDonationsTab';
 import { ParticipationTab } from '@/components/dashboard/ParticipationTab';
+import { NotificationsTab } from '@/components/dashboard/NotificationsTab';
+
+const TABS = ['campaigns', 'donations', 'participation', 'notifications'];
 
 /**
  * User dashboard page — tabbed container for activity data.
@@ -14,10 +19,24 @@ import { ParticipationTab } from '@/components/dashboard/ParticipationTab';
  *  - My Campaigns  → Phase 4b (list, edit, delete own campaigns)
  *  - My Donations  → Phase 6a (monetary donations + goods pledges)
  *  - Participation → Phase 6a (campaigns joined)
- *  - Notifications → Phase 8 content (Socket.io-based)
+ *  - Notifications → Phase 8c (stored notifications)
+ *
+ * The open tab is in the address (?tab=), so the bell and the notifications
+ * can link to it.
  */
 function DashboardPage() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requested = searchParams.get('tab');
+  const tab = TABS.includes(requested) ? requested : TABS[0];
+
+  // On a phone, the open tab may be outside of the row that scrolls sideways
+  const tabRow = useRef(null);
+  useEffect(() => {
+    tabRow.current
+      .querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab]);
 
   return (
     <section className="space-y-6 py-8">
@@ -37,9 +56,12 @@ function DashboardPage() {
       </div>
 
       {/* Tabbed content */}
-      <Tabs defaultValue="campaigns">
+      <Tabs
+        value={tab}
+        onValueChange={(next) => setSearchParams({ tab: next }, { replace: true })}
+      >
         {/* Scrolls sideways on phones, where the tabs don't fit */}
-        <div className="overflow-x-auto pb-1">
+        <div ref={tabRow} className="overflow-x-auto pb-1">
           <TabsList>
             <TabsTrigger value="campaigns">
               <Megaphone className="size-4" data-icon="inline-start" aria-hidden="true" />
@@ -73,11 +95,7 @@ function DashboardPage() {
         </TabsContent>
 
         <TabsContent value="notifications">
-          <div className="flex min-h-[40vh] items-center justify-center rounded-lg border border-dashed border-border p-8">
-            <p className="text-sm text-muted-foreground">
-              Real-time notifications will appear here. Coming soon.
-            </p>
-          </div>
+          <NotificationsTab />
         </TabsContent>
       </Tabs>
     </section>

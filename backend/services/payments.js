@@ -6,13 +6,15 @@
  *
  * The website and Razorpay's webhook both report the same payment, in any
  * order and often at the same moment. Only the first one to move the donation
- * to "captured" adds its amount to the campaign, so it is counted once.
+ * to "captured" adds its amount to the campaign, so it is counted once. Only
+ * that one notifies people, too.
  */
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Campaign = require('../models/campaignModel');
 const Donation = require('../models/donationModel');
 const { closeIfComplete } = require('./campaignLifecycle');
+const notifications = require('./notifications');
 
 const NOT_PAID = ['created', 'failed'];
 
@@ -38,8 +40,8 @@ exports.isSignatureValid = (text, signature, secret) => {
  *
  * Returns the donation, or null when the order isn't ours.
  */
-exports.capture = (orderId, paymentId) =>
-  mongoose.connection.transaction(async (session) => {
+exports.capture = async (orderId, paymentId) => {
+  const capture = await mongoose.connection.transaction(async (session) => {
     const donation = await Donation.findOneAndUpdate(
       { razorpayOrderId: orderId, status: { $in: NOT_PAID } },
       {
@@ -54,7 +56,11 @@ exports.capture = (orderId, paymentId) =>
     );
     if (!donation) {
       // Already counted, or unknown
-      return Donation.findOne({ razorpayOrderId: orderId }).session(session);
+      return {
+        donation: await Donation.findOne({
+          razorpayOrderId: orderId,
+        }).session(session),
+      };
     }
 
     // updatedAt stays as it is: it tells moderators when the content changed
@@ -63,9 +69,14 @@ exports.capture = (orderId, paymentId) =>
       { $inc: { amountRaised: donation.amount } },
       { session, timestamps: false },
     );
-    await closeIfComplete(donation.campaign, session);
-    return donation;
+    const closed = await closeIfComplete(donation.campaign, session);
+    return { donation, isNew: true, closed };
   });
+
+  if (capture.isNew) await notifications.donationCaptured(capture.donation);
+  if (capture.closed) await notifications.goalReached(capture.closed);
+  return capture.donation;
+};
 
 /** Record a failed attempt, unless the donation has been paid. */
 exports.recordFailure = (orderId, paymentId, reason) =>

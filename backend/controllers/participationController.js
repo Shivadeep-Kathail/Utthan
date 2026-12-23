@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Participation = require('../models/participationModel');
 const Campaign = require('../models/campaignModel');
 const AppError = require('../utils/appError');
+const notifications = require('../services/notifications');
 const withCampaign = require('../utils/withCampaign');
 
 const findCampaign = async (slug, session) => {
@@ -18,11 +19,12 @@ const findCampaign = async (slug, session) => {
   return campaign;
 };
 
+/** Returns the campaign with its new count. */
 const changeCount = (campaign, by, session) =>
-  Campaign.updateOne(
+  Campaign.findOneAndUpdate(
     { _id: campaign._id },
     { $inc: { participantCount: by } },
-    { session, timestamps: false },
+    { session, timestamps: false, returnDocument: 'after' },
   );
 
 /*
@@ -32,7 +34,7 @@ const changeCount = (campaign, by, session) =>
  * the start. It then sees that the campaign is full.
  */
 exports.joinCampaign = async (req, res, next) => {
-  const participant = await mongoose.connection.transaction(async (session) => {
+  const result = await mongoose.connection.transaction(async (session) => {
     const campaign = await findCampaign(req.params.slug, session);
     if (campaign.status !== 'active') {
       throw new AppError('This campaign is not accepting participants.', 400);
@@ -52,10 +54,16 @@ exports.joinCampaign = async (req, res, next) => {
       throw new AppError('Participant limit reached.', 400);
     }
 
-    await changeCount(campaign, 1, session);
-    const [created] = await Participation.create([membership], { session });
-    return created;
+    const joined = await changeCount(campaign, 1, session);
+    const [participant] = await Participation.create([membership], { session });
+    return { campaign: joined, participant };
   });
+
+  const { campaign, participant } = result;
+  await notifications.participantJoined(campaign, req.user);
+  if (campaign.participantCount === campaign.participantGoal) {
+    await notifications.goalReached(campaign);
+  }
 
   res.status(201).json({
     status: 'success',

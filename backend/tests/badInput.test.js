@@ -92,6 +92,8 @@ describe('bad input never causes a server error', () => {
     ['PATCH', `/admin/campaigns/${id}/reject`, 'reason'],
     ['PATCH', `/admin/campaigns/${campaign._id}/approve`, 'reason updatedAt'],
     ['PATCH', `/admin/users/${id}/role`, 'role'],
+    ['PATCH', '/notifications/read-all', 'recipient'],
+    ['PATCH', `/notifications/${id}/read`, 'recipient readAt'],
   ];
 
   test('in the body', async () => {
@@ -191,6 +193,7 @@ describe('bad input never causes a server error', () => {
       '/admin/campaigns',
       '/admin/campaigns/pending',
       '/admin/users',
+      '/notifications',
       '/donations/my-donations',
       '/goods-donations/my-donations',
     ];
@@ -213,12 +216,18 @@ describe('bad input never causes a server error', () => {
         '/goods-donations/:v',
       ].flatMap((path) => values.map((v) => path.replace(':v', v))),
     ];
-    const results = await Promise.all(
-      paths.map(async (path) => ({
-        path,
-        res: await t.request('GET', path, { as: admin }),
-      })),
-    );
+    const results = [];
+    // In groups: a computer refuses too many new connections at once
+    for (let i = 0; i < paths.length; i += 100) {
+      results.push(
+        ...(await Promise.all(
+          paths.slice(i, i + 100).map(async (path) => ({
+            path,
+            res: await t.request('GET', path, { as: admin }),
+          })),
+        )),
+      );
+    }
     assert.deepEqual(
       results
         .filter(({ res }) => res.status >= 500)

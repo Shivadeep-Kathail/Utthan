@@ -1,0 +1,225 @@
+/**
+ * Everything people are notified about, and in which words, in one place.
+ *
+ * Call these functions after the change has been saved, never inside its
+ * transaction: a transaction can be repeated, and would then notify twice.
+ *
+ * They never throw. A payment or an approval that succeeded must not look
+ * like it failed only because nobody could be told about it.
+ */
+const Campaign = require('../models/campaignModel');
+const Notification = require('../models/notificationModel');
+const Participation = require('../models/participationModel');
+const User = require('../models/userModel');
+const formatRupees = require('../utils/formatRupees');
+
+const MAX_NAME = 60;
+const MAX_ITEMS = 3;
+
+/** Make a function that logs its errors instead of throwing them. */
+const safely =
+  (work) =>
+  async (...args) => {
+    try {
+      await work(...args);
+    } catch (err) {
+      // Only the stack: the error itself can contain names and texts
+      console.error('Notifications failed:', err.stack);
+    }
+  };
+
+/** Turn a function that returns notifications into one that saves them. */
+const notifier = (build) =>
+  safely(async (...args) => {
+    const notifications = (await build(...args)).filter(Boolean);
+    if (notifications.length === 0) return;
+    // One that can't be saved doesn't hold back the others
+    await Notification.insertMany(notifications, {
+      ordered: false,
+      throwOnValidationError: true,
+    });
+  });
+
+const shorten = (text) =>
+  text.length > MAX_NAME ? `${text.slice(0, MAX_NAME)}…` : text;
+
+const findName = async (userId) => {
+  const user = await User.findById(userId).select('name');
+  return user ? shorten(user.name) : 'Someone';
+};
+
+/** 4 × Rice, 2 × Lentils and 3 more */
+const listItems = (items) => {
+  const listed = items
+    .slice(0, MAX_ITEMS)
+    .map(({ item, quantity }) => `${quantity} × ${shorten(item)}`)
+    .join(', ');
+  const more = items.length - MAX_ITEMS;
+  return more > 0 ? `${listed} and ${more} more` : listed;
+};
+
+/** The campaign's page, unless it was deleted and has none. */
+const pageOf = (campaign) =>
+  campaign.isDeleted ? undefined : `/campaigns/${campaign.slug}`;
+
+const MY_CAMPAIGNS = '/dashboard?tab=campaigns';
+const MY_DONATIONS = '/dashboard?tab=donations';
+
+const MODERATION = {
+  approve: ({ title }) => ({
+    type: 'campaign-approved',
+    title: 'Campaign approved',
+    text: `Our moderators approved "${title}". Everyone can see it now.`,
+  }),
+  reject: ({ title, slug }, reason) => ({
+    type: 'campaign-rejected',
+    title: 'Campaign rejected',
+    text: `"${title}" was rejected. You can edit it and send it in again. Reason: ${reason}`,
+    link: `/campaigns/${slug}/edit`,
+  }),
+  flag: ({ title }, reason) => ({
+    type: 'campaign-flagged',
+    title: 'Campaign under review',
+    text: `"${title}" is hidden while our moderators review it. Reason: ${reason}`,
+  }),
+  reinstate: ({ title }) => ({
+    type: 'campaign-reinstated',
+    title: 'Campaign visible again',
+    text: `Our moderators reviewed "${title}". Everyone can see it again.`,
+  }),
+  close: ({ title }) => ({
+    type: 'campaign-closed',
+    title: 'Campaign closed',
+    text: `A moderator closed "${title}". Nobody can give to it or join it any more.`,
+  }),
+};
+
+const describeModeration = (action, campaign, reason) => ({
+  // Also when the creator was loaded with the campaign
+  recipient: campaign.creator?._id ?? campaign.creator,
+  link: pageOf(campaign),
+  ...MODERATION[action](campaign, reason),
+});
+
+/** A moderator changed a campaign. Closing one also affects participants. */
+exports.campaignModerated = notifier(async (action, campaign, reason) => {
+  const joined =
+    action === 'close'
+      ? await Participation.find({ campaign: campaign._id }).lean()
+      : [];
+
+  return [
+    describeModeration(action, campaign, reason),
+    ...joined.map(({ participant }) => ({
+      recipient: participant,
+      type: 'joined-campaign-closed',
+      title: 'A campaign you joined was closed',
+      text: `A moderator closed "${campaign.title}".`,
+      link: pageOf(campaign),
+    })),
+  ];
+});
+
+/** Campaigns were hidden because their creator's account was deactivated. */
+exports.campaignsFlagged = notifier(async (campaigns, reason) =>
+  campaigns.map((campaign) => describeModeration('flag', campaign, reason)),
+);
+
+const GOAL_TEXTS = {
+  fundraising: ({ title, amountNeeded }) =>
+    `"${title}" has raised its goal of ${formatRupees(amountNeeded)} and is now closed.`,
+  'goods-donation': ({ title }) =>
+    `"${title}" has received everything it needed and is now closed.`,
+  participation: ({ title, participantGoal }) =>
+    `All ${participantGoal} places in "${title}" are taken.`,
+};
+
+exports.goalReached = notifier(async (campaign) => [
+  {
+    recipient: campaign.creator?._id ?? campaign.creator,
+    type: 'goal-reached',
+    title: 'Goal reached',
+    text: GOAL_TEXTS[campaign.type](campaign),
+    link: pageOf(campaign),
+  },
+]);
+
+/** The money of a donation arrived. */
+exports.donationCaptured = notifier(async (donation) => {
+  const [campaign, name] = await Promise.all([
+    Campaign.findById(donation.campaign),
+    findName(donation.donor),
+  ]);
+  const amount = formatRupees(donation.amount);
+
+  return [
+    // The campaign is missing when it was erased before the money arrived
+    campaign && {
+      recipient: campaign.creator,
+      type: 'donation-received',
+      title: 'Donation received',
+      text: `${name} donated ${amount} to "${campaign.title}".`,
+      link: pageOf(campaign),
+    },
+    {
+      recipient: donation.donor,
+      type: 'donation-confirmed',
+      title: 'Donation confirmed',
+      text: `Your donation of ${amount}${campaign ? ` to "${campaign.title}"` : ''} was received. Thank you!`,
+      link: MY_DONATIONS,
+    },
+  ];
+});
+
+/** Tell the creator what a donor did with a pledge. */
+const pledgeNotifier = (describe) =>
+  notifier(async (pledge) => {
+    const [campaign, name] = await Promise.all([
+      Campaign.findById(pledge.campaign),
+      findName(pledge.donor),
+    ]);
+    return [
+      campaign && {
+        recipient: campaign.creator,
+        link: MY_CAMPAIGNS,
+        ...describe(name, listItems(pledge.items), campaign.title),
+      },
+    ];
+  });
+
+exports.pledgeCreated = pledgeNotifier((name, items, title) => ({
+  type: 'pledge-received',
+  title: 'Goods pledged',
+  text: `${name} pledged ${items} for "${title}". Open Manage to see where and when to collect.`,
+}));
+
+exports.pledgeCancelled = pledgeNotifier((name, items, title) => ({
+  type: 'pledge-cancelled',
+  title: 'Pledge cancelled',
+  text: `${name} cancelled a pledge of ${items} for "${title}".`,
+}));
+
+exports.pledgeCollected = notifier(async (pledge, campaign) => [
+  {
+    recipient: pledge.donor,
+    type: 'pledge-collected',
+    title: 'Pledge collected',
+    text: `Your pledge of ${listItems(pledge.items)} for "${campaign.title}" was collected. Thank you!`,
+    link: MY_DONATIONS,
+  },
+]);
+
+exports.participantJoined = notifier(async (campaign, user) => [
+  {
+    recipient: campaign.creator,
+    type: 'participant-joined',
+    title: 'Someone joined',
+    text: `${shorten(user.name)} joined "${campaign.title}".`,
+    link: pageOf(campaign),
+  },
+]);
+
+/** Their owner was erased, so nobody can read them any more. */
+exports.removeAllOf = safely((userId) =>
+  Notification.deleteMany({ recipient: userId }),
+);
