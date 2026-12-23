@@ -61,13 +61,13 @@ const locationSchema = z.object({
   type: z.literal('Point'),
   coordinates: z
     .array(z.number())
-    .length(2, 'Location coordinates are required')
+    .length(2, 'Search for the address and choose a result, or click the map')
     .refine(
       ([lng, lat]) =>
         lng >= -180 && lng <= 180 && lat >= -90 && lat <= 90,
       'Invalid coordinates',
     ),
-  address: z.string().min(1, 'Address is required'),
+  address: z.string().trim().min(1, 'Address is required'),
 });
 
 const payoutDetailsSchema = z

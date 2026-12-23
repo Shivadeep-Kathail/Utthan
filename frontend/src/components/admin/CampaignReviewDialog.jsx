@@ -213,6 +213,11 @@ function CampaignReviewDialog({ campaignId, role, onClose, onAction }) {
               {campaign.creator?.isDeleted && (
                 <Badge variant="destructive">Account deactivated</Badge>
               )}
+              {campaign.creator?.isDeleted && ['pending', 'flagged'].includes(campaign.status) && (
+                <p className="text-sm text-muted-foreground">
+                  This campaign can&apos;t go live until an admin recovers the account.
+                </p>
+              )}
             </div>
 
             {/* Description */}

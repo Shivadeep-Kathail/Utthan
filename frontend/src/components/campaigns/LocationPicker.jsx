@@ -67,6 +67,10 @@ function DraggableMarker({ position, onDragEnd }) {
 /**
  * LocationPicker — address search + interactive map.
  *
+ * The address is always the text in the field. The search is only a help: when
+ * it is down, or doesn't know a place, people type the address and click the
+ * map.
+ *
  * Props:
  *   value     — current location value: { type, coordinates: [lng, lat], address }
  *   onChange  — called with updated location object
@@ -108,6 +112,15 @@ export function LocationPicker({ value, onChange, error }) {
     }
   };
 
+  // The marker stays where it is, so a found address can be made more exact
+  const handleTextChange = (address) => {
+    onChange({
+      type: 'Point',
+      coordinates: value?.coordinates ?? [],
+      address,
+    });
+  };
+
   const handleMarkerDrag = useCallback(
     (latlng) => {
       updatePosition(latlng);
@@ -132,6 +145,7 @@ export function LocationPicker({ value, onChange, error }) {
         invalid={error}
         describedBy={error ? 'location-error' : undefined}
         onSelect={handleAddressSelect}
+        onTextChange={handleTextChange}
       />
 
       {/* Map */}
@@ -155,7 +169,8 @@ export function LocationPicker({ value, onChange, error }) {
           )}
         </MapContainer>
         <p className="location-picker-hint">
-          Click the map or drag the marker to fine-tune the location.
+          Click the map or drag the marker to fine-tune the location. The
+          address is saved exactly as it is written above.
         </p>
       </div>
 

@@ -96,10 +96,16 @@ const ACTIONS_BY_STATUS = {
   closed: ['delete'],
 };
 
+// Refused while the creator's account is deactivated
+const NEEDS_ACTIVE_CREATOR = ['approve', 'reinstate'];
+
 /** Names of the actions this user can take on this campaign. */
 export function getValidActions(campaign, role) {
   if (campaign.isDeleted) {
     return role === 'admin' ? ['restore', 'purge'] : ['restore'];
   }
-  return ACTIONS_BY_STATUS[campaign.status] ?? [];
+  const actions = ACTIONS_BY_STATUS[campaign.status] ?? [];
+  return campaign.creator?.isDeleted
+    ? actions.filter((name) => !NEEDS_ACTIVE_CREATOR.includes(name))
+    : actions;
 }

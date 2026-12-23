@@ -16,9 +16,12 @@ const MIN_LENGTH = 3;
  *   fallback     — what to do instead when the search doesn't work
  *   invalid, describedBy — mark the field when the form has an error for it
  *   onSelect     — called with the chosen { address, lng, lat }
+ *   onTextChange — called with the text while somebody types, for a form that
+ *                  also accepts an address that wasn't found (optional)
  */
 function AddressSearch({
   id, label, initialText = '', fallback = 'Please try again later.', invalid, describedBy, onSelect,
+  onTextChange,
 }) {
   const [text, setText] = useState(initialText);
   const [places, setPlaces] = useState([]);
@@ -62,6 +65,7 @@ function AddressSearch({
   const handleChange = (event) => {
     reset();
     setText(event.target.value);
+    onTextChange?.(event.target.value);
   };
 
   const handleKeyDown = (event) => {

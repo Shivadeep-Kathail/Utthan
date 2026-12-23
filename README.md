@@ -52,7 +52,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list or on a map. The location is only asked for after a click, and it is never stored
 - **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges, new participants and reached goals; donors hear when a payment is confirmed or a pledge collected; participants hear when a moderator closes a campaign they joined. A bell shows how many are unread, and the dashboard lists them. One about a pledge opens the campaign page at that pledge. People can delete one or clear all; the rest are deleted after 90 days
 - **Live updates:** the progress on an open campaign page and the notification bell change by themselves, over a WebSocket. After an interruption the page gets the current values again, and without a connection everything still works with a reload
-- **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search
+- **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search. When the search is down, people can type the address and click the map
 - **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone donates, and a payment that was made but not yet confirmed is never shown as failed
 - **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and a multi-item goods pledge form with collection address and preferred date, with your own pledges listed and cancellable on the same page
 - **Dashboard:** *My Campaigns* (status badges, edit, delete, and a manage dialog), *My Donations* (payments and goods pledges, total donated, cancel a pledge), *Participation* (campaigns you joined, with leave) and *Notifications*
@@ -95,6 +95,7 @@ Only `active` campaigns accept donations, pledges and participants. The public c
 
 - Changing the title, description, category or images of a live campaign sends it back to `pending`. Location and payout details can change without a new review.
 - On a `flagged` or `closed` campaign, the creator can only change the payout details.
+- While a creator's account is deactivated, their campaigns can't be approved or reinstated.
 - Any campaign can be soft-deleted, and a restored one returns to `pending`. Only an admin can delete one permanently, and never one that has received money.
 
 ## How a donation works
@@ -329,7 +330,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Twenty-four browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Twenty-six browser tests cover the main journeys: signing up, creating and approving a campaign, also when the address search is down or the creator's account is deactivated, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend

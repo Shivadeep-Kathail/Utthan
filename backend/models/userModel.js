@@ -15,6 +15,7 @@ const PRIVATE_FIELDS = [
   'passwordResetToken',
   'passwordResetTokenExpiry',
   'adminLock',
+  'campaignLock',
 ];
 
 const userSchema = new mongoose.Schema(
@@ -102,6 +103,12 @@ const userSchema = new mongoose.Schema(
     // Counted up to make role changes wait for each other. It has no meaning
     // of its own (see services/userLifecycle.js).
     adminLock: {
+      type: Number,
+      select: false,
+    },
+    // The same, to make deactivating a user and approving one of their
+    // campaigns wait for each other (see services/campaignLifecycle.js).
+    campaignLock: {
       type: Number,
       select: false,
     },

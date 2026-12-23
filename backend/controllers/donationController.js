@@ -2,7 +2,27 @@ const Donation = require('../models/donationModel');
 const Campaign = require('../models/campaignModel');
 const ApiFeatures = require('../utils/apiFeatures');
 const AppError = require('../utils/appError');
+const filterObject = require('../utils/filterObj');
 const withCampaign = require('../utils/withCampaign');
+
+// What the creator of a campaign learns about a donation, here and in the list
+// of all its donations: who gave how much, but no email or payment numbers
+const CREATOR_FIELDS = [
+  '_id',
+  'donor',
+  'campaign',
+  'amount',
+  'currency',
+  'status',
+  'paidAt',
+  'createdAt',
+];
+
+const toCreatorView = (donation) => {
+  const result = filterObject(donation.toObject(), ...CREATOR_FIELDS);
+  if (result.donor) result.donor = filterObject(result.donor, '_id', 'name');
+  return result;
+};
 
 exports.getMyDonations = async (req, res, next) => {
   const donations = await Donation.find({
@@ -87,7 +107,7 @@ exports.getSingleDonation = async (req, res, next) => {
   res.status(200).json({
     status: 'success',
     data: {
-      donation,
+      donation: isDonor || isAdmin ? donation : toCreatorView(donation),
     },
   });
 };

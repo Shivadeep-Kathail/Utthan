@@ -9,13 +9,16 @@
  *   any      → deleted (delete) → pending (restore)
  *
  * Approving or reinstating a campaign that has already received everything it
- * asked for closes it straight away.
+ * asked for closes it straight away. Both are refused while the creator's
+ * account is deactivated, because nobody would be running the campaign.
  *
  * Each change is a single database update that also requires the campaign to
  * still be in the state we checked. If two people act at the same moment, one
  * succeeds and the other gets a 409.
  */
+const mongoose = require('mongoose');
 const Campaign = require('../models/campaignModel');
+const User = require('../models/userModel');
 const AppError = require('../utils/appError');
 const live = require('./live');
 const notifications = require('./notifications');
@@ -68,14 +71,19 @@ const findCampaign = async (id) => {
 };
 
 /** Apply the change only if the campaign still matches `expected`. */
-const updateIfUnchanged = async (expected, changes, historyEntry) => {
+const updateIfUnchanged = async (
+  expected,
+  changes,
+  historyEntry,
+  session = null,
+) => {
   const campaign = await Campaign.findOneAndUpdate(
     expected,
     {
       $set: changes,
       $push: { moderationHistory: { ...historyEntry, at: new Date() } },
     },
-    { returnDocument: 'after', runValidators: true },
+    { returnDocument: 'after', runValidators: true, session },
   ).populate('creator', 'name email');
 
   if (!campaign) throw conflict();
@@ -121,6 +129,27 @@ const closeIfComplete = (id, session = null) =>
 exports.closeIfComplete = closeIfComplete;
 
 /**
+ * Refuse to make a campaign public when its creator's account is deactivated.
+ *
+ * Writing to the creator makes this conflict with a deactivation at the same
+ * moment. MongoDB then retries the second one, which sees the result of the
+ * first: either this is refused, or the campaign is hidden again.
+ */
+const requireActiveCreator = async (creatorId, done, session) => {
+  const { matchedCount } = await User.updateOne(
+    { _id: creatorId, ...User.ACTIVE },
+    { $inc: { campaignLock: 1 } },
+    { session, timestamps: false },
+  );
+  if (matchedCount === 0) {
+    throw new AppError(
+      `The creator's account is deactivated, so this campaign cannot be ${done}. An admin has to recover the account first.`,
+      409,
+    );
+  }
+};
+
+/**
  * Approve, reject, flag, reinstate or close a campaign.
  *
  * `reviewedAt` is the updatedAt of the version the moderator looked at. When
@@ -146,12 +175,21 @@ exports.moderate = async (action, id, userId, { reason, reviewedAt } = {}) => {
     );
   }
 
-  const updated = await updateIfUnchanged(
-    { ...expected, status: campaign.status },
-    { status: to },
-    { ...entry, from: campaign.status },
+  const { updated, closed } = await mongoose.connection.transaction(
+    async (session) => {
+      const goesLive = to === 'active';
+      if (goesLive) await requireActiveCreator(campaign.creator, done, session);
+      return {
+        updated: await updateIfUnchanged(
+          { ...expected, status: campaign.status },
+          { status: to },
+          { ...entry, from: campaign.status },
+          session,
+        ),
+        closed: goesLive ? await closeIfComplete(id, session) : null,
+      };
+    },
   );
-  const closed = to === 'active' ? await closeIfComplete(id) : null;
   live.campaignChanged(updated._id);
 
   await notifications.campaignModerated(action, updated, entry.reason);

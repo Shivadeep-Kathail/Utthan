@@ -34,7 +34,7 @@ const LIST_OPTIONS = {
 // Campaign Listing
 const getCampaignsByQuery = (query) => async (req, res) => {
   const { rows, paging } = await new ApiFeatures(
-    Campaign.find(query).populate('creator', 'name email').lean(),
+    Campaign.find(query).populate('creator', 'name email isDeleted').lean(),
     req.query,
     LIST_OPTIONS,
   ).run();

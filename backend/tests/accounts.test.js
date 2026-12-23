@@ -159,7 +159,7 @@ describe('deleted accounts', () => {
 
 describe('responses', () => {
   test('never contain a token or a password field', async () => {
-    const PRIVATE = /password|"token"|resetToken|adminLock/i;
+    const PRIVATE = /password|"token"|resetToken|adminLock|campaignLock/i;
     const email = 'indu@example.com';
     const signup = await t.request('POST', '/users/signup', {
       body: {

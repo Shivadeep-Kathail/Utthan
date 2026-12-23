@@ -490,4 +490,25 @@ describe('looking at donations', () => {
       assert.equal((await view(_id, as)).status, status);
     }
   });
+
+  test('the creator sees who gave how much, but no email or payment numbers', async () => {
+    const campaign = await t.makeCampaign(creator);
+    const order = await newOrder(campaign, 5);
+    await t.verifyPayment(donor, order);
+    const { _id } = await donationFor(order);
+
+    const forCreator = (await view(_id, creator)).data.donation;
+    assert.deepEqual(forCreator.donor, { _id: donor.id, name: donor.name });
+    assert.equal(forCreator.amount, 5);
+    assert.equal(forCreator.status, 'captured');
+    assert.ok(forCreator.paidAt);
+    const secrets = new RegExp(`${donor.email}|${order.id}`);
+    assert.doesNotMatch(JSON.stringify(forCreator), secrets);
+
+    for (const as of [donor, admin]) {
+      const { donation } = (await view(_id, as)).data;
+      assert.equal(donation.donor.email, donor.email);
+      assert.equal(donation.razorpayOrderId, order.id);
+    }
+  });
 });

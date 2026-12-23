@@ -109,6 +109,42 @@ describe('allowed and refused changes', () => {
   });
 });
 
+describe('a creator without an active account', () => {
+  for (const [action, from] of [
+    ['approve', 'pending'],
+    ['reinstate', 'flagged'],
+  ]) {
+    test(`${action} is refused until the account is recovered`, async () => {
+      const gone = await t.makeUser('user', { isDeleted: true });
+      const campaign = await t.makeCampaign(gone, { status: from });
+
+      const refused = await act(campaign, action);
+      assert.equal(refused.status, 409);
+      assert.match(refused.json.message, /account/);
+      const saved = await reload(campaign);
+      assert.equal(saved.status, from);
+      assert.equal(saved.moderationHistory.length, 0);
+
+      const recovered = await t.request(
+        'PATCH',
+        `/admin/users/${gone.id}/recover`,
+        { as: admin },
+      );
+      assert.equal(recovered.status, 200, recovered.text);
+      assert.equal((await act(campaign, action)).status, 200);
+    });
+  }
+
+  test('their campaign can still be rejected, deleted and restored', async () => {
+    const gone = await t.makeUser('user', { isDeleted: true });
+    const campaign = await t.makeCampaign(gone, { status: 'flagged' });
+    for (const action of ['reject', 'soft-delete', 'restore']) {
+      assert.equal((await act(campaign, action)).status, 200, action);
+    }
+    assert.equal((await act(campaign, 'approve')).status, 409);
+  });
+});
+
 describe('reasons', () => {
   test('reject and flag need 10 to 500 characters', async () => {
     const pending = await t.makeCampaign(creator, { status: 'pending' });

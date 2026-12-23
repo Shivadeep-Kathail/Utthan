@@ -90,12 +90,15 @@ describe('list', () => {
     });
     const { data } = await list();
     for (const user of data.users) {
-      assert.doesNotMatch(JSON.stringify(user), /password|adminLock/i);
+      assert.doesNotMatch(
+        JSON.stringify(user),
+        /password|adminLock|campaignLock/i,
+      );
       const one = await t.request('GET', `/admin/users/${user._id}`, {
         as: admin,
       });
       assert.equal(one.status, 200);
-      assert.doesNotMatch(one.text, /password|adminLock/i);
+      assert.doesNotMatch(one.text, /password|adminLock|campaignLock/i);
     }
   });
 });
@@ -136,7 +139,7 @@ describe('role', () => {
     const res = await setRole(admin, user, 'moderator');
     assert.equal(res.status, 200, res.text);
     assert.equal(res.data.user.role, 'moderator');
-    assert.doesNotMatch(res.text, /password|adminLock/i);
+    assert.doesNotMatch(res.text, /password|adminLock|campaignLock/i);
 
     for (const role of [undefined, '', 'owner', 'constructor', ['admin'], {}]) {
       const bad = await setRole(admin, user, role);
@@ -176,7 +179,7 @@ describe('deactivate and recover', () => {
 
     const back = await act(admin, user, 'recover');
     assert.equal(back.status, 200, back.text);
-    assert.doesNotMatch(back.text, /password|adminLock/i);
+    assert.doesNotMatch(back.text, /password|adminLock|campaignLock/i);
     assert.equal((await t.login(user.email)).status, 200);
   });
 
@@ -207,6 +210,26 @@ describe('deactivate and recover', () => {
       as: admin,
     });
     assert.equal(review.data.campaign.creator.isDeleted, false);
+  });
+
+  test('no campaign goes live while its creator is being deactivated', async () => {
+    const moderator = await t.makeUser('moderator');
+    for (let i = 0; i < 15; i += 1) {
+      const user = await t.makeUser('user');
+      const campaign = await t.makeCampaign(user, { status: 'pending' });
+      const [approved, deactivated] = await Promise.all([
+        t.request('PATCH', `/admin/campaigns/${campaign._id}/approve`, {
+          as: moderator,
+        }),
+        act(admin, user, 'deactivate'),
+      ]);
+      assert.equal(deactivated.status, 200, deactivated.text);
+
+      // Approved first and then hidden, or not approved at all
+      const { status } = await t.Campaign.findById(campaign._id);
+      assert.equal(status, approved.status === 200 ? 'flagged' : 'pending');
+      if (approved.status !== 200) assert.equal(approved.status, 409);
+    }
   });
 
   test('refuses yourself, other admins and repeats', async () => {

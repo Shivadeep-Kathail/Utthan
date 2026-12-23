@@ -1,4 +1,6 @@
-import { expect, logIn, openCampaign, PASSWORD, test } from './helpers.js';
+import {
+  API, expect, logIn, moderate, openCampaign, openCreator, PASSWORD, test,
+} from './helpers.js';
 
 const PHOTO = {
   name: 'photo.png',
@@ -73,6 +75,42 @@ test('create a campaign and approve it', async ({ openAs }) => {
   await expect(visitor.getByRole('heading', { level: 1 })).toHaveText(title);
   await expect(visitor.getByText('First paragraph.\n\nSecond paragraph.')).toBeVisible();
   await expect(visitor.getByRole('img', { name: /photo 2/ })).toBeVisible();
+});
+
+test('place a campaign on the map when the address search is down', async ({ openAs }) => {
+  const page = await openAs('creator');
+  await page.route(/nominatim/, (route) => route.abort());
+  let sent;
+  // Not saved, so other tests don't find it waiting for review
+  await page.route(`${API}/campaign`, (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    sent = route.request().postDataJSON();
+    return route.abort();
+  });
+
+  await page.goto('/create-campaign');
+  await page.getByLabel('Campaign Title').fill('A well for the village');
+  await page.getByLabel('Description').fill('More about it. '.repeat(5));
+  await page.getByLabel('Category').click();
+  await page.getByRole('option', { name: 'Community Development' }).click();
+  await page.getByLabel('Amount Needed').fill('500');
+  await page.getByLabel('UPI ID').fill('creator@testbank');
+  await page.getByLabel('Cover Image').setInputFiles(PHOTO);
+  await expect(page.getByAltText('Campaign cover preview')).toBeVisible();
+
+  const address = page.getByLabel('Campaign Location');
+  await address.fill('Near the old temple, Wardha');
+  await address.press('Enter');
+  await expect(page.getByText('You can click the map instead.')).toBeVisible();
+  await page.locator('.location-picker-map').click();
+  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await expect.poll(() => sent?.location.address).toBe('Near the old temple, Wardha');
+
+  // What is typed after that counts too
+  await address.fill('Behind the old temple, Wardha');
+  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await expect.poll(() => sent.location.address).toBe('Behind the old temple, Wardha');
+  expect(sent.location.coordinates).toHaveLength(2);
 });
 
 test('donate to a campaign', async ({ openAs }) => {
@@ -192,4 +230,26 @@ test('the home page shows real numbers, or none', async ({ openAs }) => {
 
   await answerWith((route) => route.abort());
   await expect(numbers).toHaveCount(0);
+});
+
+// Last, because 'create a campaign and approve it' counts what awaits review
+test('a campaign stays hidden while its creator is deactivated', async ({ openAs }) => {
+  const title = 'Trees along the road';
+  const [moderator, admin] = await Promise.all(['moderator', 'admin'].map(openAs));
+  const { campaign } = await openCreator(openAs, 'Leaving soon', title);
+  await moderate(moderator, campaign, 'approve');
+  const res = await admin.request.patch(
+    `${API}/admin/users/${campaign.creator}/deactivate`,
+  );
+  expect(res.status()).toBe(200);
+
+  await moderator.goto('/admin/campaigns');
+  await moderator.getByRole('tab', { name: /^Flagged/ }).click();
+  await expect(moderator.getByRole('button', { name: `Reject ${title}` })).toBeVisible();
+  await expect(moderator.getByRole('button', { name: `Reinstate ${title}` })).toHaveCount(0);
+
+  await moderator.getByRole('button', { name: `Review ${title}` }).click();
+  const dialog = moderator.getByRole('dialog');
+  await expect(dialog.getByText(/until an admin recovers the account/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Reinstate' })).toHaveCount(0);
 });
