@@ -61,9 +61,12 @@ test('create a campaign and approve it', async ({ openAs }) => {
   await expect(visitor.getByText('No campaign found')).toBeVisible();
 
   await moderator.goto('/admin/campaigns');
+  const numbers = moderator.getByRole('region', { name: 'Overview' });
+  await expect(numbers).toContainText('Awaiting review1');
   await moderator.getByRole('button', { name: `Approve ${title}` }).click();
   await moderator.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
   await expect(moderator.getByText('Campaign approved.')).toBeVisible();
+  await expect(numbers).toContainText('Awaiting review0');
 
   await visitor.goto(address);
   await expect(visitor.getByRole('heading', { level: 1 })).toHaveText(title);
@@ -147,4 +150,45 @@ test('only the right people can open the admin pages', async ({ openAs }) => {
   await admin.goto('/admin');
   await admin.getByRole('link', { name: 'Users' }).click();
   await expect(admin.getByRole('row', { name: /moderator@example.com/ })).toBeVisible();
+});
+
+test('the home page shows real numbers, or none', async ({ openAs }) => {
+  const page = await openAs();
+  const numbers = page.getByRole('region', { name: 'Platform statistics' });
+  const nextSection = page.getByRole('heading', { name: 'Choose how you make an impact' });
+
+  // From the real API: at least the three campaigns every test starts with
+  await page.goto('/');
+  await expect(numbers).toContainText(/[3-9]Active campaigns/);
+  await expect(page.getByText(/8,500|25L|Cities reached/i)).toHaveCount(0);
+
+  const answerWith = async (answer) => {
+    await page.unrouteAll();
+    await page.route('**/api/stats', answer);
+    await page.reload();
+    await expect(nextSection).toBeVisible();
+  };
+  const send = (stats) => (route) =>
+    route.fulfill({
+      headers: {
+        'Access-Control-Allow-Origin': new URL(page.url()).origin,
+        'Access-Control-Allow-Credentials': 'true',
+      },
+      json: { status: 'success', data: { stats } },
+    });
+  const zero = {
+    amountRaised: 0, activeCampaigns: 0, participants: 0, itemsCollected: 0,
+  };
+
+  await answerWith(send({ ...zero, amountRaised: 1234567, participants: 1 }));
+  await expect(numbers).toHaveText('₹12,34,567Raised1Person taking part');
+
+  await answerWith(send(zero));
+  await expect(numbers).toHaveCount(0);
+
+  await answerWith((route) => route.fulfill({ status: 500 }));
+  await expect(numbers).toHaveCount(0);
+
+  await answerWith((route) => route.abort());
+  await expect(numbers).toHaveCount(0);
 });

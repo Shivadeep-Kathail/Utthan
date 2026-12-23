@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { PageSpinner } from '@/components/feedback/PageSpinner';
 import { NotAuthorizedPage } from '@/pages/NotAuthorizedPage';
@@ -18,6 +18,8 @@ import { NotAuthorizedPage } from '@/pages/NotAuthorizedPage';
 function ProtectedRoute({ allowedRoles }) {
   const { user, isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
+  // Handed on, because every <Outlet> starts a new context
+  const context = useOutletContext();
 
   if (isLoading) {
     return <PageSpinner message="Checking authentication…" />;
@@ -34,7 +36,7 @@ function ProtectedRoute({ allowedRoles }) {
     }
   }
 
-  return <Outlet />;
+  return <Outlet context={context} />;
 }
 
 export { ProtectedRoute };

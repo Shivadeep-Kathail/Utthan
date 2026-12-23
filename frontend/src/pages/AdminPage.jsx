@@ -1,6 +1,8 @@
+import { useCallback, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { Shield, ListChecks, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { AdminStats } from '@/components/admin/AdminStats';
 import { cn } from '@/lib/utils';
 
 const ADMIN_NAV = [
@@ -9,12 +11,17 @@ const ADMIN_NAV = [
 ];
 
 /**
- * Admin layout — shared header + sub-navigation with <Outlet /> for child routes.
+ * Admin layout — shared header, numbers and sub-navigation, with <Outlet /> for
+ * child routes. They get a function to call after changing something, which
+ * loads the numbers again: `const refreshStats = useOutletContext();`
  */
 function AdminLayout() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const links = ADMIN_NAV.filter((link) => isAdmin || !link.adminOnly);
+
+  const [statsKey, setStatsKey] = useState(0);
+  const refreshStats = useCallback(() => setStatsKey((key) => key + 1), []);
 
   return (
     <section className="space-y-6 py-8">
@@ -33,6 +40,8 @@ function AdminLayout() {
           </p>
         </div>
       </div>
+
+      <AdminStats refreshKey={statsKey} />
 
       {/* Sub-navigation */}
       <nav className="flex gap-1 border-b border-border" aria-label="Admin navigation">
@@ -56,7 +65,7 @@ function AdminLayout() {
         ))}
       </nav>
 
-      <Outlet />
+      <Outlet context={refreshStats} />
     </section>
   );
 }

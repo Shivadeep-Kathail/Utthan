@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useOutletContext, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Eye, Search } from 'lucide-react';
 
@@ -57,6 +57,7 @@ const readOption = (params, name, options) => {
  */
 function AdminUsersPage() {
   const { user: me } = useAuth();
+  const refreshStats = useOutletContext();
 
   const [params, setParams] = useSearchParams();
   const search = params.get('search') ?? '';
@@ -77,7 +78,11 @@ function AdminUsersPage() {
 
   const [detailsId, setDetailsId] = useState(null);
 
-  const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
+  // Deactivating someone flags their campaigns, so the numbers change too
+  const refresh = useCallback(() => {
+    setRefreshKey((key) => key + 1);
+    refreshStats();
+  }, [refreshStats]);
 
   /** Change the URL. Anything other than a page change goes back to page 1. */
   const updateParams = useCallback((changes) => {

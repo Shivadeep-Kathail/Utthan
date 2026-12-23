@@ -348,4 +348,6 @@ campaignSchema.virtual('goodsProgress').get(function () {
 });
 
 const Campaign = mongoose.model('Campaign', campaignSchema);
+// Everyone can open these. The others only their creator, moderators and admins
+Campaign.PUBLIC_STATUSES = ['active', 'closed'];
 module.exports = Campaign;

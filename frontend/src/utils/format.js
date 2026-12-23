@@ -10,6 +10,11 @@ export function formatCurrency(amount) {
   }).format(amount);
 }
 
+/** 100000 → 1,00,000 */
+export function formatNumber(value) {
+  return new Intl.NumberFormat('en-IN').format(value);
+}
+
 /** 12 Dec 2026 */
 export function formatDate(value) {
   if (!value) return '—';

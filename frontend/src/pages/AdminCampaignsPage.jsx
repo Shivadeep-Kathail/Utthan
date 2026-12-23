@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Eye } from 'lucide-react';
 
@@ -59,6 +59,7 @@ function getProgressText(c) {
  */
 function AdminCampaignsPage() {
   const { user } = useAuth();
+  const refreshStats = useOutletContext();
 
   const [tab, setTab] = useState('pending');
   const [page, setPage] = useState(1);
@@ -75,7 +76,10 @@ function AdminCampaignsPage() {
 
   const [reviewId, setReviewId] = useState(null);
 
-  const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
+  const refresh = useCallback(() => {
+    setRefreshKey((key) => key + 1);
+    refreshStats();
+  }, [refreshStats]);
 
   // Load the open tab. When the tab or page changes before a response
   // arrives, that response is ignored so it can't overwrite newer rows.

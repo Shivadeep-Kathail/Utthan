@@ -6,7 +6,7 @@
  * Usage: Model.find().populate('campaign', withCampaign.FIELDS), then
  * records.map(withCampaign). An erased campaign becomes null.
  */
-const PUBLIC_STATUSES = ['active', 'closed'];
+const { PUBLIC_STATUSES } = require('../models/campaignModel');
 
 const withCampaign = (record) => {
   const result = record.toObject();

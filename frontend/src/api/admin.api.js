@@ -3,6 +3,7 @@ import axiosClient from '@/api/axiosClient';
 /**
  * Admin API calls for campaign moderation and user management.
  *
+ * /api/admin/stats     — admins and moderators.
  * /api/admin/campaigns — admins and moderators. Permanent delete is admin only.
  * /api/admin/users     — admins only.
  * Convention: every function returns the parsed JSON body (response.data).
@@ -13,6 +14,17 @@ import axiosClient from '@/api/axiosClient';
  * Response shape (single/actions):
  *   { status, data: { campaign | user } }
  */
+
+// ── Overview ───────────────────────────────────────────────────
+
+/**
+ * The numbers at the top of the admin panel. Weeks start on Monday, and both
+ * weeks and months follow Indian time.
+ * Response: { data: { stats: { awaitingReview, flagged, newThisWeek, raisedThisMonth } } }
+ */
+export function getAdminStats() {
+  return axiosClient.get('/admin/stats').then((res) => res.data);
+}
 
 // ── Campaign Listings ──────────────────────────────────────────
 

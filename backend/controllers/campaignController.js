@@ -6,7 +6,7 @@ const filterObject = require('../utils/filterObj');
 const lifecycle = require('../services/campaignLifecycle');
 const { countPledged } = require('../services/goodsPledges');
 
-const PUBLIC_STATUSES = ['active', 'closed'];
+const { PUBLIC_STATUSES } = Campaign;
 
 const LIST_OPTIONS = {
   filter: ['type', 'category', 'status'],

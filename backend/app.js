@@ -20,6 +20,8 @@ const paymentRouter = require('./routes/paymentRoutes');
 const webhookRouter = require('./routes/webhookRoutes');
 const goodsDonationRouter = require('./routes/goodsDonationRoutes');
 const uploadRouter = require('./routes/uploadRoutes');
+const statsRouter = require('./routes/statsRoutes');
+const adminStatsRouter = require('./routes/adminStatsRoutes');
 
 const app = express();
 
@@ -87,8 +89,10 @@ app.use('/api/donations', donationRouter);
 app.use('/api/payments', paymentRouter);
 app.use('/api/admin/campaigns', adminCampaignRouter);
 app.use('/api/admin/users', adminUserRouter);
+app.use('/api/admin/stats', adminStatsRouter);
 app.use('/api/goods-donations', goodsDonationRouter);
 app.use('/api/upload', uploadRouter);
+app.use('/api/stats', statsRouter);
 
 app.all('/*splat', (req, res, next) => {
   next(new AppError(`Cannot find ${req.originalUrl} on this server!`, 404));

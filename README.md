@@ -42,6 +42,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Campaigns:** three types on one model, ten categories, cover image plus gallery, GeoJSON location with address, SEO-friendly slug URLs, soft delete with owner and admin permissions
 - **Moderation:** new campaigns start as `pending` and go through an admin/moderator approval workflow (approve, reject, flag, reinstate, close, restore). Rejecting or flagging needs a reason, which the creator sees, and every change is recorded with who made it and when
 - **Moderation panel:** pending, active, flagged, rejected, closed and deleted campaigns with live counts, a review dialog with the campaign's history, and permanent deletion for admins only
+- **Live statistics:** the home page shows the total raised, active campaigns, people taking part and items collected, counted from the actual records and refreshed every five minutes. Numbers that are still zero are left out. The admin panel shows what is awaiting review, flagged, new this week and raised this month
 - **User management:** admins can search and filter users, see their activity, change roles, deactivate and recover accounts, and permanently delete accounts that have no history. At least one active admin always remains
 - **Discovery:** filter by type and category, sort, paginate, and limit fields; filters are synced to the URL on the frontend
 - **Payments:** Razorpay orders, HMAC signature verification and a signed webhook. Each payment is counted exactly once, whichever confirmation arrives first
@@ -61,7 +62,6 @@ Every architectural decision in this project is deliberate and documented below,
 **In progress and planned**
 
 - Real-time notifications (the dashboard tab is a placeholder)
-- Live platform stats on the landing page (currently placeholder values)
 - Nearby-campaign discovery using MongoDB geospatial queries
 - Live campaign progress over WebSockets
 - AI-assisted verification of campaign documents with Gemini Vision
@@ -160,7 +160,7 @@ Utthan/
 │   ├── routes/
 │   ├── scripts/               # dev utilities (approve campaigns, test signatures, reconcile totals,
 │   │                          # repair older data)
-│   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage
+│   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics
 │   ├── tests/                 # API tests (npm test), server for the browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
@@ -169,9 +169,9 @@ Utthan/
 │   ├── tests/                 # browser tests (npm test)
 │   └── src/
 │       ├── api/               # Axios client and modules: auth, campaigns, donations,
-│       │                      # goods donations, payments, admin
+│       │                      # goods donations, payments, stats, admin
 │       ├── components/
-│       │   ├── admin/         # campaign review, user details, confirmations, actions
+│       │   ├── admin/         # statistics, campaign review, user details, confirmations, actions
 │       │   ├── auth/          # route guards, auth layout
 │       │   ├── campaigns/     # card, form, image uploads, location picker,
 │       │   │                  # progress, donate and pledge dialogs
@@ -205,6 +205,8 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Webhook | `/webhooks/razorpay` | `POST` (signature-verified, raw body) |
 | Goods donations | `/goods-donations` | `POST /campaigns/:slug` · `GET /my` · `GET /campaigns/:slug` · `GET /:id` · `PATCH /:id` · `PATCH /:id/cancel` · `PATCH /:id/collect` |
 | Uploads | `/upload` | `POST /` (multipart field `image`) |
+| Statistics | `/stats` | `GET /` (public, at most five minutes old) |
+| Admin: statistics | `/admin/stats` | `GET /` (admin, moderator) |
 | Admin: campaigns | `/admin/campaigns` | `GET /` `/counts` `/pending` `/active` `/flagged` `/rejected` `/closed` `/deleted` `/:id` · `PATCH /:id/approve` `/reject` `/flag` `/reinstate` `/close` `/soft-delete` `/restore` · `DELETE /:id` (admin only) |
 | Admin: users | `/admin/users` | `GET /` `/deleted` `/:id` · `PATCH /:id/role` `/deactivate` `/recover` · `DELETE /:id` (admin only) |
 
@@ -311,7 +313,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Six browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, and admin access. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Seven browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, and the numbers on the home page. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -350,7 +352,7 @@ npm run lint
 - [ ] Live progress with Socket.io
 - [ ] Gemini Vision trust scorer
 - [ ] Auto-tagger and personalized feed
-- [ ] Stats and analytics endpoints
+- [x] Statistics for the home page and the admin panel
 - [ ] API documentation
 
 ### Frontend
@@ -377,7 +379,7 @@ npm run lint
 - [x] Pages loaded on demand, error screen, accessibility basics
 - [x] Browser tests for the main journeys
 - [ ] Nearby-campaign map discovery
-- [ ] Live stats on the landing page (currently placeholder values)
+- [x] Live stats on the landing page and in the admin panel
 
 ### Deployment
 
@@ -387,10 +389,9 @@ npm run lint
 
 ## Roadmap
 
-1. Finish the remaining core journeys: notifications and real landing-page stats.
-2. Add nearby discovery and real-time progress.
-3. Add the AI features in this order: auto-tagger, trust scorer, personalized feed.
-4. Deploy, and publish API documentation.
+1. Add nearby discovery, notifications and real-time progress.
+2. Add the AI features in this order: auto-tagger, trust scorer, personalized feed.
+3. Deploy, and publish API documentation.
 
 ## Contributing
 
