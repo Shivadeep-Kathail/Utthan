@@ -71,3 +71,15 @@ export function getProgress(campaign) {
     percentage: toPercentage(done ?? 0, goal ?? 0),
   };
 }
+
+/** The campaign with newer totals, as they come over the live connection. */
+export function withProgress(campaign, { items, ...totals }) {
+  const updated = { ...campaign, ...totals };
+  if (items && campaign.items) {
+    updated.items = campaign.items.map((item) => ({
+      ...item,
+      ...items.find(({ name }) => name === item.name),
+    }));
+  }
+  return updated;
+}

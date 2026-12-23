@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
@@ -29,9 +29,12 @@ const ICONS = {
   'joined-campaign-closed': Lock,
 };
 
+// The API only accepts a limited number of requests
+const MIN_INTERVAL = 10_000;
+
 /** What happened to the user's campaigns, donations and pledges. */
 function NotificationsTab() {
-  const { unread, track } = useNotifications();
+  const { unread, newest, track } = useNotifications();
   const { key: pageKey } = useLocation(); // new when the bell is pressed again
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
@@ -40,15 +43,44 @@ function NotificationsTab() {
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const reload = useCallback(() => setRefreshKey((key) => key + 1), []);
 
+  const lastLoad = useRef(0);
+
   // The old list stays until the new one is there
   useEffect(() => {
     let ignore = false;
+    lastLoad.current = Date.now();
     setError(null);
     track(getNotifications(page))
       .then((response) => { if (!ignore) setResult(response); })
       .catch((err) => { if (!ignore) setError(err); });
     return () => { ignore = true; };
   }, [page, pageKey, refreshKey, track]);
+
+  // A new one arrived while the first page is open
+  const lastSeen = useRef(null);
+  const first = result?.data.notifications[0]?._id;
+  useEffect(() => {
+    const isShown = first === newest || lastSeen.current === newest;
+    if (page !== 1 || !result || !newest || isShown) return undefined;
+
+    let ignore = false;
+    const load = async () => {
+      lastLoad.current = Date.now();
+      try {
+        const response = await track(getNotifications(1));
+        if (!ignore) setResult(response);
+      } catch {
+        // The old list is still useful, and the bell shows that there is more
+      }
+      if (!ignore) lastSeen.current = newest;
+    };
+    const wait = lastLoad.current + MIN_INTERVAL - Date.now();
+    const timer = setTimeout(load, Math.max(wait, 0));
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
+  }, [page, result, first, newest, track]);
 
   /** Show the notifications that `matches` accepts as read. */
   const showAsRead = (matches) => {

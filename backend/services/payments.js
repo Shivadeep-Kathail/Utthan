@@ -14,6 +14,7 @@ const mongoose = require('mongoose');
 const Campaign = require('../models/campaignModel');
 const Donation = require('../models/donationModel');
 const { closeIfComplete } = require('./campaignLifecycle');
+const live = require('./live');
 const notifications = require('./notifications');
 
 const NOT_PAID = ['created', 'failed'];
@@ -73,7 +74,10 @@ exports.capture = async (orderId, paymentId) => {
     return { donation, isNew: true, closed };
   });
 
-  if (capture.isNew) await notifications.donationCaptured(capture.donation);
+  if (capture.isNew) {
+    live.campaignChanged(capture.donation.campaign);
+    await notifications.donationCaptured(capture.donation);
+  }
   if (capture.closed) await notifications.goalReached(capture.closed);
   return capture.donation;
 };

@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Participation = require('../models/participationModel');
 const Campaign = require('../models/campaignModel');
 const AppError = require('../utils/appError');
+const live = require('../services/live');
 const notifications = require('../services/notifications');
 const withCampaign = require('../utils/withCampaign');
 
@@ -60,6 +61,7 @@ exports.joinCampaign = async (req, res, next) => {
   });
 
   const { campaign, participant } = result;
+  live.campaignChanged(campaign._id);
   await notifications.participantJoined(campaign, req.user);
   if (campaign.participantCount === campaign.participantGoal) {
     await notifications.goalReached(campaign);
@@ -74,7 +76,7 @@ exports.joinCampaign = async (req, res, next) => {
 };
 
 exports.leaveCampaign = async (req, res, next) => {
-  await mongoose.connection.transaction(async (session) => {
+  const left = await mongoose.connection.transaction(async (session) => {
     const campaign = await findCampaign(req.params.slug, session);
     const { deletedCount } = await Participation.deleteOne(
       { campaign: campaign._id, participant: req.user.id },
@@ -86,8 +88,9 @@ exports.leaveCampaign = async (req, res, next) => {
         409,
       );
     }
-    await changeCount(campaign, -1, session);
+    return changeCount(campaign, -1, session);
   });
+  live.campaignChanged(left._id);
 
   res.status(200).json({
     status: 'success',

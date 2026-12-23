@@ -13,9 +13,9 @@ const Campaign = require('../models/campaignModel');
 const GoodsDonation = require('../models/GoodsDonationModel');
 const AppError = require('../utils/appError');
 const { closeIfComplete } = require('./campaignLifecycle');
+const { countPledged, toKey } = require('./campaignProgress');
+const live = require('./live');
 const notifications = require('./notifications');
-
-const toKey = (name) => name.trim().toLowerCase();
 
 /**
  * Check the items of a request and add up the ones listed twice.
@@ -64,29 +64,6 @@ const readCollectionDate = (value) => {
   }
   return date;
 };
-
-/** Open pledges per item, as a Map: lower-case name → quantity. */
-const countPledged = async (campaignId, { except, session = null } = {}) => {
-  const rows = await GoodsDonation.aggregate([
-    {
-      $match: {
-        campaign: campaignId,
-        status: 'pledged',
-        ...(except && { _id: { $ne: except } }),
-      },
-    },
-    { $unwind: '$items' },
-    { $group: { _id: '$items.item', quantity: { $sum: '$items.quantity' } } },
-  ]).session(session);
-
-  // Not lower-cased by MongoDB, which only knows the letters A to Z
-  const totals = new Map();
-  for (const { _id, quantity } of rows) {
-    totals.set(toKey(_id), quantity + (totals.get(toKey(_id)) ?? 0));
-  }
-  return totals;
-};
-exports.countPledged = countPledged;
 
 const requireOpen = (campaign) => {
   if (!campaign) throw new AppError('Campaign not found.', 404);
@@ -168,6 +145,7 @@ exports.create = async (slug, donorId, body) => {
     return created;
   });
 
+  live.campaignChanged(pledge.campaign);
   await notifications.pledgeCreated(pledge);
   return pledge;
 };
@@ -194,8 +172,8 @@ const requirePledged = (pledge, action) => {
 };
 
 /** Change the address, items or date. Fields left out stay as they are. */
-exports.update = (id, donorId, body) =>
-  mongoose.connection.transaction(async (session) => {
+exports.update = async (id, donorId, body) => {
+  const updated = await mongoose.connection.transaction(async (session) => {
     const { address, items, preferredCollectionDate } = body ?? {};
     const pledge = await findPledge(id, session);
     requireDonor(pledge, donorId, 'update');
@@ -228,6 +206,10 @@ exports.update = (id, donorId, body) =>
     return pledge.save({ session });
   });
 
+  live.campaignChanged(updated.campaign);
+  return updated;
+};
+
 /** Move an open pledge to its final state. Only one request can do this. */
 const finish = async (id, status, session = null) => {
   const pledge = await GoodsDonation.findOneAndUpdate(
@@ -242,6 +224,7 @@ const finish = async (id, status, session = null) => {
 exports.cancel = async (id, donorId) => {
   requireDonor(await findPledge(id), donorId, 'cancel');
   const pledge = await finish(id, 'cancelled');
+  live.campaignChanged(pledge.campaign);
   await notifications.pledgeCancelled(pledge);
   return pledge;
 };
@@ -277,6 +260,7 @@ exports.collect = async (id, creatorId) => {
     return { pledge, closed: await closeIfComplete(campaign._id, session) };
   });
 
+  live.campaignChanged(campaign._id);
   await notifications.pledgeCollected(result.pledge, campaign);
   if (result.closed) await notifications.goalReached(result.closed);
   return result.pledge;

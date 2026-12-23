@@ -5,7 +5,7 @@ const ApiFeatures = require('../utils/apiFeatures');
 const filterObject = require('../utils/filterObj');
 const lifecycle = require('../services/campaignLifecycle');
 const nearby = require('../services/nearbyCampaigns');
-const { countPledged } = require('../services/goodsPledges');
+const { listItems } = require('../services/campaignProgress');
 
 const { PUBLIC_STATUSES } = Campaign;
 
@@ -152,12 +152,7 @@ exports.getCampaign = async (req, res, next) => {
 
   const result = toPublicCampaign(campaign);
   if (campaign.type === 'goods-donation') {
-    // Shows donors what is really left, not only what hasn't arrived yet
-    const pledged = await countPledged(campaign._id);
-    result.items = result.items.map((item) => ({
-      ...item,
-      pledged: pledged.get(item.name.trim().toLowerCase()) ?? 0,
-    }));
+    result.items = await listItems(campaign);
   }
 
   res.status(200).json({

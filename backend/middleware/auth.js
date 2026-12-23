@@ -9,24 +9,26 @@ const getToken = (req) => {
   return req.cookies.jwt;
 };
 
-/** Read the login token, or throw a 401 when it is expired or not ours. */
-const verifyToken = (token) => {
-  try {
-    return jwt.verify(token, process.env.JWT_SECRET_KEY);
-  } catch {
-    throw new AppError('Your session has ended. Please log in again.', 401);
-  }
-};
-
-/** Find the logged-in user, or throw a 401 explaining why there isn't one. */
-const authenticate = async (req) => {
+/**
+ * Read the login token: { token, id, iat, exp }. Throws a 401 when there is
+ * none, or when it is expired or not ours.
+ */
+const readLogin = (req) => {
   const token = getToken(req);
   if (!token) {
     throw new AppError('You are not logged in! Please login to continue.', 401);
   }
+  try {
+    return { ...jwt.verify(token, process.env.JWT_SECRET_KEY), token };
+  } catch {
+    throw new AppError('Your session has ended. Please log in again.', 401);
+  }
+};
+exports.readLogin = readLogin;
 
-  const decoded = verifyToken(token);
-  const currentUser = await User.findById(decoded.id).select(
+/** Find the user of a login, or throw a 401 when it is no longer valid. */
+const findUser = async (login) => {
+  const currentUser = await User.findById(login.id).select(
     '+passwordChangedAt',
   );
 
@@ -37,12 +39,16 @@ const authenticate = async (req) => {
     );
   }
 
-  if (currentUser.changedPasswordAfter(decoded.iat)) {
+  if (currentUser.changedPasswordAfter(login.iat)) {
     throw new AppError('Password recently changed! Please login again.', 401);
   }
 
   return currentUser;
 };
+exports.findUser = findUser;
+
+/** Find the logged-in user, or throw a 401 explaining why there isn't one. */
+const authenticate = async (req) => findUser(readLogin(req));
 
 exports.protect = async (req, res, next) => {
   req.user = await authenticate(req);

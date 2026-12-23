@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Calendar, MapPin, Tag, User } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { getCampaignBySlug } from '@/api/campaigns.api';
+import { useCampaign } from '@/hooks/useCampaign';
 import { formatLabel } from '@/utils/format';
 import { CampaignAction } from '@/components/campaigns/CampaignAction';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
@@ -28,45 +27,22 @@ const STATUS_LABELS = {
   rejected: 'Rejected',
 };
 
+/** Starts afresh for every campaign, so nothing of the last one stays. */
+function CampaignDetailPage() {
+  // As the server writes it, also when someone typed capitals
+  const slug = useParams().slug.toLowerCase();
+  return <CampaignDetail key={slug} slug={slug} />;
+}
+
 /**
  * One campaign: what it is about, how far it is, and the button to take part
- * (see CampaignAction).
+ * (see CampaignAction). The progress changes by itself, see useCampaign.
  */
-function CampaignDetailPage() {
-  const { slug } = useParams();
-  const [campaign, setCampaign] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+function CampaignDetail({ slug }) {
+  const { campaign, setCampaign, isLoading, error, reload, refresh } = useCampaign(slug);
 
-  const fetchCampaign = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await getCampaignBySlug(slug);
-      setCampaign(res.data?.campaign ?? null);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [slug]);
-
-  /** Load the campaign again without a spinner or losing the scroll position. */
-  const refetchQuietly = useCallback(async () => {
-    try {
-      const res = await getCampaignBySlug(slug);
-      if (res.data?.campaign) setCampaign(res.data.campaign);
-    } catch {
-      // What is on the screen is good enough
-    }
-  }, [slug]);
-
-  useEffect(() => {
-    fetchCampaign();
-  }, [fetchCampaign]);
-
-  if (loading) return <PageSpinner message="Loading campaign…" />;
-  if (error) return <PageError error={error} onRetry={fetchCampaign} />;
+  if (isLoading) return <PageSpinner message="Loading campaign…" />;
+  if (error) return <PageError error={error} onRetry={reload} />;
   if (!campaign) return <PageError error="Campaign not found." />;
 
   return (
@@ -166,7 +142,7 @@ function CampaignDetailPage() {
             <CampaignAction
               campaign={campaign}
               setCampaign={setCampaign}
-              onChange={refetchQuietly}
+              onChange={refresh}
             />
 
             {/* Creator info */}

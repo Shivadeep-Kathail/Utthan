@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { getUnreadCount } from '@/api/notifications.api';
 import { useAuth } from '@/context/AuthContext';
+import { useLive } from '@/context/live';
 import { NotificationsContext } from '@/context/notifications';
 
 const MIN_INTERVAL = 60_000;
@@ -9,15 +10,18 @@ const MIN_INTERVAL = 60_000;
 /**
  * Keeps the number of unread notifications for the bell and the dashboard.
  *
- * It is loaded after logging in, and again when the user opens another page or
- * comes back to this browser tab, but at most once a minute. The API only
+ * The live connection sends it whenever it changes. For when there is none, it
+ * is also loaded after logging in, and again when the user opens another page
+ * or comes back to this browser tab, but at most once a minute. The API only
  * accepts a limited number of requests, and the user's own come first.
  */
 function NotificationsProvider({ children }) {
   const { user } = useAuth();
   const userId = user?._id;
   const { key: pageKey } = useLocation();
+  const { connection } = useLive();
   const [unread, setUnread] = useState(0);
+  const [newest, setNewest] = useState(null);
 
   const lastSent = useRef(0); // requests are numbered in the order they are sent
   const lastShown = useRef(0);
@@ -44,6 +48,7 @@ function NotificationsProvider({ children }) {
       lastShown.current = lastSent.current;
       lastTime.current = 0;
       setUnread(0);
+      setNewest(null);
     },
     [userId],
   );
@@ -61,7 +66,21 @@ function NotificationsProvider({ children }) {
     return () => document.removeEventListener('visibilitychange', check);
   }, [userId, pageKey, track]);
 
-  const value = useMemo(() => ({ unread, track }), [unread, track]);
+  useEffect(() => {
+    if (!connection) return undefined;
+
+    const receive = (message) => {
+      // Answers that are still on their way may be older than this. If they
+      // are newer, the server sends another message.
+      lastShown.current = lastSent.current;
+      setUnread(message.unread);
+      setNewest(message.newest);
+    };
+    connection.on('notifications', receive);
+    return () => connection.off('notifications', receive);
+  }, [connection]);
+
+  const value = useMemo(() => ({ unread, newest, track }), [unread, newest, track]);
   return (
     <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
   );

@@ -230,7 +230,9 @@ function DonateDialog({ campaign, open, onOpenChange, onChange }) {
               >
                 {amount !== '' && amountError
                   ? amountError
-                  : `${formatCurrency(remaining)} still needed`}
+                  : remaining === 0
+                    ? 'This campaign has reached its goal.'
+                    : `${formatCurrency(remaining)} still needed`}
               </p>
 
               <div className="donate-dialog-presets">

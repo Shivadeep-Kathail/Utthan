@@ -1,6 +1,7 @@
 const Notification = require('../models/notificationModel');
 const ApiFeatures = require('../utils/apiFeatures');
 const AppError = require('../utils/appError');
+const live = require('../services/live');
 
 const FIELDS = ['type', 'title', 'text', 'link', 'readAt', 'createdAt'];
 
@@ -48,6 +49,7 @@ exports.markAsRead = async (req, res, next) => {
   if (!notification) {
     return next(new AppError('Notification not found.', 404));
   }
+  live.notificationsChanged(req.user.id);
 
   res.status(200).json({
     status: 'success',
@@ -63,6 +65,7 @@ exports.markAllAsRead = async (req, res) => {
     { recipient: req.user.id, readAt: null },
     { readAt: new Date() },
   );
+  live.notificationsChanged(req.user.id);
 
   res.status(200).json({
     status: 'success',

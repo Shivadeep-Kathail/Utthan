@@ -17,6 +17,7 @@
  */
 const Campaign = require('../models/campaignModel');
 const AppError = require('../utils/appError');
+const live = require('./live');
 const notifications = require('./notifications');
 
 const REASON_MIN = 10;
@@ -151,6 +152,7 @@ exports.moderate = async (action, id, userId, { reason, reviewedAt } = {}) => {
     { ...entry, from: campaign.status },
   );
   const closed = to === 'active' ? await closeIfComplete(id) : null;
+  live.campaignChanged(updated._id);
 
   await notifications.campaignModerated(action, updated, entry.reason);
   if (closed) await notifications.goalReached(closed);

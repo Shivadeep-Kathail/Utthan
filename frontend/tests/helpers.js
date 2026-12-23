@@ -1,8 +1,12 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { expect, test as base } from 'playwright/test';
 
 // The accounts made by backend/tests/browserServer.js
 const PASSWORD = 'Password123';
+const API = 'http://localhost:8090/api';
+
+const sign = (text) =>
+  createHmac('sha256', 'test-key-secret').update(text).digest('hex');
 
 /** Stands in for Razorpay's payment window: it pays at once. */
 const FAKE_RAZORPAY = `
@@ -53,9 +57,7 @@ export const test = base.extend({
           return route.abort();
         },
       );
-      await context.exposeFunction('signPayment', (text) =>
-        createHmac('sha256', 'test-key-secret').update(text).digest('hex'),
-      );
+      await context.exposeFunction('signPayment', sign);
 
       const page = await context.newPage();
       page.on('pageerror', (error) => problems.push(error.message));
@@ -72,18 +74,94 @@ export const test = base.extend({
   },
 });
 
-export async function logIn(page, email) {
-  await page.goto('/login');
+/** Fill in and send the login form that is on the screen. */
+export async function submitLogin(page, email) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('main').getByRole('button', { name: /log in/i }).click();
   await expect(page).not.toHaveURL(/login/);
 }
 
+export async function logIn(page, email) {
+  await page.goto('/login');
+  await submitLogin(page, email);
+}
+
+/**
+ * The list with the campaigns of browserServer.js first, however many the
+ * tests have added.
+ */
+export const OLDEST_FIRST = '/campaigns?sort=createdAt';
+
 export async function openCampaign(page, title) {
-  await page.goto('/campaigns');
+  await page.goto(OLDEST_FIRST);
   await page.getByRole('link', { name: title }).click();
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 }
 
-export { expect, PASSWORD };
+const TYPES = {
+  fundraising: {
+    amountNeeded: 1000,
+    payoutDetails: { method: 'upi', upiId: 'creator@testbank' },
+  },
+  participation: { participantGoal: 5 },
+  'goods-donation': { items: [{ name: 'Rice', needed: 10 }] },
+};
+
+/**
+ * Sign up someone only this test uses, with a campaign that is waiting for
+ * review.
+ */
+export async function openCreator(openAs, name, title, type = 'participation') {
+  const page = await openAs();
+  // The page shares the cookie, so this also logs them in
+  await page.request.post(`${API}/users/signup`, {
+    data: {
+      name,
+      email: `${randomUUID()}@example.com`,
+      password: PASSWORD,
+      passwordConfirm: PASSWORD,
+    },
+  });
+  const created = await page.request.post(`${API}/campaign`, {
+    data: {
+      title,
+      description: 'A description that is long enough. '.repeat(3),
+      type,
+      category: 'education',
+      coverImage: 'https://example.com/cover.png',
+      location: { type: 'Point', coordinates: [77.2, 28.6], address: 'Delhi' },
+      ...TYPES[type],
+    },
+  });
+  expect(created.status()).toBe(201);
+  await page.goto('/');
+  return { page, campaign: (await created.json()).data.campaign };
+}
+
+/** What a moderator does with a campaign: approve, close, … */
+export async function moderate(moderator, campaign, action) {
+  const res = await moderator.request.patch(
+    `${API}/admin/campaigns/${campaign._id}/${action}`,
+  );
+  expect(res.status()).toBe(200);
+}
+
+/** Donate as the person logged in on this page, without using the page. */
+export async function donate(page, campaign, amount) {
+  const created = await page.request.post(`${API}/payments/create-order`, {
+    data: { campaign: campaign._id, amount },
+  });
+  const { order } = (await created.json()).data;
+  const payment = `pay_${order.id}`;
+  const verified = await page.request.post(`${API}/payments/verify-payment`, {
+    data: {
+      order_id: order.id,
+      payment_id: payment,
+      signature: sign(`${order.id}|${payment}`),
+    },
+  });
+  expect(verified.status()).toBe(200);
+}
+
+export { API, expect, PASSWORD };

@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 dotenv.config({ path: "./config.env" });
 
 const app = require("./app");
+const live = require("./services/live");
 
 const DB = process.env.DATABASE.replace("<PASSWORD>", process.env.DATABASE_PWD);
 mongoose
@@ -15,6 +16,7 @@ mongoose
   });
 
 const port = process.env.PORT || 8001;
-app.listen(port, () => {
+const server = app.listen(port, () => {
   console.log(`App running on port ${port} `);
 });
+live.attach(server);

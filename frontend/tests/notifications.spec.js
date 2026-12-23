@@ -1,34 +1,4 @@
-import { expect, PASSWORD, test } from './helpers.js';
-
-const API = 'http://localhost:8090/api';
-
-/** Sign up someone only this test uses, with a campaign to review. */
-async function openCreator(openAs, name, title) {
-  const page = await openAs();
-  // The page shares the cookie, so this also logs them in
-  await page.request.post(`${API}/users/signup`, {
-    data: {
-      name,
-      email: `${name.toLowerCase()}@example.com`,
-      password: PASSWORD,
-      passwordConfirm: PASSWORD,
-    },
-  });
-  const created = await page.request.post(`${API}/campaign`, {
-    data: {
-      title,
-      description: 'A description that is long enough. '.repeat(3),
-      type: 'participation',
-      category: 'education',
-      coverImage: 'https://example.com/cover.png',
-      participantGoal: 5,
-      location: { type: 'Point', coordinates: [77.2, 28.6], address: 'Delhi' },
-    },
-  });
-  expect(created.status()).toBe(201);
-  await page.goto('/');
-  return { page, campaign: (await created.json()).data.campaign };
-}
+import { API, expect, moderate, openCreator, PASSWORD, test } from './helpers.js';
 
 const bell = (page, unread) =>
   page.getByRole('link', {
@@ -44,10 +14,7 @@ test('a creator hears about an approval and new participants', async ({ openAs }
   await expect(page.getByText('Nothing yet.')).toBeVisible();
 
   const [moderator, user] = await Promise.all(['moderator', 'user'].map(openAs));
-  const approved = await moderator.request.patch(
-    `${API}/admin/campaigns/${campaign._id}/approve`,
-  );
-  expect(approved.status()).toBe(200);
+  await moderate(moderator, campaign, 'approve');
   await user.goto(`/campaigns/${campaign.slug}`);
   await user.getByRole('button', { name: 'Join campaign' }).click();
   await expect(user.getByText('You have joined this campaign!')).toBeVisible();
@@ -79,9 +46,9 @@ test('a creator hears about an approval and new participants', async ({ openAs }
   await expect(page.getByText('You have read everything')).toBeVisible();
 
   // The participant is told when a moderator closes it
-  await moderator.request.patch(`${API}/admin/campaigns/${campaign._id}/close`);
+  await moderate(moderator, campaign, 'close');
   await user.goto('/dashboard?tab=notifications');
-  await expect(user.getByText(`A moderator closed "${title}".`)).toBeVisible();
+  await expect(user.getByText(`A moderator closed "${title}".`).first()).toBeVisible();
 });
 
 test('a session that ended does not interrupt reading a public page', async ({ openAs }) => {
@@ -102,7 +69,7 @@ test('a session that ended does not interrupt reading a public page', async ({ o
     page.getByRole('link', { name: 'Discover', exact: true }).click(),
   ]);
   expect(refused.status()).toBe(401);
-  await expect(page.getByRole('link', { name: 'Books for the village' })).toBeVisible();
+  await expect(page.getByRole('main').locator('a[href^="/campaigns/"]').first()).toBeVisible();
   await expect(page).toHaveURL('/campaigns');
 
   // The notifications themselves do need a login

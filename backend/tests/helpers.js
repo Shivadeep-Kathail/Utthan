@@ -36,6 +36,7 @@ Object.assign(process.env, {
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
+const socketClient = require('socket.io-client');
 
 // Hashing is slow on purpose. The tests hash many passwords, so do it quickly.
 const { hash } = bcrypt;
@@ -55,6 +56,7 @@ require('../utils/email').sendEmail = async (message) => {
 };
 
 const app = require('../app');
+const live = require('../services/live');
 const User = require('../models/userModel');
 const Campaign = require('../models/campaignModel');
 const Donation = require('../models/donationModel');
@@ -62,7 +64,9 @@ const Donation = require('../models/donationModel');
 const UPI = { method: 'upi', upiId: 'creator@testbank' };
 
 let server;
+let io;
 let baseUrl;
+const clients = new Set();
 
 /** Start the app on a free port, or on the given one. */
 const start = async (port = 0) => {
@@ -72,15 +76,17 @@ const start = async (port = 0) => {
   );
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
   server = app.listen(port, '127.0.0.1');
+  io = live.attach(server);
   await new Promise((resolve) => server.once('listening', resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 };
 
 const stop = async () => {
+  clients.forEach((client) => client.disconnect());
+  server.closeAllConnections();
+  await io.close(); // also stops the server
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
-  server.closeAllConnections();
-  await new Promise((resolve) => server.close(resolve));
 };
 
 /** Create a user directly in the database, already logged in. */
@@ -201,6 +207,32 @@ const upload = (
   return request('POST', '/upload', { as, raw: form });
 };
 
+/**
+ * Open a live connection like the website does. `received` collects every
+ * message as [event, content].
+ */
+const connect = async (as, { headers = {}, ...options } = {}) => {
+  const client = socketClient(baseUrl, {
+    transports: ['websocket'],
+    reconnection: false,
+    forceNew: true,
+    extraHeaders: {
+      Origin: process.env.FRONTEND_URL,
+      ...(as && { Cookie: `jwt=${as.token}` }),
+      ...headers,
+    },
+    ...options,
+  });
+  clients.add(client);
+  client.received = [];
+  client.onAny((...message) => client.received.push(message));
+  await new Promise((resolve, reject) => {
+    client.once('connect', resolve);
+    client.once('connect_error', reject);
+  });
+  return client;
+};
+
 /** Request an address outside /api, such as an uploaded file. */
 const open = (path) => fetch(`${baseUrl}${path}`);
 
@@ -268,6 +300,9 @@ module.exports = {
   readToken,
   upload,
   uploadDir,
+  connect,
+  /** The server's side of the live connections. */
+  getIo: () => io,
   open,
   emails,
   PASSWORD,

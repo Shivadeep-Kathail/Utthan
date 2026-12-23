@@ -12,25 +12,15 @@ const Notification = require('../models/notificationModel');
 const Participation = require('../models/participationModel');
 const User = require('../models/userModel');
 const formatRupees = require('../utils/formatRupees');
+const safely = require('../utils/safely');
+const live = require('./live');
 
 const MAX_NAME = 60;
 const MAX_ITEMS = 3;
 
-/** Make a function that logs its errors instead of throwing them. */
-const safely =
-  (work) =>
-  async (...args) => {
-    try {
-      await work(...args);
-    } catch (err) {
-      // Only the stack: the error itself can contain names and texts
-      console.error('Notifications failed:', err.stack);
-    }
-  };
-
 /** Turn a function that returns notifications into one that saves them. */
 const notifier = (build) =>
-  safely(async (...args) => {
+  safely('Notifications failed', async (...args) => {
     const notifications = (await build(...args)).filter(Boolean);
     if (notifications.length === 0) return;
     // One that can't be saved doesn't hold back the others
@@ -38,6 +28,9 @@ const notifier = (build) =>
       ordered: false,
       throwOnValidationError: true,
     });
+    new Set(notifications.map(({ recipient }) => String(recipient))).forEach(
+      (userId) => live.notificationsChanged(userId),
+    );
   });
 
 const shorten = (text) =>
@@ -220,6 +213,6 @@ exports.participantJoined = notifier(async (campaign, user) => [
 ]);
 
 /** Their owner was erased, so nobody can read them any more. */
-exports.removeAllOf = safely((userId) =>
+exports.removeAllOf = safely('Notifications failed', (userId) =>
   Notification.deleteMany({ recipient: userId }),
 );

@@ -18,6 +18,7 @@ export function getAmountError(value, remaining) {
     return 'Please enter whole rupees.';
   }
   if (amount < 1) return 'The smallest donation is ₹1.';
+  if (remaining === 0) return 'This campaign has reached its goal.';
   if (amount > remaining) {
     return `This campaign only needs ${formatCurrency(remaining)} more.`;
   }

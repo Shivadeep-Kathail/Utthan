@@ -29,7 +29,7 @@
 
 Every architectural decision in this project is deliberate and documented below, from the payment flow to the auth model. See [Key design decisions](#key-design-decisions).
 
-> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard, campaign moderation and user management. Real-time features and AI features are next. See [Project status](#project-status).
+> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard, campaign moderation and user management. AI features are next. See [Project status](#project-status).
 
 **Live demo:** coming soon.
 
@@ -51,6 +51,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name
 - **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list or on a map. The location is only asked for after a click, and it is never stored
 - **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges, new participants and reached goals; donors hear when a payment is confirmed or a pledge collected; participants hear when a moderator closes a campaign they joined. A bell shows how many are unread, and the dashboard lists them. They are deleted after 90 days
+- **Live updates:** the progress on an open campaign page and the notification bell change by themselves, over a WebSocket. After an interruption the page gets the current values again, and without a connection everything still works with a reload
 - **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search
 - **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone donates, and a payment that was made but not yet confirmed is never shown as failed
 - **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and a multi-item goods pledge form with collection address and preferred date, with your own pledges listed and cancellable on the same page
@@ -63,7 +64,6 @@ Every architectural decision in this project is deliberate and documented below,
 
 **In progress and planned**
 
-- Live campaign progress and notifications over WebSockets
 - AI-assisted verification of campaign documents with Gemini Vision
 - Campaign auto-tagging and a personalized feed
 
@@ -71,10 +71,10 @@ Every architectural decision in this project is deliberate and documented below,
 
 | Layer | Technologies |
 | --- | --- |
-| **Frontend** | React 19, Vite, JavaScript, Tailwind CSS v4, shadcn/ui (Base UI primitives, Nova preset, Geist font), React Router, Axios, react-hook-form + zod, Leaflet / react-leaflet, date-fns, Sonner, Oxlint, Playwright |
-| **Backend** | Node.js, Express 5, MongoDB with Mongoose 9, JWT in httpOnly cookies, bcryptjs, multer, Nodemailer (Mailtrap in development), ESLint, Prettier |
+| **Frontend** | React 19, Vite, JavaScript, Tailwind CSS v4, shadcn/ui (Base UI primitives, Nova preset, Geist font), React Router, Axios, Socket.IO client, react-hook-form + zod, Leaflet / react-leaflet, date-fns, Sonner, Oxlint, Playwright |
+| **Backend** | Node.js, Express 5, Socket.IO, MongoDB with Mongoose 9, JWT in httpOnly cookies, bcryptjs, multer, Nodemailer (Mailtrap in development), ESLint, Prettier |
 | **Payments** | Razorpay (orders, HMAC verification, webhooks) |
-| **Planned** | Google Gemini Vision, Socket.io (dependency installed) |
+| **Planned** | Google Gemini Vision |
 
 ## Campaign lifecycle
 
@@ -143,6 +143,7 @@ sequenceDiagram
 - **Images behind a small interface.** `services/imageStorage.js` saves and serves images, and campaigns store relative addresses such as `/uploads/...`. Moving to cloud storage only changes that one file.
 - **Nearby search without keeping locations.** Campaign locations are GeoJSON points with a `2dsphere` index, and MongoDB's `$geoNear` finds and measures the nearest ones ([services/nearbyCampaigns.js](backend/services/nearbyCampaigns.js)). A visitor's place is rounded to about 100 metres, and is never saved, logged or put in the page's address.
 - **Notifications never get in the way.** They are written after a payment or decision has been saved, by [services/notifications.js](backend/services/notifications.js), which logs its errors instead of throwing them. Only the request that really made the change sends them, so a payment confirmed by both the browser and Razorpay notifies once. A MongoDB TTL index deletes them after 90 days.
+- **Live messages say what is, not what changed.** [services/live.js](backend/services/live.js) always sends the current totals, never "₹500 more", so a message that gets lost does no harm. They contain public totals only, never names or single donations. The connection is opened with the login cookie, only from the website itself, and it is closed when the login ends. Visitors can only watch campaigns that are public.
 - **Planned AI trust scorer.** Category-specific document verification with Gemini Vision: extract structured fields from an uploaded document, cross-validate them against the campaign's claims, and produce an authenticity confidence score.
 
 ## Project structure
@@ -151,7 +152,7 @@ sequenceDiagram
 Utthan/
 ├── backend/
 │   ├── app.js                 # middleware stack and route mounting
-│   ├── server.js              # DB connection and server start
+│   ├── server.js              # DB connection, server start, live connections
 │   ├── config/                # Razorpay client, website address, .env.example
 │   ├── controllers/           # auth, user, campaign, donation, goods donation,
 │   │                          # participation, payment + webhook, notification, upload, admin, errors
@@ -162,7 +163,7 @@ Utthan/
 │   ├── scripts/               # dev utilities (approve campaigns, test signatures, reconcile totals,
 │   │                          # repair older data)
 │   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
-│   │                          # nearby campaigns, notifications
+│   │                          # nearby campaigns, notifications, campaign progress, live updates
 │   ├── tests/                 # API tests (npm test), server for the browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
@@ -171,7 +172,8 @@ Utthan/
 │   ├── tests/                 # browser tests (npm test)
 │   └── src/
 │       ├── api/               # Axios client and modules: auth, campaigns, donations,
-│       │                      # goods donations, payments, notifications, stats, admin
+│       │                      # goods donations, payments, notifications, stats, admin,
+│       │                      # and the live connection
 │       ├── components/
 │       │   ├── admin/         # statistics, campaign review, user details, confirmations, actions
 │       │   ├── auth/          # route guards, auth layout
@@ -183,10 +185,11 @@ Utthan/
 │       │   ├── layout/        # navbar, notification bell, footer, global layout
 │       │   ├── feedback/      # spinners, skeletons, error states
 │       │   └── ui/            # shadcn/ui primitives
-│       ├── context/           # logged-in user, unread notifications
+│       ├── context/           # logged-in user, live connection, unread notifications
 │       ├── pages/             # home, campaigns, campaign detail, create, edit,
 │       │                      # dashboard, profile, admin, auth pages
-│       ├── hooks/             # joining and leaving a campaign, the visitor's place
+│       ├── hooks/             # a campaign with live totals, joining and leaving,
+│       │                      # the visitor's place
 │       ├── utils/             # formatting, images, theme, API errors
 │       └── router.jsx
 ├── LICENSE
@@ -212,6 +215,14 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Admin: statistics | `/admin/stats` | `GET /` (admin, moderator) |
 | Admin: campaigns | `/admin/campaigns` | `GET /` `/counts` `/pending` `/active` `/flagged` `/rejected` `/closed` `/deleted` `/:id` · `PATCH /:id/approve` `/reject` `/flag` `/reinstate` `/close` `/soft-delete` `/restore` · `DELETE /:id` (admin only) |
 | Admin: users | `/admin/users` | `GET /` `/deleted` `/:id` · `PATCH /:id/role` `/deactivate` `/recover` · `DELETE /:id` (admin only) |
+
+Live updates use Socket.IO on the same server, over WebSocket only (`/socket.io`):
+
+| Message | Direction | Content |
+| --- | --- | --- |
+| `watch` | to the server | The slug of the campaign on the screen, or `null`. Answers `{ watching }`, which is `false` when the campaign isn't public |
+| `progress` | to everyone watching that campaign | `{ slug, status }` with `amountRaised`, `participantCount` or `items`, depending on the type |
+| `notifications` | to that user only | `{ unread, newest }`: how many are unread, and the ID of the newest one |
 
 The campaign lists accept `type`, `category`, `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
 
@@ -318,7 +329,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Twelve browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, and a session that ends while someone reads a public page. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Twenty browser tests cover the main journeys: signing up, creating and approving a campaign, donating, joining, pledging, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, notifications, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -355,7 +366,7 @@ npm run lint
 - [x] Security middleware and centralized error handling
 - [x] Nearby / within-radius discovery endpoint
 - [x] Stored notifications, deleted after 90 days
-- [ ] Live progress with Socket.io
+- [x] Live progress and notifications with Socket.IO
 - [ ] Gemini Vision trust scorer
 - [ ] Auto-tagger and personalized feed
 - [x] Statistics for the home page and the admin panel
@@ -378,6 +389,7 @@ npm run lint
 - [x] Dashboard: my campaigns (with manage dialog), my donations and pledges, participation
 - [x] Profile and account settings page
 - [x] Notification bell and dashboard tab
+- [x] Live progress on the campaign page, live bell and notifications
 - [x] Role-based route guard for `/admin`
 - [x] Campaign moderation panel for admins and moderators
 - [x] User management page for admins
@@ -395,9 +407,8 @@ npm run lint
 
 ## Roadmap
 
-1. Add real-time progress and live notifications.
-2. Add the AI features in this order: auto-tagger, trust scorer, personalized feed.
-3. Deploy, and publish API documentation.
+1. Add the AI features in this order: auto-tagger, trust scorer, personalized feed.
+2. Deploy, and publish API documentation.
 
 ## Contributing
 

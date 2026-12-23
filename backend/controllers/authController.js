@@ -1,6 +1,7 @@
 const AppError = require('../utils/appError');
 const FRONTEND_URL = require('../config/frontendUrl');
 const User = require('../models/userModel');
+const live = require('../services/live');
 const { sendEmail } = require('../utils/email');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
@@ -61,6 +62,7 @@ exports.login = async (req, res, next) => {
 };
 
 exports.logout = (req, res) => {
+  live.endSession(req.cookies.jwt);
   res.clearCookie('jwt', {
     httpOnly: true,
   });
@@ -91,6 +93,7 @@ exports.updatePassword = async (req, res, next) => {
   user.password = password;
   user.passwordConfirm = passwordConfirm;
   await user.save();
+  live.endAllSessions(user.id);
 
   sendToken(user, 200, res);
 };
@@ -177,6 +180,7 @@ exports.resetPassword = async (req, res, next) => {
     if (err.name !== 'DocumentNotFoundError') throw err;
     return next(invalidLink());
   }
+  live.endAllSessions(user.id);
 
   sendToken(user, 200, res);
 };

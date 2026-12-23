@@ -18,6 +18,7 @@ const GoodsDonation = require('../models/GoodsDonationModel');
 const Participation = require('../models/participationModel');
 const AppError = require('../utils/appError');
 const { flagCampaignsOf } = require('./campaignLifecycle');
+const live = require('./live');
 const notifications = require('./notifications');
 
 const ACTIVE_ADMIN = { role: 'admin', ...User.ACTIVE };
@@ -127,6 +128,7 @@ exports.deactivate = async (id, adminId) => {
     return deactivateInSession(user, adminId, reason, session);
   });
 
+  live.endAllSessions(id);
   await notifications.campaignsFlagged(hidden, reason);
   return user;
 };
@@ -151,6 +153,7 @@ exports.closeOwn = async (id) => {
     return result;
   });
 
+  live.endAllSessions(id);
   // Waiting for them if an admin recovers the account
   await notifications.campaignsFlagged(hidden, reason);
 };

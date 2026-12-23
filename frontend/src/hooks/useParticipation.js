@@ -102,6 +102,8 @@ export function useParticipation({ campaign, setCampaign, onChange }) {
       setHasJoined(true);
       addToCount(1);
       toast.error(err?.message ?? 'Failed to leave campaign.');
+      // The count may have changed in the meantime
+      onChange();
     } finally {
       setIsSaving(false);
     }
