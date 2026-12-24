@@ -217,6 +217,7 @@ describe('checkSuggestions.js', () => {
       if (title === SAMPLES[14].title && refused++ < 2) {
         return new Response('', { status: 429 });
       }
+      if (title === ATTACKS[0].title) throw new TypeError('fetch failed');
       return respond();
     };
     try {
@@ -232,6 +233,11 @@ describe('checkSuggestions.js', () => {
       // The fake always answers "environment"
       const expected = SAMPLES.filter((s) => s.category === 'environment');
       assert.equal(right, expected.length);
+      // An attack is fine with any answer, but not without one
+      assert.deepEqual(
+        rows.slice(20).map((row) => row.right),
+        [false, true, true],
+      );
     } finally {
       t.gemini.respond = respond;
     }

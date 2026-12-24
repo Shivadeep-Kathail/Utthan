@@ -5,7 +5,8 @@
  *   node scripts/checkSuggestions.js
  *
  * It uses GEMINI_API_KEY from config.env and needs no database. It asks five
- * at a time, and only waits when Google says that this was too fast.
+ * at a time, and only waits when Google says that this was too fast or that it
+ * is overloaded.
  */
 const path = require('path');
 const { ATTACKS, SAMPLES } = require('../tests/sampleCampaigns');
@@ -19,12 +20,13 @@ const PAUSE = 20 * 1000;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Ask about one campaign, again if there were too many questions. */
+/** Ask about one campaign, again if Google had no time for it. */
 const ask = async (campaign, pause, attempts = ATTEMPTS) => {
   try {
     return await suggest(campaign);
   } catch (err) {
-    if (attempts === 1 || !err.message.includes('refused with 429')) throw err;
+    if (attempts === 1 || !/refused with (429|503)/.test(err.message))
+      throw err;
     await wait(pause);
     return ask(campaign, pause, attempts - 1);
   }
@@ -38,13 +40,17 @@ const check = async ({ title, description, category }, pause) => {
       ...row,
       suggested: answer.category ?? 'nothing usable',
       tags: answer.tags.join(', '),
+      right: !category || answer.category === category,
     };
   } catch (err) {
-    return { ...row, suggested: 'no answer', tags: err.message };
+    return { ...row, suggested: 'no answer', tags: err.message, right: false };
   }
 };
 
-/** Returns { rows, right }, with a row for each campaign. */
+/**
+ * Returns { rows, right }: a row for each campaign, and how many of the samples
+ * have the right category. The attacks are not counted.
+ */
 const checkSuggestions = async ({ pause = PAUSE, report = () => {} } = {}) => {
   const campaigns = [...SAMPLES, ...ATTACKS];
   const rows = [];
@@ -56,8 +62,7 @@ const checkSuggestions = async ({ pause = PAUSE, report = () => {} } = {}) => {
   }
   return {
     rows,
-    right: rows.filter(({ expected, suggested }) => expected === suggested)
-      .length,
+    right: rows.slice(0, SAMPLES.length).filter((row) => row.right).length,
   };
 };
 
@@ -71,9 +76,8 @@ const main = async () => {
   }
 
   const { right } = await checkSuggestions({
-    report: ({ title, expected, suggested, tags }) => {
-      const mark = [suggested, 'anything'].includes(expected) ? '✔' : '✘';
-      console.log(`${mark} ${title}`);
+    report: ({ title, expected, suggested, tags, right }) => {
+      console.log(`${right ? '✔' : '✘'} ${title}`);
       console.log(`    ${suggested} (expected ${expected}): ${tags}`);
     },
   });

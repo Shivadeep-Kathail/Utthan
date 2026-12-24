@@ -13,12 +13,17 @@ const ADDRESS = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const API_REVISION = '2026-05-20';
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const TIMEOUT = 15 * 1000;
+// Google is often overloaded for just a moment
+const OVERLOADED = 503;
+const PAUSE = 1000;
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const readKey = () => process.env.GEMINI_API_KEY?.trim();
 
 exports.isConfigured = () => Boolean(readKey());
 
-const send = async (body) => {
+const send = async (body, signal) => {
   try {
     const res = await fetch(ADDRESS, {
       method: 'POST',
@@ -28,7 +33,7 @@ const send = async (body) => {
         'x-goog-api-key': readKey(),
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT),
+      signal,
     });
     return { res, text: await res.text() };
   } catch (err) {
@@ -40,6 +45,15 @@ const send = async (body) => {
     // eslint-disable-next-line preserve-caught-error
     throw new Error(`Gemini: ${reason}`);
   }
+};
+
+/** Send it, and once more after an overload. Both share the time limit. */
+const sendPatiently = async (body) => {
+  const signal = AbortSignal.timeout(TIMEOUT);
+  const answer = await send(body, signal);
+  if (answer.res.status !== OVERLOADED) return answer;
+  await wait(PAUSE);
+  return send(body, signal);
 };
 
 const parse = (text) => {
@@ -83,7 +97,7 @@ const readOutput = (interaction) =>
  * to check what the answer says.
  */
 exports.ask = async ({ instructions, input, schema, maxTokens = 1000 }) => {
-  const { res, text } = await send({
+  const { res, text } = await sendPatiently({
     model: process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL,
     system_instruction: instructions,
     input,

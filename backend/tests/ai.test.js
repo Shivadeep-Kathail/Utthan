@@ -229,6 +229,18 @@ describe('when Google cannot be asked', () => {
       status,
     });
 
+  /** Refuse the first questions like Google does when it is overloaded. */
+  const overload = (times) => {
+    const signals = [];
+    gemini.respond = (question) => {
+      signals.push(question.signal);
+      return signals.length <= times
+        ? refuse(503, { error: { code: 'service_unavailable' } })()
+        : original.respond(question);
+    };
+    return { signals };
+  };
+
   for (const [name, respond, reason] of [
     [
       'a wrong key', // as Google really answers it
@@ -323,6 +335,34 @@ describe('when Google cannot be asked', () => {
       await expectUnavailable(reason);
     });
   }
+
+  test('a short overload is waited out', async () => {
+    const { signals } = overload(1);
+    const res = await suggest();
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.data.suggestions.category, 'environment');
+    assert.equal(gemini.questions.length, 2);
+    assert.deepEqual(gemini.questions[0].body, gemini.questions[1].body);
+    // Both have to fit into the same 15 seconds
+    assert.equal(signals[0], signals[1]);
+    assert.equal(await used(), 1);
+    assert.equal(logged.length, 0);
+  });
+
+  test('a longer overload is not: it is asked twice at most', async () => {
+    overload(2);
+    await expectUnavailable(/refused with 503/);
+    assert.equal(gemini.questions.length, 2);
+  });
+
+  test('any other refusal is final', async () => {
+    for (const status of [400, 402, 403, 429, 500]) {
+      gemini.questions.length = 0;
+      gemini.respond = refuse(status, '');
+      assert.equal((await suggest()).status, 503);
+      assert.equal(gemini.questions.length, 1, `asked again after ${status}`);
+    }
+  });
 
   test('a service that never answers is given up on', async (context) => {
     const { timeout } = AbortSignal;
