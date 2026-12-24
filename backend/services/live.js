@@ -89,7 +89,9 @@ exports.notificationsChanged = sender(
 
 /** The person logged out. Their logins on other devices stay. */
 exports.endSession = (token) => {
-  if (token) io?.in(sessionRoom(token)).disconnectSockets(true);
+  // A cookie can also be read as a list, which is never a login
+  if (typeof token !== 'string') return;
+  io?.in(sessionRoom(token)).disconnectSockets(true);
 };
 
 /** Every login of this account has ended, on all devices. */

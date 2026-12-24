@@ -216,6 +216,29 @@ describe('requests that cannot be read', () => {
     assert.equal((await post('[{"email":"a@b.co"}]')).status, 400);
   });
 
+  test('lists and objects inside each other without end are a 400', async () => {
+    for (const depth of [20, 1200, 4500]) {
+      for (const [open, close] of [
+        ['[', ']'],
+        ['{"a":', '}'],
+      ]) {
+        const inner = `${open.repeat(depth)}1${close.repeat(depth)}`;
+        const raw = `{"email":${inner}}`;
+        if (raw.length > 10000) continue; // refused for its size
+        const res = await post(raw);
+        assert.equal(res.status, 400, `${depth} × ${open}`);
+        assert.match(res.json.message, /inside each other/);
+      }
+    }
+  });
+
+  test('a cookie full of lists is not a login', async () => {
+    const Cookie = `jwt=j:${'['.repeat(6000)}1${']'.repeat(6000)}`;
+    const send = (...args) => t.request(...args, { headers: { Cookie } });
+    assert.equal((await send('POST', '/users/logout')).status, 200);
+    assert.equal((await send('GET', '/users/me')).status, 401);
+  });
+
   test('a body that is too large is a 413', async () => {
     const res = await post(JSON.stringify({ email: 'x'.repeat(20000) }));
     assert.equal(res.status, 413);

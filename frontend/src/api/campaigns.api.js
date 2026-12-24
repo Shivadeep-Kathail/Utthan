@@ -127,7 +127,7 @@ export function leaveCampaign(slug) {
 /**
  * Get participant list for a campaign.
  * Restricted to campaign creator or admin.
- * Response: { status, result, data: { participants } }
+ * Response: { status, results, data: { participants } }
  * Errors: 403 (not creator/admin), 404 (not found)
  */
 export function getParticipants(slug) {

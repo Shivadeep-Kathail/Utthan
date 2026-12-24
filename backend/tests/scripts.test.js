@@ -1,0 +1,199 @@
+const { test, before, after, beforeEach, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const t = require('./helpers');
+const Notification = require('../models/notificationModel');
+const approveCampaigns = require('../scripts/approveCampaign');
+const cleanImages = require('../scripts/cleanImages');
+
+before(() => t.start());
+after(t.stop);
+
+/**
+ * Run a script like in a terminal. Its database is one that doesn't exist, and
+ * config.env can't replace that, so nothing here can reach the real one.
+ */
+const run = (name, ...args) =>
+  new Promise((resolve) => {
+    const env = {
+      ...process.env,
+      DATABASE: 'mongodb://127.0.0.1:1/none?serverSelectionTimeoutMS=300',
+      DATABASE_PWD: 'none',
+    };
+    // Otherwise a script that runs tests would report to this one
+    delete env.NODE_TEST_CONTEXT;
+    const script = spawn(
+      process.execPath,
+      [path.join(__dirname, '../scripts', name), ...args],
+      { env },
+    );
+    let output = '';
+    script.stdout.on('data', (text) => (output += text));
+    script.stderr.on('data', (text) => (output += text));
+    script.once('close', (code) => resolve({ code, output }));
+  });
+
+describe('approveCampaign.js', () => {
+  let creator, moderator;
+  beforeEach(async () => {
+    await t.Campaign.deleteMany({});
+    creator = await t.makeUser();
+    moderator = await t.makeUser('moderator');
+  });
+
+  const make = (fields) =>
+    t.makeCampaign(creator, { status: 'pending', ...fields });
+  const read = ({ _id }) =>
+    t.Campaign.findById(_id).select('+moderationHistory');
+
+  test('approves a campaign as this moderator, with everything that belongs to it', async () => {
+    const campaign = await make();
+    assert.deepEqual(await approveCampaigns(campaign.slug, moderator.email), [
+      { slug: campaign.slug, status: 'active' },
+    ]);
+
+    const { status, moderationHistory } = await read(campaign);
+    assert.equal(status, 'active');
+    assert.equal(moderationHistory.length, 1);
+    assert.equal(moderationHistory[0].action, 'approve');
+    assert.equal(String(moderationHistory[0].by), moderator.id);
+    assert.equal(
+      await Notification.countDocuments({ recipient: creator.id }),
+      1,
+    );
+  });
+
+  test('never publishes one that is not waiting for review', async () => {
+    for (const fields of [
+      { status: 'flagged' },
+      { status: 'rejected' },
+      { status: 'closed' },
+      { status: 'pending', isDeleted: true },
+    ]) {
+      const campaign = await make(fields);
+      const [result] = await approveCampaigns(campaign.slug, moderator.email);
+      assert.match(result.refused, /can be approved|cannot be approved/);
+      assert.equal((await read(campaign)).status, fields.status);
+    }
+  });
+
+  test('--all approves what is waiting, and says what it could not', async () => {
+    const waiting = await make({ title: 'Waiting for review' });
+    const flagged = await make({ title: 'Flagged earlier', status: 'flagged' });
+    const deleted = await make({ title: 'Already deleted', isDeleted: true });
+    const own = await t.makeCampaign(moderator, {
+      title: 'By the moderator',
+      status: 'pending',
+    });
+    const closedAccount = await t.makeCampaign(
+      await t.makeUser('user', { isDeleted: true }),
+      { title: 'Nobody runs this', status: 'pending' },
+    );
+
+    const results = await approveCampaigns('--all', moderator.email);
+    assert.equal(results.length, 3);
+    const refused = Object.fromEntries(results.map((r) => [r.slug, r.refused]));
+    assert.equal(refused[waiting.slug], undefined);
+    assert.match(refused[own.slug], /another moderator or admin/);
+    assert.match(refused[closedAccount.slug], /account is deactivated/);
+
+    const statuses = [waiting, flagged, deleted, own, closedAccount].map(
+      async (campaign) => (await read(campaign)).status,
+    );
+    assert.deepEqual(await Promise.all(statuses), [
+      'active',
+      'flagged',
+      'pending',
+      'pending',
+      'pending',
+    ]);
+  });
+
+  test('needs the account of an active moderator or admin', async () => {
+    const campaign = await make();
+    const former = await t.makeUser('admin', { isDeleted: true });
+    for (const email of [creator.email, former.email, 'nobody@example.com']) {
+      await assert.rejects(
+        approveCampaigns(campaign.slug, email),
+        /active moderator or admin/,
+      );
+    }
+    await assert.rejects(
+      approveCampaigns('no-such-campaign', moderator.email),
+      /No campaign found/,
+    );
+    assert.equal((await read(campaign)).status, 'pending');
+  });
+
+  test('explains itself without the right arguments', async () => {
+    for (const args of [[], ['--all'], ['a', 'b', 'c']]) {
+      const { code, output } = await run('approveCampaign.js', ...args);
+      assert.equal(code, 1);
+      assert.match(output, /Usage: .*<slug>.*<email>/);
+    }
+  });
+});
+
+describe('cleanImages.js', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const stored = () => fs.readdirSync(t.uploadDir).sort();
+  const store = (name, age = 2 * DAY) => {
+    const file = path.join(t.uploadDir, name);
+    fs.writeFileSync(file, 'image');
+    const date = new Date(Date.now() - age);
+    fs.utimesSync(file, date, date);
+    return `/uploads/${name}`;
+  };
+
+  test('finds images nobody uses, and deletes them only with --fix', async () => {
+    const [user] = await Promise.all([t.makeUser(), t.Campaign.deleteMany({})]);
+    await t.makeCampaign(user, {
+      coverImage: store('1-cover.png'),
+      images: [store('2-gallery.webp'), 'https://example.com/a.png'],
+    });
+    // It can still be restored
+    await t.makeCampaign(user, {
+      coverImage: store('3-deleted.jpg'),
+      isDeleted: true,
+    });
+    // Saved before addresses became relative, see repairData.js
+    const old = await t.makeCampaign(user);
+    store('4-old.jpeg');
+    await t.Campaign.collection.updateOne(
+      { _id: old._id },
+      { $set: { coverImage: 'http://localhost:8080/uploads/4-old.jpeg?v=2' } },
+    );
+    store('5-person.gif');
+    await t.User.collection.updateOne(
+      { email: user.email },
+      { $set: { image: '/uploads/5-person.gif' } },
+    );
+    store('6-new.png', DAY / 2); // somebody may still be filling in the form
+    store('.gitkeep');
+    store('page.html');
+    const used = stored();
+
+    assert.deepEqual(await cleanImages(), []);
+    const unused = [store('7-unused.png'), store('8-unused.jpg')];
+    assert.deepEqual((await cleanImages()).sort(), unused);
+    assert.equal(stored().length, used.length + 2);
+
+    assert.deepEqual((await cleanImages({ fix: true })).sort(), unused);
+    assert.deepEqual(stored(), used);
+    assert.deepEqual(await cleanImages({ fix: true }), []);
+  });
+
+  test('explains itself with a wrong argument', async () => {
+    const { code, output } = await run('cleanImages.js', '--delete');
+    assert.equal(code, 1);
+    assert.match(output, /Usage: .*--fix/);
+  });
+});
+
+test('testVerification.js checks the addresses on a temporary database', async () => {
+  const { code, output } = await run('testVerification.js');
+  assert.equal(code, 0, output);
+  assert.match(output, /a normal title becomes a readable address/);
+});

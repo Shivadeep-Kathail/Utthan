@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Menu, X, Sun, Moon, LogOut } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -22,7 +22,12 @@ const NAV_LINKS = [
  */
 function Navbar() {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // The visit of a page on which the menu was opened. Going anywhere else, also
+  // with the browser's Back button, closes it.
+  const { key: visit } = useLocation();
+  const [menuVisit, setMenuVisit] = useState(null);
+  if (menuVisit !== null && menuVisit !== visit) setMenuVisit(null);
+  const mobileMenuOpen = menuVisit !== null;
   const [isDark, setIsDark] = useState(isDarkTheme);
 
   const toggleTheme = () => {
@@ -30,7 +35,7 @@ function Navbar() {
     setIsDark(!isDark);
   };
 
-  const closeMobileMenu = () => setMobileMenuOpen(false);
+  const closeMobileMenu = () => setMenuVisit(null);
 
   const handleLogout = async () => {
     closeMobileMenu();
@@ -62,6 +67,7 @@ function Navbar() {
         {/* Wordmark */}
         <Link
           to="/"
+          onClick={closeMobileMenu}
           className="flex items-center gap-2 text-xl font-bold tracking-tight text-primary transition-colors hover:text-primary/80"
         >
           <span className="text-2xl" aria-hidden="true">✦</span>
@@ -147,7 +153,7 @@ function Navbar() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            onClick={() => setMenuVisit(mobileMenuOpen ? null : visit)}
             aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileMenuOpen}
           >

@@ -8,6 +8,15 @@ const contains = (value, test) =>
     ([key, inner]) => test(key, inner) || contains(inner, test),
   );
 
+// The website sends 3 levels at most, such as the name in a list of items
+const MAX_DEPTH = 10;
+
+const isTooDeep = (value, depth = 0) =>
+  value !== null &&
+  typeof value === 'object' &&
+  (depth === MAX_DEPTH ||
+    Object.values(value).some((inner) => isTooDeep(inner, depth + 1)));
+
 const isOperator = (key) => key.startsWith('$') || key === '__proto__';
 const isList = (key, value) => Array.isArray(value);
 // Can't be typed, and the database can't search for it
@@ -23,6 +32,14 @@ module.exports = (req, res, next) => {
   if (Array.isArray(req.body)) {
     return next(
       new AppError('The request must be an object, not a list.', 400),
+    );
+  }
+
+  // Before the other checks: like most code, they can't look into thousands of
+  // levels
+  if ([req.body, req.query].some((input) => isTooDeep(input))) {
+    return next(
+      new AppError('The request has too many lists inside each other.', 400),
     );
   }
 

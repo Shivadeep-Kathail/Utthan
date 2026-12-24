@@ -331,3 +331,54 @@ test('choosing a filter while the user search is still waiting', async ({ openAs
   await expect(page).toHaveURL('/admin/users?role=moderator&search=moderator');
   await expect(page.getByRole('row')).toHaveCount(2); // with the headings
 });
+
+// ── Every page ─────────────────────────────────────────────────
+
+test('the menu on phones closes when you go to another page', async ({ openAs }) => {
+  const page = await openAs('user');
+  await page.setViewportSize({ width: 375, height: 700 });
+  const openMenu = async () => {
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await expect(page.getByText('Signed in as')).toBeVisible();
+  };
+  const expectClosed = async () => {
+    await expect(page.getByText('Signed in as')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible();
+  };
+
+  await page.goto('/campaigns');
+  await openMenu();
+  await page.getByRole('banner').getByRole('link', { name: 'Utthan' }).click();
+  await expect(page).toHaveURL('/');
+  await expectClosed();
+
+  await openMenu();
+  await page.goBack();
+  await expect(page).toHaveURL('/campaigns');
+  await expectClosed();
+  await page.goForward();
+  await expect(page).toHaveURL('/');
+  await expectClosed();
+
+  await openMenu();
+  await page.getByRole('button', { name: 'Close menu' }).click();
+  await expectClosed();
+});
+
+test('the site works when the browser blocks stored data', async ({ openAs }) => {
+  const page = await openAs();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.addInitScript(() => {
+    for (const name of ['localStorage', 'sessionStorage']) {
+      Object.defineProperty(window, name, {
+        get: () => { throw new DOMException('Access is denied.', 'SecurityError'); },
+      });
+    }
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.getByRole('banner').getByRole('link', { name: 'Discover' }).click();
+  await expect(page.getByRole('article').first()).toBeVisible();
+});

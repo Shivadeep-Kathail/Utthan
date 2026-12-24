@@ -169,7 +169,7 @@ exports.viewParticipants = async (req, res, next) => {
 
   res.status(200).json({
     status: 'success',
-    result: participants.length,
+    results: participants.length,
     data: {
       participants,
     },

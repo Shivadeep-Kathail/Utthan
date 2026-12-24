@@ -6,15 +6,27 @@ export const isDarkTheme = () => root.classList.contains('dark');
 /** Switch the theme and remember the choice for the next visit. */
 export function setDarkTheme(isDark) {
   root.classList.toggle('dark', isDark);
-  localStorage.setItem(STORAGE_KEY, isDark ? 'dark' : 'light');
+  try {
+    localStorage.setItem(STORAGE_KEY, isDark ? 'dark' : 'light');
+  } catch {
+    // The browser blocks stored data, so the choice lasts until a reload
+  }
 }
+
+const readSavedTheme = () => {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+};
 
 /**
  * Use the saved theme, or the one of the device. main.jsx calls this before
  * anything is shown, so a dark page never starts white.
  */
 export function applySavedTheme() {
-  const saved = localStorage.getItem(STORAGE_KEY);
+  const saved = readSavedTheme();
   const isDark = saved
     ? saved === 'dark'
     : window.matchMedia('(prefers-color-scheme: dark)').matches;

@@ -485,6 +485,26 @@ describe('editing a pledge', () => {
   });
 });
 
+test('a pledge is opened by its donor, the creator and admins only', async () => {
+  const campaign = await goodsCampaign();
+  const { _id } = await pledge(campaign, { Rice: 1 });
+  const [moderator, stranger] = await Promise.all([
+    t.makeUser('moderator'),
+    t.makeUser(),
+  ]);
+  const open = async (as) => {
+    const res = await t.request('GET', `/goods-donations/${_id}`, { as });
+    return [res.status, res.data?.donation._id];
+  };
+  // The same people who may see the list of a campaign's pledges
+  for (const person of [donor, creator, admin]) {
+    assert.deepEqual(await open(person), [200, _id]);
+  }
+  for (const person of [moderator, stranger]) {
+    assert.deepEqual(await open(person), [403, undefined]);
+  }
+});
+
 test('the creator sees the newest pledges first', async () => {
   const campaign = await goodsCampaign();
   const ages = [2, 5, 1]; // in days, not in the order they are stored

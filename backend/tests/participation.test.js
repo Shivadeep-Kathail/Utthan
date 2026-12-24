@@ -169,7 +169,9 @@ test('the creator sees who joined last first', async () => {
     assert.equal(modifiedCount, 1);
   }
   const path = `/campaign/${campaign.slug}/participants`;
-  const { participants } = (await t.request('GET', path, { as: creator })).data;
+  const { json } = await t.request('GET', path, { as: creator });
+  assert.equal(json.results, 3); // called "results" in every list
+  const { participants } = json.data;
   assert.deepEqual(
     participants.map(({ participant }) => participant._id),
     [people[2].id, people[0].id, people[1].id],

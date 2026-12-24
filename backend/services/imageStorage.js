@@ -1,8 +1,8 @@
 /**
  * Where uploaded images are kept. Today that is a folder on this computer.
  *
- * The rest of the app only uses these two functions, so moving the images to a
- * cloud service later means changing this file and nothing else.
+ * The rest of the app only uses these functions, so moving the images to a cloud
+ * service later means changing this file and nothing else.
  */
 const crypto = require('crypto');
 const fs = require('fs/promises');
@@ -11,6 +11,7 @@ const express = require('express');
 
 const DIRECTORY =
   process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
+const IMAGE_NAME = /\.(jpe?g|png|gif|webp)$/i;
 
 /**
  * Store an image and return its address. The address has no server name in it,
@@ -30,6 +31,23 @@ exports.save = async (buffer, extension) => {
   return `/uploads/${name}`;
 };
 
+/** Every stored image, as { address, savedAt }. */
+exports.list = async () => {
+  const names = (await fs.readdir(DIRECTORY)).filter((name) =>
+    IMAGE_NAME.test(name),
+  );
+  return Promise.all(
+    names.map(async (name) => ({
+      address: `/uploads/${name}`,
+      savedAt: (await fs.stat(path.join(DIRECTORY, name))).mtimeMs,
+    })),
+  );
+};
+
+/** Delete an image for good. */
+exports.remove = (address) =>
+  fs.rm(path.join(DIRECTORY, path.basename(address)), { force: true });
+
 const openFile = express.static(DIRECTORY, { index: false, redirect: false });
 
 /**
@@ -38,7 +56,7 @@ const openFile = express.static(DIRECTORY, { index: false, redirect: false });
  * stored there too.
  */
 exports.serve = (req, res, next) => {
-  if (!/\.(jpe?g|png|gif|webp)$/i.test(req.path)) return next();
+  if (!IMAGE_NAME.test(req.path)) return next();
   // The website runs on another address than the API
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   openFile(req, res, next);

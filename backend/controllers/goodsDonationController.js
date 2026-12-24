@@ -52,7 +52,8 @@ exports.getGoodsDonation = async (req, res, next) => {
   const isDonor = donation.donor.equals(req.user.id);
   // The campaign is missing when it was erased from the database
   const isCreator = donation.campaign?.creator?._id.equals(req.user.id);
-  if (!isDonor && !isCreator) {
+  const isAdmin = req.user.role === 'admin';
+  if (!isDonor && !isCreator && !isAdmin) {
     return next(
       new AppError('You are not authorized to view this donation.', 403),
     );

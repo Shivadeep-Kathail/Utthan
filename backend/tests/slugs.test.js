@@ -25,6 +25,25 @@ test('a normal title becomes a readable address', async () => {
   assert.equal((await create('Books for Rampur')).slug, 'books-for-rampur-2');
 });
 
+test('the address stays the same when the campaign is edited', async () => {
+  const { slug } = await create('Wells for dry villages');
+  for (const body of [
+    { title: 'Wells for all dry villages' },
+    { title: 'Water for everyone in the district' },
+    { description: 'Another description that is long enough. '.repeat(2) },
+  ]) {
+    const edited = await t.request('PATCH', `/campaign/${slug}`, {
+      as: user,
+      body,
+    });
+    assert.equal(edited.data.campaign.slug, slug);
+  }
+  assert.equal(
+    (await view(slug)).data.campaign.title,
+    'Water for everyone in the district',
+  );
+});
+
 test('titles in other scripts can be opened, edited and shared', async () => {
   const slugs = new Set();
   for (const title of [

@@ -59,7 +59,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected or release them in either place. The dashboard says how many are waiting
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
-- **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, signup and password reset), request size limits, centralized error handling, maximum lengths, and an input check that refuses database operators and repeated parameters. Text is stored exactly as typed, and React escapes it when it is shown
+- **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, signup and password reset), request size limits, centralized error handling, maximum lengths, and an input check that refuses database operators, repeated parameters and endlessly nested lists. Text is stored exactly as typed, and React escapes it when it is shown
 - **UI:** responsive, light and dark themes, keyboard use and readable contrast (WCAG AA), and an error screen instead of a blank page. Each page's code is downloaded only when it is opened
 
 **In progress and planned**
@@ -145,7 +145,7 @@ sequenceDiagram
 - **There is always an admin.** Role changes, deactivations and account deletions go through `services/userLifecycle.js` in a MongoDB transaction that first updates every active admin. Two of them can't overlap, so two admins demoting each other can't both succeed.
 - **Allowlisted queries.** Each list endpoint names the fields that can be filtered, sorted and returned. Anything else in the query string is ignored, so private fields such as payout details can't be requested.
 - **Soft deletes.** Campaigns and users are marked rather than removed, and admins can restore them. Permanent deletion is refused for campaigns that received money and for users with any campaigns, donations, pledges or participations.
-- **Images behind a small interface.** `services/imageStorage.js` saves and serves images, and campaigns store relative addresses such as `/uploads/...`. Moving to cloud storage only changes that one file.
+- **Images behind a small interface.** `services/imageStorage.js` saves, serves, lists and deletes images, and campaigns store relative addresses such as `/uploads/...`. Moving to cloud storage only changes that one file.
 - **Nearby search without keeping locations.** Campaign locations are GeoJSON points with a `2dsphere` index, and MongoDB's `$geoNear` finds and measures the nearest ones ([services/nearbyCampaigns.js](backend/services/nearbyCampaigns.js)). A visitor's place is rounded to about 100 metres, and is never saved, logged or put in the page's address.
 - **Notifications never get in the way.** They are written after a payment or decision has been saved, by [services/notifications.js](backend/services/notifications.js), which logs its errors instead of throwing them. Only the request that really made the change sends them, so a payment confirmed by both the browser and Razorpay notifies once. A MongoDB TTL index deletes them after 90 days.
 - **Live messages say what is, not what changed.** [services/live.js](backend/services/live.js) always sends the current totals, never "₹500 more", so a message that gets lost does no harm. They contain public totals only, never names or single donations. The connection is opened with the login cookie, only from the website itself, and it is closed when the login ends. Visitors can only watch campaigns that are public.
@@ -165,8 +165,8 @@ Utthan/
 │   │                          # input check
 │   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation, Notification
 │   ├── routes/
-│   ├── scripts/               # dev utilities (approve campaigns, test signatures, reconcile totals,
-│   │                          # repair older data)
+│   ├── scripts/               # approve campaigns, test signatures, reconcile totals, repair older
+│   │                          # data, delete unused images
 │   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
 │   │                          # nearby campaigns, notifications, campaign progress, live updates
 │   ├── tests/                 # API tests (npm test), server for the browser tests
@@ -193,8 +193,8 @@ Utthan/
 │       ├── context/           # logged-in user, live connection, unread notifications
 │       ├── pages/             # home, campaigns, campaign detail, create, edit,
 │       │                      # dashboard, profile, admin, auth pages
-│       ├── hooks/             # a campaign with live totals, its pledges, joining, filters in the URL
-│       │                      # and leaving, the visitor's place
+│       ├── hooks/             # a campaign with live totals, its pledges, joining and leaving,
+│       │                      # filters in the URL, the visitor's place
 │       ├── utils/             # formatting, images, theme, API errors
 │       └── router.jsx
 ├── LICENSE
@@ -334,7 +334,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Fifty-two browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, long words and links on a phone, a tablet and a computer, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Fifty-four browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -347,9 +347,17 @@ npm run lint
 
 - **Signed requests without the Razorpay dashboard:** `scripts/generateSignature.js` and `scripts/generateWebhookSignature.js` produce valid HMAC signatures for `verify-payment` and the webhook. Edit the order and payment IDs inside the scripts first.
 - **Real webhooks:** expose the backend with a tunnel (for example `ngrok http 8080`), add `https://<tunnel>/api/webhooks/razorpay` in the Razorpay dashboard, subscribe to `payment.captured` and `payment.failed`, and copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET`.
+
+### Scripts for your own data
+
+Run these in `backend/`. They use the database in `config.env`.
+
+- **Approve campaigns:** `node scripts/approveCampaign.js <slug> <email>`, or `--all <email>` for every campaign that awaits review. `<email>` is the moderator or admin who approves. The rules are those of the website: nobody can approve their own campaign, it is recorded in the campaign's history, and the creator is notified.
 - **Check the totals:** `node scripts/reconcile.js` compares every campaign's totals with its actual donations, participants and pledges, and only reports. Add `--fix` to correct them.
 - **Data from older versions:** `node scripts/repairData.js` finds full image addresses, text saved as `&lt;`, missing campaign addresses, and pledges and places still held by deactivated accounts, and only reports. Add `--fix` to correct them.
-- **Slug behavior checks:** `node scripts/testVerification.js` runs the slug-generation and slug-stability checks against your database.
+- **Unused images:** `node scripts/cleanImages.js` finds uploaded images that no campaign and no person uses, and only reports. Images of deleted campaigns and of the last 24 hours are kept. Add `--fix` to delete the unused ones for good.
+
+`node scripts/testVerification.js` checks how campaigns get their addresses (slugs). It is the same as `npm test -- slugs`, so it uses a temporary database and never yours.
 
 ## Project status
 
