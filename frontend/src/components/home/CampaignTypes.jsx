@@ -4,12 +4,14 @@ import { ArrowRight } from 'lucide-react';
 import volunteersImg from '@/assets/pexels-volunteers-team-6647026.jpg';
 import foodBoxesImg from '@/assets/Volunteers-assemblying-food-boxes-12-22-24.webp';
 import communityImg from '@/assets/pexels-community-helping-6646917.jpg';
+import driveImg from '@/assets/pexels-photo-16934845.avif';
 
 /**
  * Asymmetric campaign-type showcase.
  *
  * Desktop: 2-column CSS grid — Fundraising spans full height on the left,
- * Participation and Goods Donation are stacked on the right.
+ * Participation and Goods Donation are stacked on the right, and Community
+ * Drive, which has a bit of each, spans the width below.
  * Each panel uses a real photo background with a gradient scrim overlay
  * to guarantee text legibility.
  */
@@ -47,6 +49,17 @@ const CAMPAIGNS = [
     image: foodBoxesImg,
     imageAlt: 'Volunteers assembling food boxes at a community drive',
     tintClass: 'campaign-panel--sage',
+  },
+  {
+    id: 'community-drive',
+    title: 'Community Drive',
+    description:
+      'Money, goods and helping hands for one cause. Give what you can, in the way that suits you.',
+    linkText: 'Find a drive',
+    to: '/campaigns?type=community-drive',
+    image: driveImg,
+    imageAlt: 'Neighbours handing out food and supplies together in a park',
+    tintClass: 'campaign-panel--plum',
   },
 ];
 

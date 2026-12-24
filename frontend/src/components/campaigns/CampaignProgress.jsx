@@ -1,27 +1,30 @@
 import { getAmountRemaining } from '@/utils/donations';
 import { getProgress, roundPercentage, toPercentage } from '@/utils/campaigns';
 import { formatCurrency } from '@/utils/format';
+import { listNeeds } from '@/utils/needs';
 import { getCommonUnit, withUnit } from '@/utils/units';
 
-const PROGRESS_CLASS = {
-  fundraising: 'detail-progress-fill--fundraising',
-  participation: 'detail-progress-fill--participation',
-  'goods-donation': 'detail-progress-fill--goods-donation',
+/** The colour of each need, and what its bar measures. */
+const BARS = {
+  money: { className: 'detail-progress-fill--fundraising', label: 'Money raised' },
+  goods: { className: 'detail-progress-fill--goods-donation', label: 'Goods collected' },
+  people: { className: 'detail-progress-fill--participation', label: 'Places taken' },
 };
 
-function ProgressBar({ campaign, large = false }) {
-  const { percentage } = getProgress(campaign);
+function ProgressBar({ campaign, need, large = false }) {
+  const { percentage } = getProgress(campaign, need);
+  const { className, label } = BARS[need];
   return (
     <div
       className={`detail-progress-track ${large ? 'detail-progress-track--large' : ''}`}
       role="progressbar"
-      aria-label="Progress of this campaign"
+      aria-label={label}
       aria-valuenow={roundPercentage(percentage)}
       aria-valuemin={0}
       aria-valuemax={100}
     >
       <div
-        className={`detail-progress-fill ${PROGRESS_CLASS[campaign.type]}`}
+        className={`detail-progress-fill ${className}`}
         style={{ width: `${percentage}%` }}
       />
     </div>
@@ -29,15 +32,17 @@ function ProgressBar({ campaign, large = false }) {
 }
 
 const SECTIONS = {
-  fundraising: FundraisingSection,
-  participation: ParticipationSection,
-  'goods-donation': GoodsDonationSection,
+  money: FundraisingSection,
+  goods: GoodsDonationSection,
+  people: ParticipationSection,
 };
 
-/** How far the campaign is, in the main column. */
+/** How far the campaign is with everything it asks for, in the main column. */
 function CampaignProgress({ campaign }) {
-  const Section = SECTIONS[campaign.type];
-  return Section ? <Section campaign={campaign} /> : null;
+  return listNeeds(campaign).map((need) => {
+    const Section = SECTIONS[need];
+    return <Section key={need} campaign={campaign} />;
+  });
 }
 
 function FundraisingSection({ campaign }) {
@@ -45,7 +50,7 @@ function FundraisingSection({ campaign }) {
   return (
     <div className="detail-type-section">
       <h2 className="detail-section-heading">Fundraising Progress</h2>
-      <ProgressBar campaign={campaign} large />
+      <ProgressBar campaign={campaign} need="money" large />
       <div className="detail-type-stats">
         <span>
           <strong>{formatCurrency(campaign.amountRaised ?? 0)}</strong> raised
@@ -63,7 +68,7 @@ function ParticipationSection({ campaign }) {
   return (
     <div className="detail-type-section">
       <h2 className="detail-section-heading">Participation Progress</h2>
-      <ProgressBar campaign={campaign} large />
+      <ProgressBar campaign={campaign} need="people" large />
       <div className="detail-type-stats">
         <span>
           <strong>{campaign.participantCount ?? 0}</strong> of{' '}
@@ -79,10 +84,10 @@ function GoodsDonationSection({ campaign }) {
   return (
     <div className="detail-type-section">
       <h2 className="detail-section-heading">Goods Collection Progress</h2>
-      <ProgressBar campaign={campaign} large />
+      <ProgressBar campaign={campaign} need="goods" large />
       <div className="detail-type-stats">
         <span>
-          <strong>{roundPercentage(getProgress(campaign).percentage)}%</strong> of needed items collected
+          <strong>{roundPercentage(getProgress(campaign, 'goods').percentage)}%</strong> of needed items collected
         </span>
       </div>
 
@@ -109,7 +114,7 @@ function GoodsDonationSection({ campaign }) {
                     <td>
                       <div className="detail-item-progress-track">
                         <div
-                          className={`detail-progress-fill ${PROGRESS_CLASS[campaign.type]}`}
+                          className={`detail-progress-fill ${BARS.goods.className}`}
                           style={{ width: `${itemProgress}%` }}
                         />
                       </div>
@@ -127,29 +132,29 @@ function GoodsDonationSection({ campaign }) {
 
 // The two numbers in the sidebar: what they count, and how to write them
 const STATS = {
-  fundraising: ['raised', 'goal', formatCurrency],
-  participation: ['joined', 'goal', String],
-  'goods-donation': ['items received', 'items needed', String],
+  money: ['raised', 'goal', formatCurrency],
+  goods: ['items received', 'items needed', String],
+  people: ['joined', 'goal', String],
 };
 
 /** The items of a campaign can all be counted in the same unit, such as kg. */
-function getStats({ type, items }) {
-  const unit = type === 'goods-donation' && getCommonUnit(items ?? []);
+function getStats({ items }, need) {
+  const unit = need === 'goods' && getCommonUnit(items ?? []);
   if (unit && unit !== 'pieces') {
     return ['received', 'needed', (total) => withUnit(total, unit)];
   }
-  return STATS[type] ?? STATS.fundraising;
+  return STATS[need];
 }
 
-/** The same progress in short, in the sidebar. */
-function CampaignStats({ campaign }) {
-  const { done, goal, percentage } = getProgress(campaign);
-  const [doneLabel, goalLabel, format] = getStats(campaign);
+/** The same progress in short, for one need, in the sidebar. */
+function CampaignStats({ campaign, need }) {
+  const { done, goal, percentage } = getProgress(campaign, need);
+  const [doneLabel, goalLabel, format] = getStats(campaign, need);
 
   return (
     <>
       <div className="detail-cta-progress">
-        <ProgressBar campaign={campaign} />
+        <ProgressBar campaign={campaign} need={need} />
         <span className="detail-cta-progress-pct">
           {roundPercentage(percentage)}% complete
         </span>

@@ -1,0 +1,356 @@
+import {
+  API, createCampaign, donate, expect, fillNewCampaign, moderate, openCreator, openNewcomer,
+  pledgeRice, test,
+} from './helpers.js';
+
+// These leave campaigns that await review. journeys.spec.js counts them, so
+// the name of this file has to come after it.
+
+const DRIVE = 'community-drive';
+const MONEY = {
+  amountNeeded: 1000,
+  payoutDetails: { method: 'upi', upiId: 'creator@testbank' },
+};
+const GOODS = { items: [{ name: 'Rice', needed: 10, unit: 'kg' }] };
+const PEOPLE = { participantGoal: 2 };
+const EVERYTHING = { ...MONEY, ...GOODS, ...PEOPLE };
+
+const pageOf = ({ slug }) => `/campaigns/${slug}`;
+const part = (page, name) => page.getByRole('region', { name, exact: true });
+const tomorrow = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+const join = async (page, { slug }) =>
+  expect((await page.request.post(`${API}/campaign/${slug}/join`)).status()).toBe(201);
+
+/** An approved drive, with the pages of its creator and a moderator. */
+async function openDrive(openAs, title, fields = EVERYTHING) {
+  const { page: creator, campaign } = await openCreator(openAs, 'Organizer', title, DRIVE, fields);
+  const moderator = await openAs('moderator');
+  await moderate(moderator, campaign, 'approve');
+  return { creator, moderator, campaign };
+}
+
+test('a creator makes a drive, and a moderator approves it', async ({ openAs }) => {
+  const title = 'Relief camp by the river';
+  const page = await openNewcomer(openAs, 'Camp leader');
+  await fillNewCampaign(page, title);
+  await page.getByLabel('Campaign Type').click();
+  await page.getByRole('option', { name: 'Community Drive' }).click();
+
+  // Only what is ticked has fields
+  const needs = page.getByRole('group', { name: 'What do you need?' });
+  const amount = page.getByLabel('Amount Needed');
+  await expect(amount).toBeHidden();
+  await expect(page.getByLabel('UPI ID')).toBeHidden();
+  await needs.getByLabel('Goods').check();
+  await expect(page.getByLabel('Item Name')).toBeVisible();
+  await page.getByLabel('Item Name').fill('Rice');
+  await page.getByLabel('Qty Needed').fill('10');
+
+  // One is not enough, and the message goes away with the second
+  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await expect(needs.getByRole('alert')).toContainText('Choose at least two');
+  await needs.getByLabel('Volunteers').check();
+  await expect(needs.getByRole('alert')).toHaveCount(0);
+  await page.getByLabel('Participant Goal').fill('20');
+
+  // What was typed for something that isn't needed after all is left out
+  await needs.getByLabel('Money').check();
+  await amount.fill('5000');
+  await needs.getByLabel('Money').uncheck();
+  await expect(amount).toBeHidden();
+  let sent;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url() === `${API}/campaign`) sent = request.postDataJSON();
+  });
+  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+  expect(sent).toMatchObject({ type: DRIVE, participantGoal: 20 });
+  for (const field of ['needs', 'amountNeeded', 'payoutDetails']) expect(sent).not.toHaveProperty(field);
+
+  await expect(part(page, 'Goods')).toBeVisible();
+  await expect(part(page, 'Volunteers')).toBeVisible();
+  await expect(part(page, 'Money')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Campaign not active' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'End campaign' })).toHaveCount(0);
+
+  // It can be edited, but not what it asks for
+  await page.goto(`${new URL(page.url()).pathname}/edit`);
+  await expect(needs.getByLabel('Goods')).toBeChecked();
+  await expect(needs.getByLabel('Money')).not.toBeChecked();
+  await expect(needs.getByLabel('Money')).toBeDisabled();
+  await page.getByLabel('Campaign Title').fill('Relief camp by the lake');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Relief camp by the lake');
+
+  const moderator = await openAs('moderator');
+  await moderator.goto('/admin/campaigns');
+  const row = moderator.getByRole('row').filter({ hasText: 'Relief camp by the lake' });
+  await expect(row).toContainText('Community Drive');
+  await expect(row).toContainText('0 / 10 items');
+  await expect(row).toContainText('0 / 20 people');
+  await row.getByRole('button', { name: /^Review/ }).click();
+  const review = moderator.getByRole('dialog');
+  await expect(review.getByText('20 participants')).toBeVisible();
+  await expect(review.getByText('0 / 10', { exact: true })).toBeVisible();
+  await expect(review.getByText('Raised')).toHaveCount(0);
+  await review.getByRole('button', { name: 'Approve' }).click();
+  await moderator.getByRole('dialog').getByRole('button', { name: /approve/i }).last().click();
+  await expect(moderator.getByText(/approved/i).first()).toBeVisible();
+});
+
+test('one visitor donates, pledges and joins on the same page', async ({ openAs }) => {
+  const { creator, campaign } = await openDrive(openAs, 'Shelter for the monsoon', {
+    ...EVERYTHING,
+    // A long page, next to which the sidebar could stay in place
+    items: [...GOODS.items, ...Array.from({ length: 30 }, (_, i) => ({ name: `Thing ${i}`, needed: 5 }))],
+  });
+  const page = await openNewcomer(openAs, 'All-rounder');
+  await page.goto(pageOf(campaign));
+
+  // On a phone, the title comes before the buttons
+  await page.setViewportSize({ width: 375, height: 667 });
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
+  const top = async (locator) => (await locator.boundingBox()).y;
+  expect(await top(page.getByRole('heading', { level: 1 })))
+    .toBeLessThan(await top(part(page, 'Money')));
+  expect(await top(part(page, 'Volunteers')))
+    .toBeLessThan(await top(page.getByRole('heading', { name: 'About this campaign' })));
+
+  // On a small laptop the last button comes into view with the page, and
+  // doesn't wait below the screen until the page ends
+  await page.setViewportSize({ width: 1280, height: 640 });
+  const last = part(page, 'Volunteers').getByRole('button', { name: 'Join campaign' });
+  const { y } = await last.boundingBox();
+  await page.evaluate((distance) => window.scrollBy(0, distance), y - 300);
+  await expect(last).toBeInViewport({ ratio: 1 });
+
+  await part(page, 'Money').getByRole('button', { name: 'Donate now' }).click();
+  await page.getByRole('dialog').getByLabel(/amount/i).first().fill('400');
+  await page.getByRole('dialog').getByRole('button', { name: /^Donate/ }).click();
+  await expect(part(page, 'Money').getByText('₹400')).toBeVisible();
+
+  await part(page, 'Goods').getByRole('button', { name: 'Pledge goods' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Pledge Goods' });
+  await dialog.getByLabel('Select item for row 1').selectOption('Rice');
+  await dialog.getByLabel('Quantity for row 1').fill('4');
+  await dialog.getByLabel('Pickup address').fill('12 Main Road, Nagpur');
+  await dialog.getByLabel('Preferred collection date').fill(tomorrow());
+  await dialog.getByRole('button', { name: 'Pledge 4 kg' }).click();
+  await expect(part(page, 'Goods').getByText('4 kg Rice')).toBeVisible();
+
+  await part(page, 'Volunteers').getByRole('button', { name: 'Join campaign' }).click();
+  await expect(part(page, 'Volunteers').getByRole('button', { name: 'Leave campaign' })).toBeVisible();
+  await expect(part(page, 'Volunteers').getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+  // The main column has a bar for each as well
+  for (const heading of ['Fundraising Progress', 'Goods Collection Progress', 'Participation Progress']) {
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+  }
+
+  // The creator sees all of it, and can end it only on their own page
+  await creator.goto('/dashboard');
+  await expect(creator.getByText('1 pledge to collect')).toBeVisible();
+  await creator.getByRole('button', { name: `Manage ${campaign.title}` }).click();
+  const manage = creator.getByRole('dialog', { name: `Manage: ${campaign.title}` });
+  await expect(manage.getByRole('tab')).toHaveText(['Donations', 'Pledges', 'Volunteers']);
+  await expect(manage.getByText('1 donation', { exact: true })).toBeVisible();
+  await manage.getByRole('tab', { name: 'Pledges' }).click();
+  await expect(manage.getByText('4 kg Rice')).toBeVisible();
+  await manage.getByRole('tab', { name: 'Volunteers' }).click();
+  await expect(manage.getByText('All-rounder')).toBeVisible();
+  await creator.keyboard.press('Escape');
+  // This opens the pledges first
+  await creator.getByRole('button', { name: /pledge to collect/ }).click();
+  await expect(manage.getByRole('tab', { name: 'Pledges' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: 'End campaign' })).toHaveCount(0);
+});
+
+test('a full part is done while the others go on, live', async ({ openAs }) => {
+  const { creator, campaign } = await openDrive(openAs, 'Books and paint for the school');
+  const visitor = await openAs();
+  await visitor.goto(pageOf(campaign));
+  await expect(part(visitor, 'Money').getByRole('button', { name: 'Donate now' })).toBeVisible();
+
+  const donor = await openNewcomer(openAs, 'Big heart');
+  await donate(donor, campaign, 1000);
+  await expect(part(visitor, 'Money').getByRole('button', { name: 'Goal reached' })).toBeDisabled();
+  await expect(part(visitor, 'Money').getByText('Enough money was raised. Thank you!')).toBeVisible();
+  await expect(part(visitor, 'Goods').getByRole('button', { name: 'Pledge goods' })).toBeEnabled();
+
+  await join(donor, campaign);
+  await join(await openNewcomer(openAs, 'Second pair of hands'), campaign);
+  await expect(part(visitor, 'Volunteers').getByRole('button', { name: 'All places are taken' })).toBeDisabled();
+  await pledgeRice(donor, campaign, 10);
+  await expect(part(visitor, 'Goods').getByRole('button', { name: 'Everything is pledged' })).toBeDisabled();
+
+  await creator.goto('/dashboard?tab=notifications');
+  await expect(creator.getByText(/raised its goal of ₹1,000\. It stays open/)).toBeVisible();
+});
+
+test('a creator ends a campaign', async ({ openAs }) => {
+  const { creator, campaign } = await openDrive(openAs, 'Clean-up at the old fort');
+  const helper = await openNewcomer(openAs, 'Early helper');
+  await join(helper, campaign);
+  await pledgeRice(helper, campaign, 2);
+  await helper.goto(pageOf(campaign));
+  await expect(helper.getByRole('button', { name: 'Leave campaign' })).toBeVisible();
+
+  await creator.goto(pageOf(campaign));
+  // Said once, not for every part
+  await expect(creator.getByRole('button', { name: 'You created this campaign' })).toHaveCount(1);
+  await creator.getByRole('button', { name: 'End campaign' }).click();
+  const question = creator.getByRole('dialog', { name: 'End this campaign?' });
+  await expect(question).toContainText("you can't open it again");
+  await expect(question).toContainText('still collect the goods');
+  await expect(question).toContainText('Everyone who joined will be told');
+  await question.getByRole('button', { name: 'Keep it open' }).click();
+  await expect(question).toBeHidden();
+  await creator.getByRole('button', { name: 'End campaign' }).click();
+  await question.getByRole('button', { name: 'End campaign' }).dblclick();
+  await expect(creator.getByText(/has ended\. Thank you for organizing it/)).toHaveCount(1);
+  await expect(creator.getByText('Closed', { exact: true })).toBeVisible();
+  await expect(creator.getByRole('button', { name: 'End campaign' })).toHaveCount(0);
+
+  // The helper sees it at once, can still leave, and was told
+  await expect(helper.getByRole('button', { name: 'Campaign closed' })).toHaveCount(1);
+  await expect(helper.getByRole('button', { name: 'Donate now' })).toHaveCount(0);
+  await expect(helper.getByRole('button', { name: 'Leave campaign' })).toBeVisible();
+  await helper.goto('/dashboard?tab=notifications');
+  await expect(helper.getByText('The organizer ended "Clean-up at the old fort".')).toBeVisible();
+
+  // The goods can still be collected
+  await creator.getByRole('button', { name: 'Mark collected' }).click();
+  await creator.getByRole('dialog').getByRole('button', { name: /collected/i }).click();
+  await expect(creator.getByRole('row', { name: /^Rice/ })).toContainText('2 kg');
+});
+
+test('other types can be ended too, also from the dashboard', async ({ openAs }) => {
+  const title = 'Morning run for the lake';
+  const { page, campaign } = await openCreator(openAs, 'Runner', title);
+  await moderate(await openAs('moderator'), campaign, 'approve');
+  await page.goto('/dashboard');
+  await page.getByRole('button', { name: `Manage ${title}` }).click();
+  const manage = page.getByRole('dialog', { name: `Manage: ${title}` });
+  await expect(manage.getByRole('tab')).toHaveCount(0);
+
+  // Somebody else closed it a moment ago
+  await moderate(await openAs('moderator'), campaign, 'close');
+  await manage.getByRole('button', { name: 'End campaign' }).click();
+  const question = page.getByRole('dialog', { name: 'End this campaign?' });
+  await expect(question).not.toContainText('goods');
+  await question.getByRole('button', { name: 'End campaign' }).click();
+  await expect(page.getByText('Only active campaigns can be ended.')).toBeVisible();
+  await expect(question).toBeHidden();
+  await expect(manage.getByRole('button', { name: 'End campaign' })).toHaveCount(0);
+  await expect(manage).toBeVisible();
+});
+
+test('drives are found by what they need, and on the map', async ({ openAs }) => {
+  const PLACE = [73.1, 33.9];
+  const at = (fields) => ({
+    ...fields, location: { type: 'Point', coordinates: PLACE, address: 'High valley' },
+  });
+  const { creator, moderator } = await openDrive(openAs, 'Blankets and hands', at({ ...GOODS, ...PEOPLE }));
+  const run = await createCampaign(creator, 'Run through the valley', 'participation', at({}));
+  await moderate(moderator, run, 'approve');
+
+  const page = await openAs();
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ longitude: PLACE[0], latitude: PLACE[1] });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Find a drive' }).click();
+  await expect(page.getByLabel('Filter by type')).toContainText('Community Drive');
+  const card = page.getByRole('article').filter({ hasText: 'Blankets and hands' });
+  await expect(card).toBeVisible();
+  await expect(page.getByRole('article').filter({ hasText: 'Run through the valley' })).toHaveCount(0);
+  await expect(card.getByRole('progressbar', { name: 'Goods collected' })).toBeVisible();
+  await expect(card.getByText('0 of 2 participants')).toBeVisible();
+  await expect(card.getByRole('progressbar', { name: 'Money raised' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Near me' }).click();
+  const choose = async (type) => {
+    await page.getByLabel('Filter by type').click();
+    await page.getByRole('option', { name: type, exact: true }).click();
+  };
+  for (const [type, count] of [
+    ['Goods Donation', 1], ['Participation', 2], ['Fundraising', 0], ['Community Drive', 1],
+  ]) {
+    await choose(type);
+    await expect(page.getByText(
+      count === 0 ? /no active campaigns within 25 km/ : `${count} active campaign${count > 1 ? 's' : ''} within 25 km`,
+    )).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await page.getByRole('button', { name: 'Blankets and hands' }).press('Enter');
+  await expect(page.getByText('Community Drive · Less than 1 km away')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'What the markers mean' })).toContainText('Community Drive');
+});
+
+test('"What can you give?" shows a drive once, with all it can use', async ({ openAs }) => {
+  const PLACE = [95.2, 5.6];
+  const { campaign } = await openDrive(openAs, 'Harbour relief', {
+    ...EVERYTHING, location: { type: 'Point', coordinates: PLACE, address: 'Harbour' },
+  });
+  const page = await openNewcomer(openAs, 'Generous guest');
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ longitude: PLACE[0], latitude: PLACE[1] });
+  await page.goto('/give');
+  await page.getByRole('button', { name: 'Use my location' }).click();
+  await page.getByLabel('What do you have?').fill('3 kilo chawal, ₹500 and some time');
+  await page.getByRole('button', { name: 'Find who needs it' }).click();
+
+  const card = page.getByRole('article').filter({ hasText: campaign.title });
+  await expect(card).toHaveCount(1);
+  await expect(card.getByText('Also needs money and volunteers')).toBeVisible();
+  for (const name of ['Fundraisers near you', 'Places to help near you']) {
+    await expect(page.getByRole('region', { name }))
+      .toContainText('You can already help with this in a campaign above.');
+  }
+
+  // Without the goods, it moves to the fundraisers
+  await page.getByRole('button', { name: 'Remove chawal' }).click();
+  const fundraisers = page.getByRole('region', { name: 'Fundraisers near you' });
+  await expect(fundraisers.getByRole('article')).toContainText('Also needs volunteers');
+  await expect(card).toHaveCount(1);
+
+  await page.getByRole('combobox', { name: 'Add something campaigns need' }).click();
+  await page.getByRole('option', { name: 'Rice' }).click();
+  await page.getByLabel('Quantity of Rice').fill('3');
+  await page.getByRole('combobox', { name: 'Unit of Rice' }).click();
+  await page.getByRole('option', { name: 'kg' }).click();
+  await card.getByRole('link', { name: 'Pledge 3 kg Rice' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Pledge Goods' });
+  await expect(dialog.getByLabel('Quantity for row 1')).toHaveValue('3');
+});
+
+test('payout details of a drive', async ({ openAs }) => {
+  const { creator, campaign } = await openDrive(openAs, 'Roof for the clinic', { ...MONEY, ...GOODS });
+  await creator.goto(`${pageOf(campaign)}/edit`);
+  await expect(creator.getByLabel('UPI ID')).toHaveValue('creator@testbank');
+  await creator.goto(pageOf(campaign));
+  await creator.getByRole('button', { name: 'End campaign' }).click();
+  await creator.getByRole('dialog').getByRole('button', { name: 'End campaign' }).click();
+  await expect(creator.getByText('Closed', { exact: true })).toBeVisible();
+
+  // Afterwards, only they can change
+  await creator.goto(`${pageOf(campaign)}/edit`);
+  await expect(creator.getByText('only its payout details can be changed')).toBeVisible();
+  await expect(creator.getByRole('group', { name: 'What do you need?' })).toHaveCount(0);
+  await expect(creator.getByLabel('Item Name')).toHaveCount(0);
+  await creator.getByLabel('UPI ID').fill('other@testbank');
+  await creator.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(creator.getByText('Campaign updated successfully!')).toBeVisible();
+
+  const admin = await openAs('admin');
+  await admin.goto('/admin/campaigns');
+  await admin.getByRole('tab', { name: /^Closed/ }).click();
+  await admin.getByRole('button', { name: `Review ${campaign.title}` }).click();
+  await expect(admin.getByRole('dialog').getByText('other@testbank')).toBeVisible();
+
+  // One that raises no money can't be edited any more
+  const { creator: other, campaign: second } = await openDrive(
+    openAs, 'Hands for the clinic', { ...GOODS, ...PEOPLE },
+  );
+  await other.request.patch(`${API}/campaign/${second.slug}/end`);
+  await other.goto(`${pageOf(second)}/edit`);
+  await expect(other.getByText('This campaign is closed, so it can no longer be edited.')).toBeVisible();
+});

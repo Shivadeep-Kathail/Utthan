@@ -8,21 +8,21 @@ import {
 import { useAuth } from '@/context/AuthContext';
 
 /**
- * Joining and leaving a participation campaign.
+ * Joining and leaving a campaign. Only `isAsked` when it looks for people.
  *
  * The screen changes at once and is put back when the server refuses.
  * `setCampaign` changes the campaign on the screen, `onChange` loads it again.
  */
-export function useParticipation({ campaign, setCampaign, onChange }) {
+export function useParticipation({ campaign, isAsked, setCampaign, onChange }) {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [hasJoined, setHasJoined] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
 
-  const { slug, type } = campaign;
+  const { slug } = campaign;
 
   useEffect(() => {
-    if (type !== 'participation' || !isAuthenticated || authLoading) return;
+    if (!isAsked || !isAuthenticated || authLoading) return;
 
     let cancelled = false;
     setIsChecking(true);
@@ -39,7 +39,7 @@ export function useParticipation({ campaign, setCampaign, onChange }) {
     return () => {
       cancelled = true;
     };
-  }, [slug, type, isAuthenticated, authLoading]);
+  }, [slug, isAsked, isAuthenticated, authLoading]);
 
   const addToCount = (change) =>
     setCampaign((prev) => ({

@@ -15,12 +15,16 @@ import {
 } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 
-/** Backend type enum values → display labels. */
+/**
+ * Backend type enum values → display labels. The first three also find the
+ * community drives that ask for the same.
+ */
 const TYPE_OPTIONS = [
   { value: '', label: 'All types' },
   { value: 'fundraising', label: 'Fundraising' },
   { value: 'participation', label: 'Participation' },
   { value: 'goods-donation', label: 'Goods Donation' },
+  { value: 'community-drive', label: 'Community Drive' },
 ];
 
 /** Backend category enum values → display labels. */

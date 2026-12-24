@@ -1,5 +1,7 @@
 /** What a campaign's status and numbers mean, shared by all pages. */
 
+import { listNeeds } from '@/utils/needs';
+
 /**
  * Each status with its label, its style on the dashboard (className) and its
  * badge on the admin pages (variant).
@@ -56,18 +58,16 @@ const sum = (items, key) =>
   (items ?? []).reduce((total, item) => total + (item[key] ?? 0), 0);
 
 /**
- * How far a campaign is: { done, goal, percentage }. Worked out here and not
- * read from the server's answer, so it moves at once when somebody joins.
+ * How far a campaign is with 'money', 'goods' or 'people': { done, goal,
+ * percentage }. Worked out here and not read from the server's answer, so it
+ * moves at once when somebody joins.
  */
-export function getProgress(campaign) {
+export function getProgress(campaign, need = listNeeds(campaign)[0]) {
   const [done, goal] = {
-    fundraising: [campaign.amountRaised, campaign.amountNeeded],
-    participation: [campaign.participantCount, campaign.participantGoal],
-    'goods-donation': [
-      sum(campaign.items, 'received'),
-      sum(campaign.items, 'needed'),
-    ],
-  }[campaign.type] ?? [0, 0];
+    money: [campaign.amountRaised, campaign.amountNeeded],
+    people: [campaign.participantCount, campaign.participantGoal],
+    goods: [sum(campaign.items, 'received'), sum(campaign.items, 'needed')],
+  }[need] ?? [0, 0];
 
   return {
     done: done ?? 0,

@@ -4,6 +4,7 @@ import { z } from 'zod/v4';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   DollarSign,
+  HeartHandshake,
   Users,
   Package,
   Plus,
@@ -25,6 +26,7 @@ import { GalleryUpload } from '@/components/campaigns/GalleryUpload';
 import { ImageUpload } from '@/components/campaigns/ImageUpload';
 import { TagInput } from '@/components/campaigns/TagInput';
 import { getTagsError, withTyped } from '@/utils/tags';
+import { DRIVE, getNeedsOfType, listNeeds, NEEDS } from '@/utils/needs';
 import { UNITS } from '@/utils/units';
 
 // The map is large, so the rest of the form doesn't wait for it
@@ -52,7 +54,15 @@ const TYPES = [
   { value: 'fundraising', label: 'Fundraising', icon: DollarSign },
   { value: 'participation', label: 'Participation', icon: Users },
   { value: 'goods-donation', label: 'Goods Donation', icon: Package },
+  { value: DRIVE, label: 'Community Drive', icon: HeartHandshake },
 ];
+
+/** What a community drive can ask for. */
+const NEED_OPTIONS = {
+  money: { label: 'Money', hint: 'People donate online', icon: DollarSign },
+  goods: { label: 'Goods', hint: 'People pledge items', icon: Package },
+  people: { label: 'Volunteers', hint: 'People join and help', icon: Users },
+};
 
 const UNIT_OPTIONS = UNITS.map((unit) => ({ value: unit, label: unit }));
 
@@ -132,16 +142,20 @@ const payoutDetailsSchema = z
 /** Used when only the payout details of a campaign can be edited. */
 const payoutOnlySchema = z.object({ payoutDetails: payoutDetailsSchema });
 
+/** Does the campaign in the form ask for this? */
+const asks = ({ type, needs }, need) => getNeedsOfType(type, needs).includes(need);
+
 const campaignSchema = z.preprocess(
   // Strip type-conditional fields BEFORE validation so that default
   // values for hidden fields (e.g. items: [{ name: '', needed: '' }])
   // don't cause silent validation failures.
   (val) => {
     const d = { ...val };
-    if (d.type !== 'fundraising') d.amountNeeded = undefined;
-    if (d.type !== 'fundraising') d.payoutDetails = undefined;
-    if (d.type !== 'participation') d.participantGoal = undefined;
-    if (d.type !== 'goods-donation') d.items = undefined;
+    const needs = getNeedsOfType(d.type, d.needs);
+    if (!needs.includes('money')) d.amountNeeded = undefined;
+    if (!needs.includes('money')) d.payoutDetails = undefined;
+    if (!needs.includes('people')) d.participantGoal = undefined;
+    if (!needs.includes('goods')) d.items = undefined;
     // A tag that was typed but not added yet counts too
     d.tags = withTyped(d.tags.list, d.tags.text);
     return d;
@@ -170,6 +184,8 @@ const campaignSchema = z.preprocess(
         TYPES.map((t) => t.value),
         { message: 'Please select a campaign type' },
       ),
+      // Only for a community drive
+      needs: z.array(z.enum(NEEDS)),
       amountNeeded: z.coerce.number().optional(),
       participantGoal: z.coerce.number().optional(),
       items: z.array(itemSchema).optional(),
@@ -178,30 +194,23 @@ const campaignSchema = z.preprocess(
       location: locationSchema,
       payoutDetails: payoutDetailsSchema.optional(),
     })
+    .refine((data) => data.type !== DRIVE || data.needs.length >= 2, {
+      message: 'Choose at least two. For only one, choose another campaign type',
+      path: ['needs'],
+    })
     .refine(
-      (data) => {
-        if (data.type === 'fundraising') return (data.amountNeeded ?? 0) >= 1;
-        return true;
-      },
+      (data) => !asks(data, 'money') || (data.amountNeeded ?? 0) >= 1,
       { message: 'Amount needed must be at least 1', path: ['amountNeeded'] },
     )
     .refine(
-      (data) => {
-        if (data.type === 'participation')
-          return (data.participantGoal ?? 0) >= 1;
-        return true;
-      },
+      (data) => !asks(data, 'people') || (data.participantGoal ?? 0) >= 1,
       {
         message: 'Participant goal must be at least 1',
         path: ['participantGoal'],
       },
     )
     .refine(
-      (data) => {
-        if (data.type === 'goods-donation')
-          return data.items && data.items.length >= 1;
-        return true;
-      },
+      (data) => !asks(data, 'goods') || data.items?.length >= 1,
       { message: 'At least one item is required', path: ['items'] },
     ),
 );
@@ -285,6 +294,7 @@ function buildDefaults(initialData) {
     category: '',
     tags: { list: [], text: '' },
     type: 'fundraising',
+    needs: [],
     amountNeeded: '',
     participantGoal: '',
     items: [EMPTY_ITEM],
@@ -306,6 +316,7 @@ function buildDefaults(initialData) {
     category: initialData.category || '',
     tags: { list: initialData.tags ?? [], text: '' },
     type: initialData.type || 'fundraising',
+    needs: listNeeds(initialData),
     amountNeeded: initialData.amountNeeded ?? '',
     participantGoal: initialData.participantGoal ?? '',
     items:
@@ -378,6 +389,7 @@ function CampaignForm({
   });
 
   const selectedType = watch('type');
+  const needs = getNeedsOfType(selectedType, watch('needs'));
 
   /** Fill in a field, and check it again if it already shows an error. */
   const choose = (name, value) =>
@@ -405,13 +417,13 @@ function CampaignForm({
     }
 
     // Clean up type-conditional fields before sending
-    const payload = { ...data };
-    if (payload.type !== 'fundraising') {
+    const { needs: _, ...payload } = data;
+    if (!asks(data, 'money')) {
       delete payload.amountNeeded;
       delete payload.payoutDetails;
     }
-    if (payload.type !== 'participation') delete payload.participantGoal;
-    if (payload.type !== 'goods-donation') delete payload.items;
+    if (!asks(data, 'people')) delete payload.participantGoal;
+    if (!asks(data, 'goods')) delete payload.items;
 
     // In edit mode, the backend only accepts: title, description, category, tags,
     // coverImage, images, location, payoutDetails. Strip type-related fields.
@@ -420,7 +432,7 @@ function CampaignForm({
       delete payload.amountNeeded;
       delete payload.participantGoal;
       delete payload.items;
-      // payoutDetails is kept for fundraising edits — it's in the PATCH whitelist
+      // payoutDetails is kept when money is raised — it's in the PATCH whitelist
     }
 
     await onSubmit(payload);
@@ -587,7 +599,23 @@ function CampaignForm({
       )}
 
       {/* ── Type-Conditional Fields ─────────────────────── */}
-      {selectedType === 'fundraising' && !payoutOnly && (
+      {selectedType === DRIVE && !payoutOnly && (
+        <Controller
+          name="needs"
+          control={control}
+          render={({ field }) => (
+            <NeedsField
+              value={field.value}
+              onChange={(value) => choose('needs', value)}
+              inputRef={field.ref}
+              disabled={isEdit}
+              error={errors.needs?.message}
+            />
+          )}
+        />
+      )}
+
+      {needs.includes('money') && !payoutOnly && (
         <fieldset className="create-campaign-section create-campaign-conditional">
           <legend className="create-campaign-section-title">
             <DollarSign className="inline size-4 mr-1" aria-hidden="true" />
@@ -621,8 +649,8 @@ function CampaignForm({
         </fieldset>
       )}
 
-      {/* ── Payout Details (fundraising only) ────────────── */}
-      {selectedType === 'fundraising' && (
+      {/* ── Payout Details (only when money is raised) ───── */}
+      {needs.includes('money') && (
         <fieldset className="create-campaign-section create-campaign-conditional">
           <legend className="create-campaign-section-title">
             Payout Details
@@ -727,7 +755,7 @@ function CampaignForm({
         </fieldset>
       )}
 
-      {selectedType === 'participation' && (
+      {needs.includes('people') && !payoutOnly && (
         <fieldset className="create-campaign-section create-campaign-conditional">
           <legend className="create-campaign-section-title">
             <Users className="inline size-4 mr-1" aria-hidden="true" />
@@ -761,7 +789,7 @@ function CampaignForm({
         </fieldset>
       )}
 
-      {selectedType === 'goods-donation' && (
+      {needs.includes('goods') && !payoutOnly && (
         <fieldset className="create-campaign-section create-campaign-conditional">
           <legend className="create-campaign-section-title">
             <Package className="inline size-4 mr-1" aria-hidden="true" />
@@ -983,6 +1011,50 @@ function CampaignForm({
         </p>
       </div>
     </form>
+  );
+}
+
+/** What a community drive asks for. Only the fields of these are shown. */
+function NeedsField({ value, onChange, inputRef, disabled, error }) {
+  const toggle = (need) =>
+    onChange(NEEDS.filter((one) => (one === need) !== value.includes(one)));
+
+  return (
+    <fieldset className="create-campaign-section create-campaign-conditional">
+      <legend className="create-campaign-section-title">
+        <HeartHandshake className="inline size-4 mr-1" aria-hidden="true" />
+        What do you need?
+      </legend>
+      <p id="needs-hint" className="text-xs text-muted-foreground mb-4">
+        {disabled
+          ? 'What a drive asks for cannot be changed after creation.'
+          : 'Ask for money, goods and volunteers in one campaign. Choose at least two.'}
+      </p>
+      <div className="needs-options">
+        {NEEDS.map((need, i) => {
+          const { label, hint, icon: Icon } = NEED_OPTIONS[need];
+          return (
+            <label key={need} className="needs-option">
+              <input
+                ref={i === 0 ? inputRef : undefined}
+                type="checkbox"
+                checked={value.includes(need)}
+                onChange={() => toggle(need)}
+                disabled={disabled}
+                aria-describedby="needs-hint needs-error"
+                aria-invalid={Boolean(error)}
+              />
+              <Icon className="size-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="needs-option-label">{label}</span>
+                <span className="needs-option-hint">{hint}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      {error && <p id="needs-error" className="form-error" role="alert">{error}</p>}
+    </fieldset>
   );
 }
 

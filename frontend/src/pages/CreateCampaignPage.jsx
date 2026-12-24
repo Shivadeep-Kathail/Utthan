@@ -51,7 +51,7 @@ function CreateCampaignPage() {
             Create a Campaign
           </h1>
           <p className="text-sm text-muted-foreground">
-            Start fundraising, rally participants, or collect goods.
+            Raise money, rally participants, collect goods, or do all of it in one drive.
           </p>
         </div>
       </div>

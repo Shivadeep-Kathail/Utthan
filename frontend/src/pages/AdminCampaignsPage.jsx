@@ -19,8 +19,9 @@ import { ACTIONS, getValidActions } from '@/components/admin/campaignActions';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
 import { CampaignReviewDialog } from '@/components/admin/CampaignReviewDialog';
-import { CAMPAIGN_STATUS } from '@/utils/campaigns';
+import { CAMPAIGN_STATUS, getProgress } from '@/utils/campaigns';
 import { formatCurrency, formatDate, formatLabel } from '@/utils/format';
+import { DRIVE, listNeeds } from '@/utils/needs';
 import { describeTotal } from '@/utils/units';
 
 const TABS = [
@@ -39,20 +40,13 @@ const PAGE_LIMIT = 25;
 // The table scrolls sideways on narrow screens. The actions stay in view.
 const ACTIONS_CELL = 'sticky right-0 border-l border-border bg-background lg:border-l-0';
 
-/** Get progress text */
-function getProgressText(c) {
-  if (c.type === 'fundraising') {
-    return `${formatCurrency(c.amountRaised ?? 0)} / ${formatCurrency(c.amountNeeded ?? 0)}`;
-  }
-  if (c.type === 'participation') {
-    return `${c.participantCount ?? 0} / ${c.participantGoal ?? 0}`;
-  }
-  if (c.type === 'goods-donation' && c.items?.length > 0) {
-    const needed = c.items.reduce((s, i) => s + i.needed, 0);
-    const received = c.items.reduce((s, i) => s + (i.received ?? 0), 0);
-    return `${received} / ${describeTotal(needed, c.items)}`;
-  }
-  return '—';
+/** How far a campaign is with one of the things it asks for */
+function getProgressText(campaign, need) {
+  const { done, goal } = getProgress(campaign, need);
+  if (need === 'money') return `${formatCurrency(done)} / ${formatCurrency(goal)}`;
+  if (need === 'goods') return `${done} / ${describeTotal(goal, campaign.items)}`;
+  // Next to other numbers, it has to say what it counts
+  return campaign.type === DRIVE ? `${done} / ${goal} people` : `${done} / ${goal}`;
 }
 
 /**
@@ -299,7 +293,9 @@ function CampaignRow({ campaign, user, onAction, onReview }) {
         {formatDate(campaign.createdAt)}
       </TableCell>
       <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-        {getProgressText(campaign)}
+        {listNeeds(campaign).map((need) => (
+          <p key={need}>{getProgressText(campaign, need)}</p>
+        ))}
       </TableCell>
       <TableCell className={ACTIONS_CELL}>
         <div className="flex justify-end gap-1">

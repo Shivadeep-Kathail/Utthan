@@ -19,13 +19,14 @@
 
 ## About
 
-*Utthan* (उत्थान) is Hindi for "upliftment". It is a full-stack MERN platform where people can start and support causes in three different ways, all under one roof:
+*Utthan* (उत्थान) is Hindi for "upliftment". It is a full-stack MERN platform where people can start and support causes in three different ways, or all of them in one campaign:
 
 | Campaign type | What supporters do | How progress is tracked |
 | --- | --- | --- |
 | **Fundraising** | Donate money through Razorpay | Amount raised vs. goal |
 | **Participation** | Join an event such as "Run for a Cause" | Participant headcount vs. target |
 | **Goods donation** | Pledge in-kind items (food, clothes, books, etc.) | Items received vs. items needed |
+| **Community drive** | Donate, pledge or join: whatever suits them | A bar for each thing the drive asks for |
 
 Every architectural decision in this project is deliberate and documented below, from the payment flow to the auth model. See [Key design decisions](#key-design-decisions).
 
@@ -40,7 +41,9 @@ Every architectural decision in this project is deliberate and documented below,
 - **What can you give?** Somebody writes "mere paas 10 kambal aur 5 school bags hain", in Hindi, English or a mix, and sees the nearest campaigns that need these things. One click opens the pledge form with the items filled in. Money and time work too: they show fundraisers and events nearby. Google Gemini reads the sentence, and everything else is our own code: what was understood can be corrected, amounts never go above what is still needed, and 5 kg are never mistaken for 5 packets. Anyone can try it, and only pledging needs a login. Without the AI, people choose from the list of things campaigns need
 - **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use token), profile update, password change and account deletion. Changing the password logs out every other device, and a session that ends sends you to login and back to the same page. When the server can't say who is logged in, pages offer to try again instead of asking for a login. "Forgot password" answers the same, and just as fast, with and without an account
 - **Roles:** `user`, `moderator` and `admin`, enforced with composable middleware
-- **Campaigns:** three types on one model, ten categories, cover image plus gallery, GeoJSON location with address, SEO-friendly slug URLs, soft delete with owner and admin permissions
+- **Community drives:** one campaign that asks for two or three of these: money, goods and volunteers. Each has its own progress bar and button, and stops by itself when it is full, while the others go on
+- **Ending a campaign:** creators can end their own campaign, on its page or from the dashboard. Pledged goods can still be collected, and people who joined are told
+- **Campaigns:** four types on one model, ten categories, cover image plus gallery, GeoJSON location with address, SEO-friendly slug URLs, soft delete with owner and admin permissions
 - **Moderation:** new campaigns start as `pending` and go through an admin/moderator approval workflow (approve, reject, flag, reinstate, close, restore). Rejecting or flagging needs a reason, which the creator sees, and every change is recorded with who made it and when
 - **Moderation panel:** pending, active, flagged, rejected, closed and deleted campaigns with live counts, a review dialog with the campaign's history, and permanent deletion for admins only
 - **Live statistics:** the home page shows the total raised, active campaigns, people taking part and items collected, counted from the actual records and refreshed every five minutes. Numbers that are still zero are left out. The admin panel shows what is awaiting review, flagged, new this week and raised this month
@@ -59,7 +62,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone donates, and a payment that was made but not yet confirmed is never shown as failed
 - **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and a multi-item goods pledge form with collection address and preferred date, with your own pledges listed and cancellable on the same page
 - **Dashboard:** *My Campaigns* (status badges, edit, delete, and a manage dialog), *My Donations* (payments and goods pledges, total donated, cancel a pledge), *Participation* (campaigns you joined, with leave) and *Notifications*
-- **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected or release them in either place. The dashboard says how many are waiting
+- **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type, and a tab for each in a community drive. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected or release them in either place. The dashboard says how many are waiting
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
 - **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, signup and password reset), request size limits, centralized error handling, maximum lengths, and an input check that refuses database operators, repeated parameters and endlessly nested lists. Text is stored exactly as typed, and React escapes it when it is shown
@@ -371,7 +374,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they never contact Google or Razorpay. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Seventy browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Seventy-eight browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, community drives from the form to the last pledge, ending a campaign, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -423,6 +426,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Live progress and notifications with Socket.IO
 - [x] Tags, and suggestions by Gemini with a daily limit
 - [x] "What can you give?": reading an offer with Gemini, and finding who needs it nearby
+- [x] Community drives, which ask for money, goods and volunteers in one campaign
 - [ ] Personalized feed
 - [x] Statistics for the home page and the admin panel
 - [ ] API documentation
@@ -455,6 +459,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Live stats on the landing page and in the admin panel
 - [x] Tags with a filter, and a Suggest button in the campaign form
 - [x] "What can you give?" page, with links that fill in the pledge form
+- [x] Community drives, and a button for creators to end a campaign
 
 ### Deployment
 

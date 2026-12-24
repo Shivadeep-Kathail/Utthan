@@ -7,43 +7,144 @@ import { useParticipation } from '@/hooks/useParticipation';
 import { getAvailable } from '@/utils/campaigns';
 import { getAmountRemaining } from '@/utils/donations';
 import { describeRows, readGive } from '@/utils/give';
+import { asksFor, DRIVE, listNeeds } from '@/utils/needs';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { DonateDialog } from '@/components/campaigns/DonateDialog';
 import { MyPledges } from '@/components/campaigns/MyPledges';
+import { CampaignStats } from '@/components/campaigns/CampaignProgress';
 import { PledgeDialog } from '@/components/campaigns/PledgeDialog';
 
 const ACTIONS = {
-  fundraising: { label: 'Donate now', icon: Heart },
-  participation: { label: 'Join campaign', icon: Users },
-  'goods-donation': { label: 'Pledge goods', icon: Package },
+  money: { label: 'Donate now', icon: Heart },
+  goods: { label: 'Pledge goods', icon: Package },
+  people: { label: 'Join campaign', icon: Users },
 };
 
+/** What the parts of a community drive are called. */
+const PART_LABELS = { money: 'Money', goods: 'Goods', people: 'Volunteers' };
+
 /**
- * The main button of a campaign page, and what it opens:
+ * Why nobody can take part in this campaign, whatever it asks for, as
+ * { label, reason }. Or null when they can.
+ */
+function getBlock(campaign, user) {
+  if (campaign.status === 'closed') {
+    return {
+      label: 'Campaign closed',
+      reason: 'This campaign has ended. Thank you to everyone who took part.',
+    };
+  }
+  if (campaign.status !== 'active') {
+    return {
+      label: 'Campaign not active',
+      reason: 'This campaign is not live at the moment.',
+    };
+  }
+  if (user && campaign.creator?._id === user._id) {
+    return {
+      label: 'You created this campaign',
+      reason: asksFor(campaign, 'goods')
+        ? 'Everyone who pledges is listed on this page.'
+        : 'You can follow its progress on your dashboard.',
+    };
+  }
+  return null;
+}
+
+/** The button, and below it why it can't be used or what to know about it. */
+function ActionButton({ label, icon: Icon, reason, className = '', ...props }) {
+  return (
+    <>
+      <Button size="lg" className={`detail-cta-button ${className}`} {...props}>
+        {Icon && <Icon className="size-4" data-icon="inline-start" aria-hidden="true" />}
+        {label}
+      </Button>
+      {reason && (
+        <div className="detail-cta-disabled-reason">
+          <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
+          {reason}
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * The sidebar of a campaign page: how far it is, and how to take part. A
+ * community drive has both for each thing it asks for. What concerns the whole
+ * campaign, such as that it has ended, is only said once, at the end.
+ */
+function CampaignActions({ campaign, setCampaign, onChange }) {
+  const { user } = useAuth();
+  const block = getBlock(campaign, user);
+
+  if (campaign.type !== DRIVE) {
+    const [need] = listNeeds(campaign);
+    return (
+      <>
+        <CampaignStats campaign={campaign} need={need} />
+        <CampaignAction
+          campaign={campaign}
+          need={need}
+          block={block}
+          setCampaign={setCampaign}
+          onChange={onChange}
+        />
+      </>
+    );
+  }
+
+  return (
+    <>
+      {listNeeds(campaign).map((need) => (
+        <section key={need} className="detail-cta-part" aria-labelledby={`part-${need}`}>
+          <h2 id={`part-${need}`} className="detail-cta-part-title">{PART_LABELS[need]}</h2>
+          <CampaignStats campaign={campaign} need={need} />
+          <CampaignAction
+            campaign={campaign}
+            need={need}
+            block={block}
+            isPart
+            setCampaign={setCampaign}
+            onChange={onChange}
+          />
+        </section>
+      ))}
+      {block && <ActionButton {...block} disabled />}
+    </>
+  );
+}
+
+/**
+ * The button for one need of a campaign, and what it opens:
  *
- *   fundraising     DonateDialog
- *   participation   join or leave, see useParticipation
- *   goods-donation  PledgeDialog, with the visitor's own pledges below
+ *   money   DonateDialog
+ *   people  join or leave, see useParticipation
+ *   goods   PledgeDialog, with the visitor's own pledges below
  *
  * Visitors who aren't logged in go to the login page and come back.
  *
  * A link with ?give= (see utils/give.js) opens the PledgeDialog by itself, with
  * these items filled in. Without a login, that happens after it.
+ *
+ * `block` is why nobody can take part. As a part of a drive, this leaves it to
+ * CampaignActions to say so.
  */
-function CampaignAction({ campaign, setCampaign, onChange }) {
+function CampaignAction({ campaign, need, block, isPart = false, setCampaign, onChange }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAsking, setIsAsking] = useState(false); // whether to leave for good
   const [pledges, setPledges] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const [initialItems, setInitialItems] = useState([]);
-  const participation = useParticipation({ campaign, setCampaign, onChange });
+  const isGoods = need === 'goods';
+  const participation = useParticipation({
+    campaign, isAsked: need === 'people', setCampaign, onChange,
+  });
   const { hasJoined } = participation;
-
-  const isGoods = campaign.type === 'goods-donation';
 
   const loadPledges = useCallback(async () => {
     if (!isAuthenticated || !isGoods) return;
@@ -74,7 +175,7 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
     if (authLoading) return;
     if (!isAuthenticated) {
       navigate('/login', { state: { from: location } });
-    } else if (campaign.type !== 'participation') {
+    } else if (need !== 'people') {
       setIsDialogOpen(true);
     } else if (hasJoined) {
       // There is no way back into a campaign that has ended
@@ -85,44 +186,40 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
     }
   };
 
-  /** What the button says, and why it may be disabled. */
+  /** What the button says, and why it may be disabled. Null for no button. */
   const getButton = () => {
-    const { label, icon } = ACTIONS[campaign.type] ?? ACTIONS.fundraising;
+    const { label, icon } = ACTIONS[need];
     const disabled = (text, reason) => ({ disabled: true, label: text, reason, icon });
 
-    const ended = 'This campaign has ended. Thank you to everyone who took part.';
     if (hasJoined) {
       return {
         label: 'Leave campaign',
         icon: LogOut,
-        reason: campaign.status === 'closed' ? ended : '',
+        reason: campaign.status === 'closed' && !isPart ? block.reason : '',
       };
     }
-    if (campaign.status === 'closed') return disabled('Campaign closed', ended);
-    if (campaign.status !== 'active') {
-      return disabled('Campaign not active', 'This campaign is not live at the moment.');
-    }
-    if (user && campaign.creator?._id === user._id) {
+    if (block) return isPart ? null : disabled(block.label, block.reason);
+
+    if (need === 'money' && getAmountRemaining(campaign) === 0) {
       return disabled(
-        'You created this campaign',
-        isGoods
-          ? 'Everyone who pledges is listed on this page.'
-          : 'You can follow its progress on your dashboard.',
+        'Goal reached',
+        isPart
+          ? 'Enough money was raised. Thank you!'
+          : 'This campaign has received everything it asked for.',
       );
     }
-
-    if (campaign.type === 'fundraising' && getAmountRemaining(campaign) === 0) {
-      return disabled('Goal reached', 'This campaign has received everything it asked for.');
-    }
-    if (campaign.type === 'participation') {
+    if (need === 'people') {
       if (
         campaign.participantGoal &&
         (campaign.participantCount ?? 0) >= campaign.participantGoal
       ) {
-        return disabled('Campaign is full', 'A place becomes free when someone leaves.');
+        return disabled(
+          isPart ? 'All places are taken' : 'Campaign is full',
+          'A place becomes free when someone leaves.',
+        );
       }
     }
-    if (campaign.type === 'goods-donation') {
+    if (isGoods) {
       const items = campaign.items ?? [];
       if (items.every((item) => (item.received ?? 0) >= item.needed)) {
         return disabled('All items fulfilled', 'All needed items have been received.');
@@ -135,17 +232,16 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
   };
 
   const button = getButton();
-  const Icon = button.icon;
   const isBusy = participation.isSaving || participation.isChecking;
 
   const hasGive = searchParams.has('give');
-  const canPledge = isGoods && !button.disabled;
+  const canPledge = isGoods && button !== null && !button.disabled;
   const given = useMemo(
     () => (hasGive && canPledge ? readGive(searchParams, campaign) : []),
     [hasGive, canPledge, searchParams, campaign],
   );
   useEffect(() => {
-    if (!hasGive || authLoading || !isAuthenticated) return;
+    if (!isGoods || !hasGive || authLoading || !isAuthenticated) return;
     if (given.length > 0) {
       setInitialItems(given);
       setIsDialogOpen(true);
@@ -154,25 +250,20 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
     const others = new URLSearchParams(searchParams);
     others.delete('give');
     setSearchParams(others, { replace: true, preventScrollReset: true });
-  }, [hasGive, given, authLoading, isAuthenticated, searchParams, setSearchParams]);
+  }, [isGoods, hasGive, given, authLoading, isAuthenticated, searchParams, setSearchParams]);
 
   return (
     <>
-      <Button
-        size="lg"
-        className={`detail-cta-button ${hasJoined ? 'detail-cta-button--leave' : ''}`}
-        onClick={handleClick}
-        disabled={button.disabled || isBusy}
-        loading={isBusy}
-      >
-        <Icon className="size-4" data-icon="inline-start" aria-hidden="true" />
-        {participation.isChecking ? 'Checking…' : button.label}
-      </Button>
-      {button.reason && (
-        <div className="detail-cta-disabled-reason">
-          <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
-          {button.reason}
-        </div>
+      {button && (
+        <ActionButton
+          label={participation.isChecking ? 'Checking…' : button.label}
+          icon={button.icon}
+          reason={button.reason}
+          className={hasJoined ? 'detail-cta-button--leave' : ''}
+          onClick={handleClick}
+          disabled={button.disabled || isBusy}
+          loading={isBusy}
+        />
       )}
 
       {given.length > 0 && !authLoading && !isAuthenticated && (
@@ -201,7 +292,7 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
           }}
         />
       )}
-      {campaign.type === 'fundraising' && (
+      {need === 'money' && (
         <DonateDialog
           campaign={campaign}
           open={isDialogOpen}
@@ -222,4 +313,4 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
   );
 }
 
-export { CampaignAction };
+export { CampaignActions };

@@ -4,13 +4,12 @@ import { formatDistanceToNow } from 'date-fns';
 import { useAuth } from '@/context/AuthContext';
 import { useCampaign } from '@/hooks/useCampaign';
 import { formatLabel } from '@/utils/format';
-import { CampaignAction } from '@/components/campaigns/CampaignAction';
+import { asksFor } from '@/utils/needs';
+import { CampaignActions } from '@/components/campaigns/CampaignAction';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { CampaignPledges } from '@/components/campaigns/CampaignPledges';
-import {
-  CampaignProgress,
-  CampaignStats,
-} from '@/components/campaigns/CampaignProgress';
+import { CampaignProgress } from '@/components/campaigns/CampaignProgress';
+import { EndCampaign } from '@/components/campaigns/EndCampaign';
 import { PageSpinner } from '@/components/feedback/PageSpinner';
 import { PageError } from '@/components/feedback/PageError';
 
@@ -18,6 +17,7 @@ const TYPE_BADGE = {
   fundraising: 'detail-badge--fundraising',
   participation: 'detail-badge--participation',
   'goods-donation': 'detail-badge--goods',
+  'community-drive': 'detail-badge--drive',
 };
 
 // Worded for visitors, unlike the labels on the dashboard
@@ -38,9 +38,9 @@ function CampaignDetailPage() {
 
 /**
  * One campaign: what it is about, how far it is, and the button to take part
- * (see CampaignAction). The progress changes by itself, see useCampaign.
+ * (see CampaignActions). The progress changes by itself, see useCampaign.
  *
- * The creator of a goods campaign also sees the pledges. A notification about
+ * The creator can end the campaign here, and also sees the pledges of goods. A notification about
  * one links to it with ?pledge= and its id.
  */
 function CampaignDetail({ slug }) {
@@ -51,6 +51,8 @@ function CampaignDetail({ slug }) {
   if (isLoading) return <PageSpinner message="Loading campaign…" />;
   if (error) return <PageError error={error} onRetry={reload} />;
   if (!campaign) return <PageError error="Campaign not found." />;
+
+  const isCreator = Boolean(user) && user._id === campaign.creator?._id;
 
   return (
     <article className="detail-page">
@@ -138,7 +140,7 @@ function CampaignDetail({ slug }) {
 
           <CampaignProgress campaign={campaign} />
 
-          {campaign.type === 'goods-donation' && user && user._id === campaign.creator?._id && (
+          {asksFor(campaign, 'goods') && isCreator && (
             <section className="detail-pledges">
               <h2 className="detail-section-heading">Pledges</h2>
               <p className="detail-pledges-note">Visitors don't see this list.</p>
@@ -172,12 +174,12 @@ function CampaignDetail({ slug }) {
         {/* ── Right column: progress and the main button ── */}
         <aside className="detail-sidebar">
           <div className="detail-cta-card">
-            <CampaignStats campaign={campaign} />
-            <CampaignAction
+            <CampaignActions
               campaign={campaign}
               setCampaign={setCampaign}
               onChange={refresh}
             />
+            {isCreator && <EndCampaign campaign={campaign} onEnded={refresh} />}
 
             {/* Creator info */}
             {campaign.creator?.name && (

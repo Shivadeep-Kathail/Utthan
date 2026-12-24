@@ -25,17 +25,18 @@ import {
 } from '@/components/ui/dialog';
 import { CAMPAIGN_STATUS } from '@/utils/campaigns';
 import { formatDate, formatLabel } from '@/utils/format';
+import { asksFor } from '@/utils/needs';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { ManageCampaignDialog } from '@/components/dashboard/ManageCampaignDialog';
 
 /**
  * While a campaign is flagged or closed, its creator can only change its
- * payout details, which only fundraising campaigns have.
+ * payout details, which only campaigns that raise money have.
  */
 function canEdit(campaign) {
   return (
     !['flagged', 'closed'].includes(campaign.status) ||
-    campaign.type === 'fundraising'
+    asksFor(campaign, 'money')
   );
 }
 
@@ -56,8 +57,8 @@ function MyCampaignsTab() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Manage campaign dialog state
-  const [manageId, setManageId] = useState(null);
-  const manageTarget = campaigns.find(({ _id }) => _id === manageId) ?? null;
+  const [managed, setManaged] = useState(null); // { id, need } — what to show first
+  const manageTarget = campaigns.find(({ _id }) => _id === managed?.id) ?? null;
 
   const fetchCampaigns = useCallback(async () => {
     try {
@@ -223,7 +224,7 @@ function MyCampaignsTab() {
                   <button
                     type="button"
                     className="my-campaigns-item-pledges"
-                    onClick={() => setManageId(campaign._id)}
+                    onClick={() => setManaged({ id: campaign._id, need: 'goods' })}
                   >
                     <Package className="size-3.5 shrink-0" aria-hidden="true" />
                     {campaign.openPledges} pledge{campaign.openPledges !== 1 ? 's' : ''} to collect
@@ -231,7 +232,7 @@ function MyCampaignsTab() {
                   </button>
                 )}
 
-                {/* Payout details nudge for fundraising campaigns */}
+                {/* Payout details nudge, when it raises money */}
                 {campaign.hasPayoutDetails === false && (
                   <div className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-400">
                     <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
@@ -253,7 +254,7 @@ function MyCampaignsTab() {
                   size="sm"
                   className="h-8 text-xs font-medium"
                   aria-label={`Manage ${campaign.title}`}
-                  onClick={() => setManageId(campaign._id)}
+                  onClick={() => setManaged({ id: campaign._id })}
                 >
                   <SlidersHorizontal className="size-3.5 mr-1.5" />
                   Manage
@@ -329,9 +330,10 @@ function MyCampaignsTab() {
       {/* ── Manage campaign dialog ── */}
       <ManageCampaignDialog
         campaign={manageTarget}
+        firstNeed={managed?.need}
         open={!!manageTarget}
         onOpenChange={(open) => {
-          if (!open) setManageId(null);
+          if (!open) setManaged(null);
         }}
         onChange={refreshQuietly}
       />

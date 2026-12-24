@@ -15,49 +15,58 @@ import { ACTIONS, getValidActions, isOwn } from '@/components/admin/campaignActi
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { CAMPAIGN_STATUS } from '@/utils/campaigns';
 import { formatCurrency, formatDateTime, formatLabel } from '@/utils/format';
+import { asksFor, listNeeds } from '@/utils/needs';
 import { withUnit } from '@/utils/units';
 import { getAdminCampaign } from '@/api/admin.api';
 import { getPayoutDetails } from '@/api/campaigns.api';
 
-/** Type-specific fields */
-function TypeFields({ campaign }) {
-  if (campaign.type === 'fundraising') {
-    return (
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Goal" value={formatCurrency(campaign.amountNeeded ?? 0)} />
-        <Field label="Raised" value={formatCurrency(campaign.amountRaised ?? 0)} />
+/** The goals of everything the campaign asks for, and how far it is */
+function Goals({ campaign }) {
+  return listNeeds(campaign).map((need) => {
+    const Goal = GOALS[need];
+    return <Goal key={need} campaign={campaign} />;
+  });
+}
+
+const GOALS = { money: MoneyGoal, goods: GoodsGoal, people: PeopleGoal };
+
+function MoneyGoal({ campaign }) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Field label="Goal" value={formatCurrency(campaign.amountNeeded ?? 0)} />
+      <Field label="Raised" value={formatCurrency(campaign.amountRaised ?? 0)} />
+    </div>
+  );
+}
+
+function PeopleGoal({ campaign }) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Field label="Goal" value={`${campaign.participantGoal ?? 0} participants`} />
+      <Field label="Joined" value={`${campaign.participantCount ?? 0} participants`} />
+    </div>
+  );
+}
+
+function GoodsGoal({ campaign }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Items</p>
+      <div className="rounded-md border border-border">
+        {(campaign.items ?? []).map((item, i) => (
+          <div
+            key={i}
+            className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm border-b border-border last:border-b-0"
+          >
+            <span className="min-w-0">{item.name}</span>
+            <span className="shrink-0 text-muted-foreground">
+              {item.received} / {withUnit(item.needed, item.unit)}
+            </span>
+          </div>
+        ))}
       </div>
-    );
-  }
-  if (campaign.type === 'participation') {
-    return (
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Goal" value={`${campaign.participantGoal ?? 0} participants`} />
-        <Field label="Joined" value={`${campaign.participantCount ?? 0} participants`} />
-      </div>
-    );
-  }
-  if (campaign.type === 'goods-donation' && campaign.items?.length > 0) {
-    return (
-      <div className="space-y-1">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Items</p>
-        <div className="rounded-md border border-border">
-          {campaign.items.map((item, i) => (
-            <div
-              key={i}
-              className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm border-b border-border last:border-b-0"
-            >
-              <span className="min-w-0">{item.name}</span>
-              <span className="shrink-0 text-muted-foreground">
-                {item.received} / {withUnit(item.needed, item.unit)}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-  return null;
+    </div>
+  );
 }
 
 /** Label-value pair */
@@ -139,7 +148,7 @@ function History({ entries }) {
  * It loads a fresh copy when opened, so what is reviewed is what gets
  * approved: the backend refuses the approval if the creator edits it meanwhile.
  *
- * For fundraising campaigns, admins also see the payout details. Moderators
+ * When it raises money, admins also see the payout details. Moderators
  * don't have access to them. They are never logged or cached.
  */
 function CampaignReviewDialog({ campaignId, user, onClose, onAction }) {
@@ -148,7 +157,7 @@ function CampaignReviewDialog({ campaignId, user, onClose, onAction }) {
   const [payout, setPayout] = useState({ loading: true });
 
   const isAdmin = user?.role === 'admin';
-  const isFundraising = campaign?.type === 'fundraising';
+  const raisesMoney = campaign !== null && asksFor(campaign, 'money');
 
   useEffect(() => {
     let ignore = false;
@@ -159,7 +168,7 @@ function CampaignReviewDialog({ campaignId, user, onClose, onAction }) {
         if (ignore) return;
         const loaded = res.data.campaign;
         setCampaign(loaded);
-        if (!isAdmin || loaded.type !== 'fundraising') return;
+        if (!isAdmin || !asksFor(loaded, 'money')) return;
 
         try {
           const payoutRes = await getPayoutDetails(loaded.slug);
@@ -273,8 +282,7 @@ function CampaignReviewDialog({ campaignId, user, onClose, onAction }) {
               <Field label="Updated" value={formatDateTime(campaign.updatedAt)} />
             </div>
 
-            {/* Type-specific fields */}
-            <TypeFields campaign={campaign} />
+            <Goals campaign={campaign} />
 
             {/* Additional images */}
             {campaign.images?.length > 0 && (
@@ -297,8 +305,8 @@ function CampaignReviewDialog({ campaignId, user, onClose, onAction }) {
 
             <History entries={campaign.moderationHistory} />
 
-            {/* Payout details — admin only, fundraising only */}
-            {isFundraising && isAdmin && (
+            {/* Payout details — admin only, when it raises money */}
+            {raisesMoney && isAdmin && (
               <div className="rounded-md border border-border p-3 space-y-2">
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                   Payout Details (Admin Only)

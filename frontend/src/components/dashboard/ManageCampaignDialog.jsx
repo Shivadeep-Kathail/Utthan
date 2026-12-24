@@ -1,17 +1,23 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Package, Users, Heart, User, AlertCircle, RefreshCw } from 'lucide-react';
+import {
+  Package, Users, Heart, HeartHandshake, User, AlertCircle, RefreshCw,
+} from 'lucide-react';
 
 import { getParticipants, getCampaignDonations } from '@/api/campaigns.api';
 import { CampaignPledges } from '@/components/campaigns/CampaignPledges';
+import { EndCampaign } from '@/components/campaigns/EndCampaign';
 import { getDonationStatus } from '@/utils/donations';
-import { formatCurrency, formatDate } from '@/utils/format';
+import { formatCurrency, formatDate, formatLabel } from '@/utils/format';
+import { DRIVE, listNeeds } from '@/utils/needs';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -243,23 +249,33 @@ function ManageDonations({ campaign }) {
 
 /* ── Main Manage Campaign Dialog ───────────────────────────────── */
 
-/** `onChange` is called when the campaigns should be loaded again. */
-function ManageCampaignDialog({ campaign, open, onOpenChange, onChange }) {
+const TYPE_ICONS = {
+  fundraising: Heart,
+  participation: Users,
+  'goods-donation': Package,
+  [DRIVE]: HeartHandshake,
+};
+
+const PART_LABELS = { money: 'Donations', goods: 'Pledges', people: 'Volunteers' };
+
+/** What came in for one thing the campaign asks for. */
+function ManagePart({ campaign, need, onChange }) {
+  if (need === 'goods') return <CampaignPledges campaign={campaign} onChange={onChange} />;
+  if (need === 'people') return <ManageParticipants campaign={campaign} />;
+  return <ManageDonations campaign={campaign} />;
+}
+
+/**
+ * What came in for a campaign, and a button to end it. A community drive has a
+ * tab for each thing it asks for, and `firstNeed` is the one shown first.
+ *
+ * `onChange` is called when the campaigns should be loaded again.
+ */
+function ManageCampaignDialog({ campaign, firstNeed, open, onOpenChange, onChange }) {
   if (!campaign) return null;
 
-  const TypeIcon =
-    campaign.type === 'goods-donation'
-      ? Package
-      : campaign.type === 'participation'
-        ? Users
-        : Heart;
-
-  const typeLabel =
-    campaign.type === 'goods-donation'
-      ? 'Goods Donation'
-      : campaign.type === 'participation'
-        ? 'Participation'
-        : 'Fundraising';
+  const TypeIcon = TYPE_ICONS[campaign.type];
+  const needs = listNeeds(campaign);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -267,7 +283,7 @@ function ManageCampaignDialog({ campaign, open, onOpenChange, onChange }) {
         <DialogHeader className="space-y-1">
           <div className="flex items-center gap-2 text-xs font-medium text-primary">
             <TypeIcon className="size-3.5" aria-hidden="true" />
-            <span>{typeLabel} Management</span>
+            <span>{formatLabel(campaign.type)} Management</span>
           </div>
           <DialogTitle className="text-lg font-bold truncate">
             Manage: {campaign.title}
@@ -278,7 +294,7 @@ function ManageCampaignDialog({ campaign, open, onOpenChange, onChange }) {
         </DialogHeader>
 
         <div className="py-2 flex-1 overflow-y-auto">
-          {/* Payout details warning for fundraising campaigns */}
+          {/* Payout details warning, when it raises money */}
           {campaign.hasPayoutDetails === false && (
             <div className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 mb-3">
               <AlertCircle className="size-4 shrink-0 text-amber-800 dark:text-amber-400 mt-0.5" aria-hidden="true" />
@@ -297,18 +313,32 @@ function ManageCampaignDialog({ campaign, open, onOpenChange, onChange }) {
             </div>
           )}
 
-          {campaign.type === 'goods-donation' && (
-            <CampaignPledges campaign={campaign} onChange={onChange} />
-          )}
-
-          {campaign.type === 'participation' && (
-            <ManageParticipants campaign={campaign} />
-          )}
-
-          {campaign.type === 'fundraising' && (
-            <ManageDonations campaign={campaign} />
+          {needs.length === 1 ? (
+            <ManagePart campaign={campaign} need={needs[0]} onChange={onChange} />
+          ) : (
+            <Tabs key={campaign._id} defaultValue={firstNeed ?? needs[0]}>
+              <TabsList>
+                {needs.map((need) => (
+                  <TabsTrigger key={need} value={need} className="px-2.5">
+                    {PART_LABELS[need]}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {needs.map((need) => (
+                <TabsContent key={need} value={need}>
+                  <ManagePart campaign={campaign} need={need} onChange={onChange} />
+                </TabsContent>
+              ))}
+            </Tabs>
           )}
         </div>
+
+        {campaign.status === 'active' && (
+          // This dialog has more room at its edges than others
+          <DialogFooter className="-mx-6 -mb-6 px-6">
+            <EndCampaign campaign={campaign} onEnded={onChange} />
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { asksFor } from '@/utils/needs';
 
 /** Changing any of these on a live campaign sends it back for review. */
 const REVIEWED_FIELDS = ['title', 'description', 'category', 'tags', 'coverImage', 'images'];
@@ -49,14 +50,14 @@ function EditCampaignPage() {
  * Fetches the campaign data by slug, pre-fills the form,
  * and submits changes via PATCH /api/campaign/:slug.
  *
- * For fundraising campaigns, also loads payout details from the
- * dedicated endpoint and merges them into the initial data.
+ * When it raises money, also loads payout details from the dedicated
+ * endpoint and merges them into the initial data.
  *
  * What a creator can change depends on the campaign's status:
  *   pending, rejected — everything the form allows
  *   active            — everything, but key changes hide it until reviewed,
  *                       so they are asked to confirm first
- *   flagged, closed   — payout details only (fundraising)
+ *   flagged, closed   — payout details only (when it raises money)
  * Admins editing someone else's campaign don't trigger a review.
  */
 function EditCampaign({ slug }) {
@@ -79,8 +80,7 @@ function EditCampaign({ slug }) {
         const res = await getCampaignBySlug(slug);
         const campaignData = res.data.campaign;
 
-        // For fundraising campaigns, also load payout details
-        if (campaignData.type === 'fundraising') {
+        if (asksFor(campaignData, 'money')) {
           try {
             const payoutRes = await getPayoutDetails(slug);
             campaignData.payoutDetails = payoutRes.data.payoutDetails;
@@ -165,7 +165,7 @@ function EditCampaign({ slug }) {
   }
 
   const isLocked = isCreator && ['flagged', 'closed'].includes(campaign.status);
-  if (isLocked && campaign.type !== 'fundraising') {
+  if (isLocked && !asksFor(campaign, 'money')) {
     return (
       <EditMessage
         text={

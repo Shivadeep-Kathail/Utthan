@@ -4,6 +4,7 @@ import { CampaignCard } from '@/components/campaigns/CampaignCard';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { describeRows, toGiveLink } from '@/utils/give';
+import { describeNeeds } from '@/utils/needs';
 import { MAX_ITEMS } from '@/utils/offers';
 import { LARGEST_RADIUS } from '@/utils/radius';
 import { describeItem } from '@/utils/units';
@@ -18,7 +19,7 @@ const MAX_OTHERS = 6;
  */
 function OfferMatches({ offer, matches, isLoading, radius, onWiden, onAdd }) {
   const hasGoods = offer.items.length > 0;
-  const { total, fundraisers, events, wanted } = matches;
+  const { goods, total, fundraisers, events, wanted } = matches;
 
   return (
     <>
@@ -38,6 +39,7 @@ function OfferMatches({ offer, matches, isLoading, radius, onWiden, onAdd }) {
           campaigns={fundraisers}
           type="fundraising"
           none="There are no open fundraisers"
+          isListedAbove={isListed(goods, 'money')}
           isLoading={isLoading}
           radius={radius}
           onWiden={onWiden}
@@ -49,6 +51,10 @@ function OfferMatches({ offer, matches, isLoading, radius, onWiden, onAdd }) {
           campaigns={events}
           type="participation"
           none="Nobody is looking for more people"
+          isListedAbove={
+            isListed(goods, 'people') ||
+            fundraisers.some(({ alsoTakes }) => alsoTakes?.includes('people'))
+          }
           isLoading={isLoading}
           radius={radius}
           onWiden={onWiden}
@@ -57,6 +63,10 @@ function OfferMatches({ offer, matches, isLoading, radius, onWiden, onAdd }) {
     </>
   );
 }
+
+/** Is a community drive that can also use this already among the goods? */
+const isListed = (goods, need) =>
+  goods.some(({ campaign }) => campaign.alsoTakes?.includes(need));
 
 function CardsLoading() {
   return (
@@ -99,6 +109,9 @@ function Goods({ matches, isLoading, radius, onWiden }) {
   );
 }
 
+/** What else of the offer a community drive can use. */
+const describeAlso = ({ alsoTakes }) => `Also needs ${describeNeeds(alsoTakes)}`;
+
 /** What this campaign needs of it, and a link to its pledge form. */
 function Pledge({ campaign, items }) {
   const label = describeRows(items.map(({ name, ...item }) => ({ item: name, ...item })));
@@ -109,6 +122,7 @@ function Pledge({ campaign, items }) {
         {items.map(({ name, available, unit }) => (
           <li key={name}>Needs {describeItem({ item: name, quantity: available, unit })}</li>
         ))}
+        {campaign.alsoTakes && <li>{describeAlso(campaign)}</li>}
       </ul>
       <Link
         to={toGiveLink(campaign.slug, items)}
@@ -152,8 +166,13 @@ function Needs({ wanted, canAdd, onAdd }) {
   );
 }
 
-/** A few campaigns of another type, and a link to all of them nearby. */
-function Others({ title, campaigns, type, none, isLoading, radius, onWiden }) {
+/**
+ * A few campaigns that need money or people, and a link to all of them nearby.
+ * A drive that `isListedAbove` is not repeated here.
+ */
+function Others({
+  title, campaigns, type, none, isListedAbove, isLoading, radius, onWiden,
+}) {
   const id = `give-${type}-title`;
   if (isLoading && campaigns.length === 0) return <CardsLoading />;
 
@@ -162,7 +181,11 @@ function Others({ title, campaigns, type, none, isLoading, radius, onWiden }) {
       <h2 id={id} className="give-title">{title}</h2>
       {campaigns.length === 0 ? (
         <>
-          <p className="nearby-summary" role="status">{none} within {radius} km.</p>
+          <p className="nearby-summary" role="status">
+            {isListedAbove
+              ? 'You can already help with this in a campaign above.'
+              : `${none} within ${radius} km.`}
+          </p>
           {radius !== LARGEST_RADIUS && (
             <Button type="button" variant="outline" onClick={onWiden}>
               Search within {LARGEST_RADIUS} km
@@ -173,7 +196,11 @@ function Others({ title, campaigns, type, none, isLoading, radius, onWiden }) {
         <>
           <div className="campaigns-grid">
             {campaigns.map((campaign) => (
-              <CampaignCard key={campaign._id} campaign={campaign} />
+              <CampaignCard key={campaign._id} campaign={campaign}>
+                {campaign.alsoTakes && (
+                  <p className="give-pledge-needs">{describeAlso(campaign)}</p>
+                )}
+              </CampaignCard>
             ))}
           </div>
           {campaigns.length === MAX_OTHERS && (

@@ -7,7 +7,9 @@ import axiosClient from '@/api/axiosClient';
  * Convention: every function returns the parsed JSON body (response.data).
  *
  * Query params supported by the backend (via ApiFeatures):
- *   type, category     — direct equality filters
+ *   type               — what campaigns need: 'goods-donation' also finds the
+ *                        community drives that collect goods, and so on
+ *   category           — direct equality filter
  *   tags               — one tag that the campaigns must have
  *   sort               — comma-separated, `-` prefix for desc (default: -createdAt)
  *   fields             — comma-separated field selection
@@ -96,6 +98,17 @@ export function getMyCampaigns() {
 export function updateCampaign(slug, data) {
   return axiosClient
     .patch(`/campaign/${slug}`, data)
+    .then((res) => res.data);
+}
+
+/**
+ * End your own active campaign. Nobody can open it again.
+ * Errors: 403 (not the creator), 409 (not active)
+ * Response: { status, data: { campaign } }
+ */
+export function endCampaign(slug) {
+  return axiosClient
+    .patch(`/campaign/${slug}/end`)
     .then((res) => res.data);
 }
 

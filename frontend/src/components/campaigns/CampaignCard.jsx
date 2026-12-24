@@ -1,70 +1,71 @@
 import { Link } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
-import { roundPercentage } from '@/utils/campaigns';
+import { getProgress, roundPercentage } from '@/utils/campaigns';
 import { formatCurrency, formatDistance, formatLabel } from '@/utils/format';
+import { DRIVE, listNeeds } from '@/utils/needs';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 
-/**
- * Type configuration — label text and CSS modifier for the type badge.
- * Keys match the backend's `type` enum exactly.
- */
-const TYPE_CONFIG = {
-  fundraising: {
-    label: 'Fundraising',
-    badgeClass: 'campaign-card-badge--fundraising',
-    progressClass: 'campaign-card-progress-fill--fundraising',
+/** The badge of each type. The keys are the ones the server uses. */
+const TYPE_BADGES = {
+  fundraising: { label: 'Fundraising', className: 'campaign-card-badge--fundraising' },
+  participation: { label: 'Participation', className: 'campaign-card-badge--participation' },
+  'goods-donation': { label: 'Goods Donation', className: 'campaign-card-badge--goods' },
+  [DRIVE]: { label: 'Community Drive', className: 'campaign-card-badge--drive' },
+};
+
+/** The bar of each need: its colour, what it measures, and the text below. */
+const BARS = {
+  money: {
+    className: 'campaign-card-progress-fill--fundraising',
+    label: 'Money raised',
+    describe: ({ done, goal }) => `${formatCurrency(done)} of ${formatCurrency(goal)}`,
   },
-  participation: {
-    label: 'Participation',
-    badgeClass: 'campaign-card-badge--participation',
-    progressClass: 'campaign-card-progress-fill--participation',
+  goods: {
+    className: 'campaign-card-progress-fill--goods-donation',
+    label: 'Goods collected',
+    describe: ({ percentage }) => `${roundPercentage(percentage)}% collected`,
   },
-  'goods-donation': {
-    label: 'Goods Donation',
-    badgeClass: 'campaign-card-badge--goods',
-    progressClass: 'campaign-card-progress-fill--goods-donation',
+  people: {
+    className: 'campaign-card-progress-fill--participation',
+    label: 'Places taken',
+    describe: ({ done, goal }) => `${done} of ${goal} participants`,
   },
 };
 
-/**
- * Derive progress percentage and human-readable text
- * from the campaign's type-specific fields + virtual.
- */
-function getProgressInfo(campaign) {
-  switch (campaign.type) {
-    case 'fundraising':
-      return {
-        progress: campaign.fundingProgress ?? 0,
-        text: `${formatCurrency(campaign.amountRaised ?? 0)} of ${formatCurrency(campaign.amountNeeded ?? 0)}`,
-      };
-    case 'participation':
-      return {
-        progress: campaign.participationProgress ?? 0,
-        text: `${campaign.participantCount ?? 0} of ${campaign.participantGoal ?? 0} participants`,
-      };
-    case 'goods-donation':
-      return {
-        progress: campaign.goodsProgress ?? 0,
-        text: `${roundPercentage(campaign.goodsProgress ?? 0)}% collected`,
-      };
-    default:
-      return { progress: 0, text: '' };
-  }
+function CardProgress({ campaign, need }) {
+  const { className, label, describe } = BARS[need];
+  const progress = getProgress(campaign, need);
+  return (
+    <div className="campaign-card-progress">
+      <div
+        className="campaign-card-progress-track"
+        role="progressbar"
+        aria-label={label}
+        aria-valuenow={roundPercentage(progress.percentage)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div
+          className={`campaign-card-progress-fill ${className}`}
+          style={{ width: `${progress.percentage}%` }}
+        />
+      </div>
+      <span className="campaign-card-progress-text">{describe(progress)}</span>
+    </div>
+  );
 }
 
 /**
  * Reusable campaign card — used on both the /campaigns grid and
  * the homepage's Featured Campaigns section.
  *
- * Shows: cover image, type badge, category, title, progress bar and location
+ * Shows: cover image, type badge, category, title, progress bars and location
  * address, with the distance when campaigns were searched by place. The title
  * is the link; it is stretched over the card, so a click anywhere on it opens
  * the campaign. The children come below, and can have links of their own.
  */
 function CampaignCard({ campaign, children }) {
-  const config = TYPE_CONFIG[campaign.type] ?? TYPE_CONFIG.fundraising;
-  const { progress, text } = getProgressInfo(campaign);
-  const clampedProgress = Number.isFinite(progress) ? Math.min(Math.max(progress, 0), 100) : 0;
+  const badge = TYPE_BADGES[campaign.type] ?? TYPE_BADGES.fundraising;
 
   return (
     <article className="campaign-card">
@@ -76,8 +77,8 @@ function CampaignCard({ campaign, children }) {
           className="campaign-card-img"
           loading="lazy"
         />
-        <span className={`campaign-card-type-badge ${config.badgeClass}`}>
-          {config.label}
+        <span className={`campaign-card-type-badge ${badge.className}`}>
+          {badge.label}
         </span>
       </div>
 
@@ -93,15 +94,11 @@ function CampaignCard({ campaign, children }) {
           </Link>
         </h3>
 
-        {/* Progress */}
-        <div className="campaign-card-progress">
-          <div className="campaign-card-progress-track" role="progressbar" aria-label="Progress of this campaign" aria-valuenow={roundPercentage(clampedProgress)} aria-valuemin={0} aria-valuemax={100}>
-            <div
-              className={`campaign-card-progress-fill ${config.progressClass}`}
-              style={{ width: `${clampedProgress}%` }}
-            />
-          </div>
-          <span className="campaign-card-progress-text">{text}</span>
+        {/* Progress, for everything it asks for */}
+        <div className="campaign-card-needs">
+          {listNeeds(campaign).map((need) => (
+            <CardProgress key={need} campaign={campaign} need={need} />
+          ))}
         </div>
 
         {/* Location */}
