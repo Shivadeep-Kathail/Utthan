@@ -356,6 +356,7 @@ function CampaignForm({
     handleSubmit,
     control,
     watch,
+    getFieldState,
     getValues,
     setValue,
     formState: { errors },
@@ -373,7 +374,17 @@ function CampaignForm({
 
   /** Fill in a field, and check it again if it already shows an error. */
   const choose = (name, value) =>
-    setValue(name, value, { shouldDirty: true, shouldValidate: !!errors[name] });
+    setValue(name, value, { shouldDirty: true, shouldValidate: getFieldState(name).invalid });
+
+  /**
+   * The AI needs a moment, so this looks at what is in the form by then, not at
+   * what was there when it was asked.
+   */
+  const fillCategory = (category) => {
+    if (getValues('category')) return false;
+    choose('category', category);
+    return true;
+  };
 
   // Saving now would leave out the images that are still on their way
   const [isCoverUploading, setIsCoverUploading] = useState(false);
@@ -467,6 +478,7 @@ function CampaignForm({
             tags={watch('tags').list}
             onCategory={(category) => choose('category', category)}
             onTags={(list) => choose('tags', { ...getValues('tags'), list })}
+            fillCategory={fillCategory}
           />
 
           <div className="create-campaign-row">

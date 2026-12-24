@@ -9,6 +9,7 @@ const suggestButton = (page) =>
   page.getByRole('button', { name: 'Suggest category and tags' });
 const suggestedCategory = (page) => page.getByRole('group', { name: 'Suggested category' });
 const suggestedTags = (page) => page.getByRole('group', { name: 'Suggested tags' });
+const categoryField = (page) => page.getByRole('combobox', { name: 'Category' });
 const addedTags = (page) =>
   page.getByRole('list', { name: 'Added tags' }).getByRole('listitem');
 const tagField = (page) => page.getByLabel('Tags (optional)');
@@ -28,11 +29,11 @@ test('the AI suggests a category and tags, and the creator chooses', async ({ op
     if (request.url().endsWith('/ai/suggest-tags')) sent = request.postDataJSON();
   });
   await suggestButton(page).click();
-  await expect(page.getByText('Nothing is added by itself')).toBeVisible();
+  await expect(page.getByText('Choose what fits.')).toBeVisible();
   expect(Object.keys(sent).sort()).toEqual(['description', 'title']);
 
   // What was chosen before is still there
-  const category = page.getByRole('combobox', { name: 'Category' });
+  const category = categoryField(page);
   await expect(category).toContainText('Education');
   await expect(addedTags(page)).toHaveCount(0);
 
@@ -58,8 +59,74 @@ test('the AI suggests a category and tags, and the creator chooses', async ({ op
     .toHaveText(['#river-clean-up', '#nag-river']);
   await expect(page.getByText('Environment', { exact: true })).toBeVisible();
 
+  // A new category would send a live campaign back for review
   await page.goto(`${new URL(page.url()).pathname}/edit`);
   await expect(addedTags(page)).toHaveText(['#river-clean-up', '#nag-river']);
+  await page.route(`${API}/ai/suggest-tags`, async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.data.suggestions.category = 'medical';
+    await route.fulfill({ response, json });
+  });
+  await suggestButton(page).click();
+  await expect(suggestedCategory(page).getByRole('button', { name: 'Medical', pressed: false }))
+    .toBeVisible();
+  await expect(category).toContainText('Environment');
+});
+
+test('an empty category is filled in by the AI, a chosen one is not', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Undecided');
+  await page.goto('/create-campaign');
+  await page.getByLabel('Campaign Title').fill('Clean the river on Sunday');
+  await page.getByLabel('Description').fill('We meet every Sunday to pick up plastic. '.repeat(2));
+  const category = categoryField(page);
+  const filledIn = page.getByText('We set the category to Environment.');
+  const chip = suggestedCategory(page).getByRole('button', { name: 'Environment' });
+
+  await suggestButton(page).click();
+  await expect(category).toContainText('Environment');
+  await expect(filledIn).toBeVisible();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expect(suggestedTags(page).getByRole('button', { pressed: false })).toHaveCount(2);
+  await expect(addedTags(page)).toHaveCount(0);
+
+  // It can be taken back
+  await chip.click();
+  await expect(category).toContainText('Select a category');
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await expect(filledIn).toHaveCount(0);
+
+  // Google takes a moment. What somebody does in the meantime counts
+  let answer;
+  await page.route(`${API}/ai/suggest-tags`, async (route) => {
+    await new Promise((resolve) => { answer = resolve; });
+    await route.fallback();
+  });
+  const isAsked = () => expect.poll(() => typeof answer).toBe('function');
+  await suggestButton(page).click();
+  await isAsked();
+  await category.click();
+  await page.getByRole('option', { name: 'Medical' }).click();
+  answer();
+  await expect(suggestButton(page)).toBeEnabled();
+  await expect(category).toContainText('Medical');
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await expect(filledIn).toHaveCount(0);
+
+  // Also a form that was sent too early
+  await chip.click();
+  await chip.click();
+  await expect(category).toContainText('Select a category');
+  answer = undefined;
+  await suggestButton(page).click();
+  await isAsked();
+  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  // At the field, and in the list next to the button
+  const missing = page.getByText('Please select a category');
+  await expect(missing).toHaveCount(2);
+  answer();
+  await expect(category).toContainText('Environment');
+  await expect(missing).toHaveCount(0);
 });
 
 test('the form works without the AI', async ({ openAs }) => {
