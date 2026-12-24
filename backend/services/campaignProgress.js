@@ -37,10 +37,11 @@ exports.countPledged = countPledged;
  */
 const listItems = async (campaign) => {
   const pledged = await countPledged(campaign._id);
-  return campaign.items.map(({ name, needed, received }) => ({
+  return campaign.items.map(({ name, needed, received, unit }) => ({
     name,
     needed,
     received,
+    ...(unit && { unit }),
     pledged: pledged.get(toKey(name)) ?? 0,
   }));
 };

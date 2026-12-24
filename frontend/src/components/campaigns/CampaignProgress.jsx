@@ -1,6 +1,7 @@
 import { getAmountRemaining } from '@/utils/donations';
 import { getProgress, roundPercentage, toPercentage } from '@/utils/campaigns';
 import { formatCurrency } from '@/utils/format';
+import { getCommonUnit, withUnit } from '@/utils/units';
 
 const PROGRESS_CLASS = {
   fundraising: 'detail-progress-fill--fundraising',
@@ -103,8 +104,8 @@ function GoodsDonationSection({ campaign }) {
                 return (
                   <tr key={i}>
                     <td className="detail-item-name">{item.name}</td>
-                    <td>{item.received ?? 0}</td>
-                    <td>{item.needed}</td>
+                    <td>{withUnit(item.received ?? 0, item.unit)}</td>
+                    <td>{withUnit(item.needed, item.unit)}</td>
                     <td>
                       <div className="detail-item-progress-track">
                         <div
@@ -131,10 +132,19 @@ const STATS = {
   'goods-donation': ['items received', 'items needed', String],
 };
 
+/** The items of a campaign can all be counted in the same unit, such as kg. */
+function getStats({ type, items }) {
+  const unit = type === 'goods-donation' && getCommonUnit(items ?? []);
+  if (unit && unit !== 'pieces') {
+    return ['received', 'needed', (total) => withUnit(total, unit)];
+  }
+  return STATS[type] ?? STATS.fundraising;
+}
+
 /** The same progress in short, in the sidebar. */
 function CampaignStats({ campaign }) {
   const { done, goal, percentage } = getProgress(campaign);
-  const [doneLabel, goalLabel, format] = STATS[campaign.type] ?? STATS.fundraising;
+  const [doneLabel, goalLabel, format] = getStats(campaign);
 
   return (
     <>

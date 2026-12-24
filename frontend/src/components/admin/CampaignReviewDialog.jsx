@@ -15,6 +15,7 @@ import { ACTIONS, getValidActions, isOwn } from '@/components/admin/campaignActi
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { CAMPAIGN_STATUS } from '@/utils/campaigns';
 import { formatCurrency, formatDateTime, formatLabel } from '@/utils/format';
+import { withUnit } from '@/utils/units';
 import { getAdminCampaign } from '@/api/admin.api';
 import { getPayoutDetails } from '@/api/campaigns.api';
 
@@ -48,7 +49,7 @@ function TypeFields({ campaign }) {
             >
               <span className="min-w-0">{item.name}</span>
               <span className="shrink-0 text-muted-foreground">
-                {item.received} / {item.needed}
+                {item.received} / {withUnit(item.needed, item.unit)}
               </span>
             </div>
           ))}

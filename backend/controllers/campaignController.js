@@ -124,6 +124,7 @@ exports.createCampaign = async (req, res, next) => {
     data.items = data.items.map((item) => ({
       name: item?.name,
       needed: item?.needed,
+      unit: item?.unit,
     }));
   }
 

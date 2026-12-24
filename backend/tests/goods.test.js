@@ -2,6 +2,9 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const t = require('./helpers');
 const GoodsDonation = require('../models/GoodsDonationModel');
+const Notification = require('../models/notificationModel');
+const progress = require('../services/campaignProgress');
+const { UNITS } = require('../utils/units');
 
 const DAY = 86400000;
 let creator, donor, admin;
@@ -620,4 +623,146 @@ describe('records and older data', () => {
       assert.equal(res.status, 200, res.text);
     }
   });
+});
+
+describe('units', () => {
+  const create = (items) =>
+    t.request('POST', '/campaign', {
+      as: creator,
+      body: t.campaignBody({ type: 'goods-donation', items }),
+    });
+  const inUnits = (items) =>
+    t.makeCampaign(creator, { type: 'goods-donation', items });
+  const textsTo = async (user) =>
+    (await Notification.find({ recipient: user.id })).map(({ text }) => text);
+
+  test('an item can say what its quantity counts', async () => {
+    const res = await create(
+      UNITS.map((unit) => ({ name: `Item in ${unit}`, needed: 5, unit })),
+    );
+    assert.equal(res.status, 201, res.text);
+    const { slug, items } = res.data.campaign;
+    assert.deepEqual(
+      items.map(({ unit }) => unit),
+      UNITS,
+    );
+
+    // The lists and the campaign page have it too
+    await t.Campaign.updateOne({ slug }, { status: 'active' });
+    const page = await t.request('GET', `/campaign/${slug}`);
+    assert.deepEqual(page.data.campaign.items[1], {
+      name: 'Item in kg',
+      needed: 5,
+      received: 0,
+      unit: 'kg',
+      pledged: 0,
+    });
+    const list = await t.request('GET', '/campaign?type=goods-donation');
+    const listed = list.data.campaigns.find((one) => one.slug === slug);
+    assert.equal(listed.items[1].unit, 'kg');
+  });
+
+  test('without one, nothing is made up', async () => {
+    for (const unit of [undefined, null]) {
+      const res = await create([{ name: 'Rice', needed: 5, unit }]);
+      assert.equal(res.status, 201, res.text);
+      assert.equal(res.data.campaign.items[0].unit ?? null, null);
+    }
+  });
+
+  test('others are refused with a 400', async () => {
+    for (const unit of ['tons', 'KG', '', 7, true, ['kg'], { a: 1 }]) {
+      const res = await create([{ name: 'Rice', needed: 5, unit }]);
+      assert.equal(res.status, 400, `${JSON.stringify(unit)}: ${res.text}`);
+    }
+    const { json } = await create([{ name: 'Rice', needed: 5, unit: 'tons' }]);
+    assert.match(json.message, /must be one of: pieces, kg/);
+  });
+
+  test('a pledge has the unit of the campaign, whatever was sent', async () => {
+    const campaign = await inUnits([
+      { name: 'Rice', needed: 10, unit: 'kg' },
+      { name: 'Soap', needed: 10 },
+    ]);
+    const res = await send(
+      campaign,
+      pledgeBody(
+        {},
+        {
+          items: [
+            { item: 'rice', quantity: 4, unit: 'packets' },
+            { item: 'Soap', quantity: 2, unit: 'kg' },
+          ],
+        },
+      ),
+    );
+    assert.equal(res.status, 201, res.text);
+    const read = ({ items }) =>
+      items.map(({ item, quantity, unit }) => [item, quantity, unit]);
+    const expected = [
+      ['Rice', 4, 'kg'],
+      ['Soap', 2, undefined],
+    ];
+    assert.deepEqual(read(res.data.donation), expected);
+
+    // Also after editing, and for both people who can see it
+    const { _id } = res.data.donation;
+    const edited = await patch(_id, donor, {
+      items: [{ item: 'Rice', quantity: 5, unit: 'sets' }],
+    });
+    assert.deepEqual(read(edited.data.donation), [['Rice', 5, 'kg']]);
+    for (const [path, as] of [
+      ['/goods-donations/my', donor],
+      [`/goods-donations/campaigns/${campaign.slug}`, creator],
+    ]) {
+      const { data } = await t.request('GET', path, { as });
+      const found = data.donations.find((one) => one._id === _id);
+      assert.deepEqual(read(found), [['Rice', 5, 'kg']]);
+    }
+  });
+
+  test('messages and notifications say them', async () => {
+    const campaign = await inUnits([
+      { name: 'Rice', needed: 10, unit: 'kg' },
+      { name: 'Milk', needed: 1, unit: 'litres' },
+      { name: 'Soap', needed: 3, unit: 'pieces' },
+      { name: 'Dal', needed: 3 },
+    ]);
+    const refusal = async (item, quantity) =>
+      (await send(campaign, pledgeBody({ [item]: quantity }))).json.message;
+    assert.equal(
+      await refusal('Rice', 11),
+      'Only 10 kg Rice can still be pledged.',
+    );
+    assert.equal(
+      await refusal('Milk', 2),
+      'Only 1 litre Milk can still be pledged.',
+    );
+    assert.equal(await refusal('Dal', 4), 'Only 3 Dal can still be pledged.');
+
+    await pledge(campaign, { Rice: 4, Milk: 1, Soap: 2 });
+    await pledge(campaign, { Dal: 1 });
+    const texts = (await textsTo(creator)).join('\n');
+    assert.match(texts, /pledged 4 kg Rice, 1 litre Milk, 2 × Soap for/);
+    assert.match(texts, /pledged 1 × Dal for/);
+  });
+
+  test('live progress has them', async () => {
+    const campaign = await inUnits([{ name: 'Rice', needed: 10, unit: 'kg' }]);
+    assert.deepEqual((await progress.read(campaign._id)).items, [
+      { name: 'Rice', needed: 10, received: 0, unit: 'kg', pledged: 0 },
+    ]);
+  });
+});
+
+test('looking up pledges uses an index', async () => {
+  for (const filter of [
+    { campaign: new t.mongoose.Types.ObjectId(), status: 'pledged' },
+    { donor: new t.mongoose.Types.ObjectId() },
+  ]) {
+    const { queryPlanner } = await GoodsDonation.find(filter).explain();
+    const plan = JSON.stringify(queryPlanner.winningPlan);
+    assert.match(plan, /IXSCAN/);
+    assert.doesNotMatch(plan, /COLLSCAN/);
+  }
 });

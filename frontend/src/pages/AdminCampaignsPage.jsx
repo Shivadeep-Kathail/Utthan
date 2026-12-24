@@ -21,6 +21,7 @@ import { Pager } from '@/components/admin/Pager';
 import { CampaignReviewDialog } from '@/components/admin/CampaignReviewDialog';
 import { CAMPAIGN_STATUS } from '@/utils/campaigns';
 import { formatCurrency, formatDate, formatLabel } from '@/utils/format';
+import { describeTotal } from '@/utils/units';
 
 const TABS = [
   { value: 'pending', label: 'Pending' },
@@ -49,7 +50,7 @@ function getProgressText(c) {
   if (c.type === 'goods-donation' && c.items?.length > 0) {
     const needed = c.items.reduce((s, i) => s + i.needed, 0);
     const received = c.items.reduce((s, i) => s + (i.received ?? 0), 0);
-    return `${received} / ${needed} items`;
+    return `${received} / ${describeTotal(needed, c.items)}`;
   }
   return '—';
 }

@@ -15,6 +15,7 @@ const Campaign = require('../models/campaignModel');
 const GoodsDonation = require('../models/GoodsDonationModel');
 const AppError = require('../utils/appError');
 const { ADDRESS, getMessage } = require('../utils/maxLength');
+const { withUnit } = require('../utils/units');
 const { closeIfComplete } = require('./campaignLifecycle');
 const { countPledged, toKey } = require('./campaignProgress');
 const { findVisible } = require('./campaignAccess');
@@ -96,9 +97,9 @@ const findCampaignItem = (campaign, name) =>
   campaign.items.find((item) => toKey(item.name) === toKey(name));
 
 /**
- * Set aside items for a pledge. Returns them with the names the campaign
- * uses, or throws when there aren't enough left. `except` is the pledge being
- * edited, whose own quantity must not count against it.
+ * Set aside items for a pledge. Returns them with the names and units the
+ * campaign uses, or throws when there aren't enough left. `except` is the
+ * pledge being edited, whose own quantity must not count against it.
  */
 const reserve = async (campaign, totals, session, except) => {
   // Changes nothing visible, but makes simultaneous pledges conflict
@@ -118,12 +119,12 @@ const reserve = async (campaign, totals, session, except) => {
     if (quantity > available) {
       throw new AppError(
         available >= 1
-          ? `Only ${Math.floor(available)} ${wanted.name} can still be pledged.`
+          ? `Only ${withUnit(Math.floor(available), wanted.unit)} ${wanted.name} can still be pledged.`
           : `${wanted.name} has been fully pledged by others.`,
         400,
       );
     }
-    return { item: wanted.name, quantity };
+    return { item: wanted.name, quantity, unit: wanted.unit };
   });
 };
 

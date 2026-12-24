@@ -2,6 +2,7 @@
 
 import { addDays, format } from 'date-fns';
 import { formatCurrency } from '@/utils/format';
+import { describeItem } from '@/utils/units';
 
 /**
  * Whole rupees a fundraising campaign can still receive. Rounded up like the
@@ -47,9 +48,8 @@ export function getDonationStatus({ status, createdAt }) {
   return STATUS[status] ?? STATUS.created;
 }
 
-/** A list of pledged items as text: 4 × Rice, 2 × Lentils */
-export const listItems = (items) =>
-  (items ?? []).map(({ item, quantity }) => `${quantity} × ${item}`).join(', ');
+/** A list of pledged items as text: 4 × Blankets, 2 kg Rice */
+export const listItems = (items) => (items ?? []).map(describeItem).join(', ');
 
 // The server has the same number
 const MAX_DAYS_AHEAD = 90;

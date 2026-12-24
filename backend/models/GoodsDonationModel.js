@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { UNITS } = require('../utils/units');
 
 const goodsDonationSchema = new mongoose.Schema(
   {
@@ -30,6 +31,11 @@ const goodsDonationSchema = new mongoose.Schema(
             required: [true, 'Item quantity is required'],
             min: [1, 'Quantity must be at least 1'],
           },
+          // The campaign's, see services/goodsPledges.js
+          unit: {
+            type: String,
+            enum: UNITS,
+          },
         },
       ],
       validate: {
@@ -55,6 +61,9 @@ const goodsDonationSchema = new mongoose.Schema(
     versionKey: false,
   },
 );
+
+goodsDonationSchema.index({ campaign: 1, status: 1 });
+goodsDonationSchema.index({ donor: 1 });
 
 const GoodsDonation = mongoose.model('GoodsDonation', goodsDonationSchema);
 

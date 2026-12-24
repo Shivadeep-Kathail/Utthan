@@ -5,8 +5,9 @@ import { Heart, Package, Search } from 'lucide-react';
 
 import { getMyDonations } from '@/api/donations.api';
 import { getMyPledges, cancelPledge } from '@/api/goodsDonations.api';
-import { getDonationStatus, PLEDGE_STATUS } from '@/utils/donations';
+import { getDonationStatus, listItems, PLEDGE_STATUS } from '@/utils/donations';
 import { formatCurrency, formatDate } from '@/utils/format';
+import { describeItem } from '@/utils/units';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -277,7 +278,7 @@ function MyDonationsTab() {
                       <div className="donations-items">
                         {(pledge.items ?? []).map((item, idx) => (
                           <span key={idx} className="donations-item-chip">
-                            {item.quantity} × {item.item}
+                            {describeItem(item)}
                           </span>
                         ))}
                       </div>
@@ -323,9 +324,7 @@ function MyDonationsTab() {
             <DialogDescription>
               Are you sure you want to cancel your pledge of{' '}
               <strong>
-                {(cancelTarget?.items ?? [])
-                  .map((i) => `${i.quantity} × ${i.item}`)
-                  .join(', ')}
+                {listItems(cancelTarget?.items)}
               </strong>
               ? This action cannot be undone.
             </DialogDescription>

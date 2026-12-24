@@ -3,6 +3,7 @@ const { isImageAddress } = require('../utils/images');
 const { ADDRESS, NAME, maxLength } = require('../utils/maxLength');
 const { createSlug } = require('../utils/slug');
 const { isTag, MAX_LENGTH, MAX_TAGS } = require('../utils/tags');
+const { UNITS } = require('../utils/units');
 const whenChanged = require('../utils/whenChanged');
 
 const MAX_IMAGES = 8;
@@ -146,6 +147,14 @@ const campaignSchema = new mongoose.Schema(
             required: true,
             min: 1,
             validate: wholeNumber('needed', 'Item quantity'),
+          },
+          // What needed and received count. Older campaigns have none
+          unit: {
+            type: String,
+            enum: {
+              values: UNITS,
+              message: `The unit of an item must be one of: ${UNITS.join(', ')}.`,
+            },
           },
           // Only changed by collecting a pledge, see services/goodsPledges.js
           received: {

@@ -6,6 +6,7 @@ import {
 import { markCollected, releasePledge } from '@/api/goodsDonations.api';
 import { useCampaignPledges } from '@/hooks/useCampaignPledges';
 import { listItems, PLEDGE_STATUS } from '@/utils/donations';
+import { describeItem } from '@/utils/units';
 import { formatDate } from '@/utils/format';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Button } from '@/components/ui/button';
@@ -246,12 +247,12 @@ function Pledge({ pledge, chosenRef, onCollect, onRelease }) {
 
       {/* Items */}
       <div className="flex flex-wrap gap-1.5 pt-1">
-        {pledge.items.map(({ item, quantity }, i) => (
+        {pledge.items.map((item, i) => (
           <span
             key={i}
             className="inline-flex min-w-0 items-center rounded-full border border-border/50 bg-muted px-2 py-0.5 text-xs font-medium text-foreground [overflow-wrap:anywhere]"
           >
-            {quantity} × {item}
+            {describeItem(item)}
           </span>
         ))}
       </div>

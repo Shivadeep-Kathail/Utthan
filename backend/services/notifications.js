@@ -13,6 +13,7 @@ const Participation = require('../models/participationModel');
 const User = require('../models/userModel');
 const formatRupees = require('../utils/formatRupees');
 const safely = require('../utils/safely');
+const { describeItem } = require('../utils/units');
 const live = require('./live');
 
 const MAX_NAME = 60;
@@ -41,11 +42,13 @@ const findName = async (userId) => {
   return user ? shorten(user.name) : 'Someone';
 };
 
-/** 4 × Rice, 2 × Lentils and 3 more */
+/** 4 × Blankets, 2 kg Rice and 3 more */
 const listItems = (items) => {
   const listed = items
     .slice(0, MAX_ITEMS)
-    .map(({ item, quantity }) => `${quantity} × ${shorten(item)}`)
+    .map(({ item, quantity, unit }) =>
+      describeItem(shorten(item), quantity, unit),
+    )
     .join(', ');
   const more = items.length - MAX_ITEMS;
   return more > 0 ? `${listed} and ${more} more` : listed;

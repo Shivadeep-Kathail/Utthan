@@ -25,6 +25,7 @@ import { GalleryUpload } from '@/components/campaigns/GalleryUpload';
 import { ImageUpload } from '@/components/campaigns/ImageUpload';
 import { TagInput } from '@/components/campaigns/TagInput';
 import { getTagsError, withTyped } from '@/utils/tags';
+import { UNITS } from '@/utils/units';
 
 // The map is large, so the rest of the form doesn't wait for it
 const LocationPicker = lazy(async () => {
@@ -53,6 +54,8 @@ const TYPES = [
   { value: 'goods-donation', label: 'Goods Donation', icon: Package },
 ];
 
+const UNIT_OPTIONS = UNITS.map((unit) => ({ value: unit, label: unit }));
+
 // ── Zod schema (mirrors backend Mongoose validation) ─────────────
 
 const itemSchema = z.object({
@@ -62,6 +65,8 @@ const itemSchema = z.object({
     .min(1, 'Item name is required')
     .max(100, 'Item name cannot exceed 100 characters'),
   needed: z.coerce.number().min(1, 'Must need at least 1'),
+  // Older campaigns have none, and their items can't be changed
+  unit: z.enum(UNITS).optional(),
 });
 
 const locationSchema = z.object({
@@ -259,6 +264,8 @@ function flattenErrors(errors, prefix = '') {
   return result;
 }
 
+const EMPTY_ITEM = { name: '', needed: '', unit: 'pieces' };
+
 /**
  * Build default form values, optionally merging with existing campaign
  * data for edit mode.
@@ -280,7 +287,7 @@ function buildDefaults(initialData) {
     type: 'fundraising',
     amountNeeded: '',
     participantGoal: '',
-    items: [{ name: '', needed: '' }],
+    items: [EMPTY_ITEM],
     coverImage: '',
     images: [],
     location: {
@@ -303,8 +310,8 @@ function buildDefaults(initialData) {
     participantGoal: initialData.participantGoal ?? '',
     items:
       initialData.items && initialData.items.length > 0
-        ? initialData.items.map((it) => ({ name: it.name, needed: it.needed }))
-        : [{ name: '', needed: '' }],
+        ? initialData.items.map(({ name, needed, unit }) => ({ name, needed, unit }))
+        : [EMPTY_ITEM],
     coverImage: initialData.coverImage || '',
     images: initialData.images ?? [],
     location: initialData.location
@@ -764,7 +771,7 @@ function CampaignForm({
           <div className="create-campaign-items">
             {fields.map((field, index) => (
               <div key={field.id} className="create-campaign-item-row">
-                <div className="form-field" style={{ flex: 2 }}>
+                <div className="form-field create-campaign-item-name">
                   <label
                     htmlFor={`item-name-${index}`}
                     className="form-label"
@@ -785,7 +792,7 @@ function CampaignForm({
                   )}
                 </div>
 
-                <div className="form-field" style={{ flex: 1 }}>
+                <div className="form-field create-campaign-item-amount">
                   <label
                     htmlFor={`item-needed-${index}`}
                     className="form-label"
@@ -809,6 +816,33 @@ function CampaignForm({
                   )}
                 </div>
 
+                <div className="form-field create-campaign-item-amount">
+                  <label htmlFor={`item-unit-${index}`} className="form-label">
+                    Unit
+                  </label>
+                  <Controller
+                    name={`items.${index}.unit`}
+                    control={control}
+                    render={({ field: unit }) => (
+                      <Select
+                        items={UNIT_OPTIONS}
+                        value={unit.value ?? null}
+                        onValueChange={unit.onChange}
+                        disabled={isEdit}
+                      >
+                        <SelectTrigger id={`item-unit-${index}`} className="w-full">
+                          <SelectValue placeholder="Not given" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {UNIT_OPTIONS.map(({ value, label }) => (
+                            <SelectItem key={value} value={value}>{label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
+
                 {!isEdit && (
                   <Button
                     type="button"
@@ -830,7 +864,7 @@ function CampaignForm({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => append({ name: '', needed: '' })}
+                onClick={() => append(EMPTY_ITEM)}
               >
                 <Plus className="size-4 mr-1" aria-hidden="true" />
                 Add Item

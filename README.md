@@ -48,7 +48,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **AI suggestions:** while creating or editing a campaign, a button asks Google Gemini for a category and tags that fit the title and description. An empty category is filled in; tags are only added with a click, and nothing the creator chose is replaced. Without an API key the button is hidden, and when Gemini is down the form works as before
 - **Discovery:** filter by type, category and tag, sort, paginate, and limit fields; filters are synced to the URL on the frontend, where unknown filters are left out and a page number that is too high opens the last page
 - **Payments:** Razorpay orders, HMAC signature verification and a signed webhook. Each payment is counted exactly once, whichever confirmation arrives first
-- **Goods donations:** pledge, edit, cancel and mark collected; pledges can never exceed the quantity still needed, even when made at the same moment, and a campaign closes once every item has been received. Creators can release a pledge that won't be handed over, so others can pledge the items
+- **Goods donations:** each item is counted in pieces, kg, litres, packets, sets or pairs. Pledge, edit, cancel and mark collected; pledges can never exceed the quantity still needed, even when made at the same moment, and a campaign closes once every item has been received. Creators can release a pledge that won't be handed over, so others can pledge the items
 - **Participation:** join and leave with one entry per user, a participant cap, and a creator view of participants
 - **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name
 - **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list or on a map. The location is only asked for after a click, and it is never stored
@@ -246,6 +246,8 @@ The campaign lists accept `type`, `category`, `tags` (one tag), `status`, `sort`
 
 The user list accepts `search` (part of a name or email), `role`, `state` (`active` or `deactivated`), `sort`, `page` and `limit`.
 
+Each entry in the `items` of a goods campaign has a `name`, a whole number `needed` and optionally a `unit`: `pieces`, `kg`, `litres`, `packets`, `sets` or `pairs`. A pledge gets the unit of the campaign, whatever the request says.
+
 `reject` and `flag` need a `reason` of 10 to 500 characters. A status change that isn't allowed, or that someone else made first, returns `409`.
 
 ## Getting started
@@ -355,7 +357,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they never contact Google or Razorpay. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Sixty-one browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Sixty-four browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend

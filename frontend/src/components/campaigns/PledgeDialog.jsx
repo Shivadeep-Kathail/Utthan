@@ -5,6 +5,7 @@ import { pledgeGoods } from '@/api/goodsDonations.api';
 import { getAvailable } from '@/utils/campaigns';
 import { getCollectionDays, listItems } from '@/utils/donations';
 import { formatDate } from '@/utils/format';
+import { describeTotal, getCommonUnit, withUnit } from '@/utils/units';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -93,7 +94,7 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
         return 'Quantity must be a whole number, at least 1.';
       }
       if (qty > remaining) {
-        return `Only ${remaining} ${selectedCampaignItem.name} still needed.`;
+        return `Only ${withUnit(remaining, selectedCampaignItem.unit)} ${selectedCampaignItem.name} still needed.`;
       }
     }
     return '';
@@ -121,10 +122,10 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
         return;
       }
       if (qty > remaining) {
-        setError(`Only ${remaining} ${selectedCampaignItem.name} still needed.`);
+        setError(`Only ${withUnit(remaining, selectedCampaignItem.unit)} ${selectedCampaignItem.name} still needed.`);
         return;
       }
-      validatedItems.push({ item: row.item, quantity: qty });
+      validatedItems.push({ item: row.item, quantity: qty, unit: selectedCampaignItem.unit });
     }
 
     // Check for duplicate items
@@ -154,7 +155,7 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
     try {
       await pledgeGoods(campaign.slug, {
         address: address.trim(),
-        items: validatedItems,
+        items: validatedItems.map(({ item, quantity }) => ({ item, quantity })),
         // Noon, so that it is the same day for people in other time zones
         preferredCollectionDate: new Date(`${date}T12:00`).toISOString(),
       });
@@ -175,6 +176,12 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
     (sum, row) => sum + (Number(row.quantity) > 0 ? Number(row.quantity) : 0),
     0,
   );
+
+  // 5 kg and 2 pairs can't be added up, so then it only says how many items
+  const chosenItems = (campaign.items ?? []).filter((item) =>
+    rows.some((row) => row.item === item.name && Number(row.quantity) > 0),
+  );
+  const total = getCommonUnit(chosenItems) ? totalQuantity : chosenItems.length;
 
   const availableCampaignItems = (campaign.items ?? []).filter(
     (item) => getAvailable(item) > 0,
@@ -244,7 +251,7 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
                           } else if (isChosenElsewhere) {
                             optLabel += ' (already selected)';
                           } else {
-                            optLabel += ` (${itemRemaining} still needed)`;
+                            optLabel += ` (${withUnit(itemRemaining, item.unit)} still needed)`;
                           }
 
                           return (
@@ -263,7 +270,7 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
                         type="number"
                         min="1"
                         step="1"
-                        placeholder="Qty"
+                        placeholder={withUnit('Qty', selectedCampaignItem?.unit)}
                         value={row.quantity}
                         onChange={(e) => handleQuantityChange(index, e.target.value)}
                         disabled={isSending || !row.item}
@@ -290,7 +297,7 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
                     <div className="pledge-dialog-item-info">
                       <div className="pledge-dialog-item-progress">
                         <span className="pledge-dialog-item-progress-text">
-                          <strong>{selectedCampaignItem.received ?? 0}</strong> of <strong>{selectedCampaignItem.needed}</strong> received
+                          <strong>{selectedCampaignItem.received ?? 0}</strong> of <strong>{withUnit(selectedCampaignItem.needed, selectedCampaignItem.unit)}</strong> received
                         </span>
                         <div className="pledge-dialog-item-progress-track">
                           <div
@@ -300,7 +307,9 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
                         </div>
                       </div>
                       {remaining > 0 ? (
-                        <span className="pledge-dialog-item-remaining">{remaining} still needed</span>
+                        <span className="pledge-dialog-item-remaining">
+                          {withUnit(remaining, selectedCampaignItem.unit)} still needed
+                        </span>
                       ) : (
                         <span className="pledge-dialog-item-full">Fully pledged</span>
                       )}
@@ -402,7 +411,7 @@ function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
           className="pledge-dialog-submit-btn"
         >
           <Package className="size-4" data-icon="inline-start" aria-hidden="true" />
-          Pledge {totalQuantity > 0 && `${totalQuantity} ${totalQuantity === 1 ? 'item' : 'items'}`}
+          Pledge {total > 0 && describeTotal(total, chosenItems)}
         </Button>
       </DialogFooter>
     </>
