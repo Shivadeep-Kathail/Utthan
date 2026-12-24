@@ -14,6 +14,7 @@ router
 
 // These come before /:slug, which would take them for a campaign
 router.get('/nearby', campaignController.getNearbyCampaigns);
+router.get('/tags', campaignController.getTags);
 router.get('/my-campaigns', auth.protect, campaignController.getMyCampaigns);
 router.get(
   '/my-participations',

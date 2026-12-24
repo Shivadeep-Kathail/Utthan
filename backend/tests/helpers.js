@@ -31,6 +31,9 @@ Object.assign(process.env, {
   // The browser tests run the website somewhere real
   FRONTEND_URL: process.env.TEST_FRONTEND_URL || 'http://frontend.test',
   UPLOAD_DIR: uploadDir,
+  GEMINI_API_KEY: 'test-gemini-key',
+  GEMINI_MODEL: '',
+  AI_DAILY_LIMIT: '',
 });
 
 const bcrypt = require('bcryptjs');
@@ -54,6 +57,29 @@ razorpay.orders.create = async (order) => ({
 const emails = [];
 const mail = { deliver: async (message) => emails.push(message) };
 require('../utils/email').sendEmail = (message) => mail.deliver(message);
+
+// Questions to Google Gemini are collected here and never leave this computer.
+// A test can replace `gemini.respond` to answer in another way.
+const gemini = {
+  questions: [],
+  /** What Google sends when the model wrote this text. */
+  completed: (text) =>
+    Response.json({
+      status: 'completed',
+      steps: [{ type: 'model_output', content: [{ type: 'text', text }] }],
+    }),
+  answer: { category: 'environment', tags: ['River Clean-up', 'volunteers'] },
+  respond: () => gemini.completed(JSON.stringify(gemini.answer)),
+};
+const { fetch: realFetch } = globalThis;
+globalThis.fetch = async (address, options) => {
+  if (!String(address).includes('googleapis.com')) {
+    return realFetch(address, options);
+  }
+  const question = { address, ...options, body: JSON.parse(options.body) };
+  gemini.questions.push(question);
+  return gemini.respond(question);
+};
 
 const app = require('../app');
 const live = require('../services/live');
@@ -326,6 +352,7 @@ module.exports = {
   sendWebhook,
   paymentEvent,
   razorpay,
+  gemini,
   UPI,
   User,
   Campaign,

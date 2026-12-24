@@ -121,6 +121,21 @@ function CampaignDetail({ slug }) {
             <p>{campaign.description}</p>
           </div>
 
+          {campaign.tags?.length > 0 && (
+            <ul className="tag-list detail-tags" aria-label="Tags">
+              {campaign.tags.map((tag) => (
+                <li key={tag}>
+                  <Link
+                    to={`/campaigns?${new URLSearchParams({ tag })}`}
+                    className="tag tag--link"
+                  >
+                    #{tag}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+
           <CampaignProgress campaign={campaign} />
 
           {campaign.type === 'goods-donation' && user && user._id === campaign.creator?._id && (

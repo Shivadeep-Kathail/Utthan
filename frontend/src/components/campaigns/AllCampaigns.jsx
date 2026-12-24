@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 const PAGE_LIMIT = 12;
 
 /** Every public campaign that matches the filters, page by page. */
-function AllCampaigns({ type, category, sort, page, onPageChange, onClearFilters }) {
+function AllCampaigns({ type, category, tag, sort, page, onPageChange, onClearFilters }) {
   const [campaigns, setCampaigns] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -33,6 +33,7 @@ function AllCampaigns({ type, category, sort, page, onPageChange, onClearFilters
         sort,
         ...(type && { type }),
         ...(category && { category }),
+        ...(tag && { tags: tag }),
       })
       .then(({ data, totalPages }) => {
         if (ignore) return;
@@ -52,7 +53,7 @@ function AllCampaigns({ type, category, sort, page, onPageChange, onClearFilters
       });
 
     return () => { ignore = true; };
-  }, [type, category, sort, page, refreshKey, onPageChange]);
+  }, [type, category, tag, sort, page, refreshKey, onPageChange]);
 
   /** The buttons are below the list. The next page starts at the top. */
   const turnTo = (next) => {
@@ -73,7 +74,7 @@ function AllCampaigns({ type, category, sort, page, onPageChange, onClearFilters
   }
 
   if (campaigns.length === 0) {
-    const hasFilters = Boolean(type || category);
+    const hasFilters = Boolean(type || category || tag);
     return (
       <NoCampaigns
         text={

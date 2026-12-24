@@ -8,6 +8,7 @@ import axiosClient from '@/api/axiosClient';
  *
  * Query params supported by the backend (via ApiFeatures):
  *   type, category     — direct equality filters
+ *   tags               — one tag that the campaigns must have
  *   sort               — comma-separated, `-` prefix for desc (default: -createdAt)
  *   fields             — comma-separated field selection
  *   page               — 1-indexed (default: 1)
@@ -32,11 +33,21 @@ export function getCampaigns(params = {}) {
  * Active campaigns around a place (public), nearest first, each with its
  * `distance` in km. At most 100; `total` counts all of them.
  *
- * params: lng, lat, radius (1 to 200 km, default 25), type, category
+ * params: lng, lat, radius (1 to 200 km, default 25), type, category, tags
  */
 export function getNearbyCampaigns(params) {
   return axiosClient
     .get('/campaign/nearby', { params })
+    .then((res) => res.data);
+}
+
+/**
+ * The 50 most used tags of public campaigns (public), the most used first.
+ * Response: { status, results, data: { tags: [{ tag, campaigns }] } }
+ */
+export function getTags() {
+  return axiosClient
+    .get('/campaign/tags')
     .then((res) => res.data);
 }
 
@@ -77,8 +88,8 @@ export function getMyCampaigns() {
 
 /**
  * Update a campaign by slug.
- * Backend allows: title, description, category, coverImage, images, location,
- * payoutDetails. Key changes to a live campaign set it back to pending.
+ * Backend allows: title, description, category, tags, coverImage, images,
+ * location, payoutDetails. Key changes to a live campaign set it back to pending.
  * Errors: 409 (flagged/closed, or it was moderated at the same moment)
  * Response: { status, data: { campaign } }
  */

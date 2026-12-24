@@ -1,9 +1,11 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { LocateFixed, SlidersHorizontal } from 'lucide-react';
+import { getTags } from '@/api/campaigns.api';
 import { AllCampaigns } from '@/components/campaigns/AllCampaigns';
 import { NearbyCampaigns } from '@/components/campaigns/NearbyCampaigns';
 import { usePlace } from '@/hooks/usePlace';
 import { readOption, readPage, useUrlFilters } from '@/hooks/useUrlFilters';
+import { readTag } from '@/utils/tags';
 import {
   Select,
   SelectContent,
@@ -46,7 +48,29 @@ const SORT_OPTIONS = [
 const DEFAULT_SORT = '-createdAt';
 
 /**
- * Campaign discovery page — type and category filters above either all
+ * The options of the tag filter: the most used tags, and the chosen one when
+ * it is not among them. Without an answer from the server, only that one.
+ */
+function useTagOptions(chosen) {
+  const [tags, setTags] = useState([]);
+
+  useEffect(() => {
+    let ignore = false;
+    getTags()
+      .then(({ data }) => { if (!ignore) setTags(data.tags.map(({ tag }) => tag)); })
+      .catch(() => {});
+    return () => { ignore = true; };
+  }, []);
+
+  const all = chosen && !tags.includes(chosen) ? [chosen, ...tags] : tags;
+  return [
+    { value: '', label: 'All tags' },
+    ...all.map((tag) => ({ value: tag, label: `#${tag}` })),
+  ];
+}
+
+/**
+ * Campaign discovery page — type, category and tag filters above either all
  * campaigns (sorted, page by page) or the ones near a place (?near=1).
  *
  * Filter state is synced with URL search params so links from
@@ -59,6 +83,8 @@ function CampaignsPage() {
   // Derive filter state from URL search params
   const type = readOption(params, 'type', TYPE_OPTIONS);
   const category = readOption(params, 'category', CATEGORY_OPTIONS);
+  const tag = readTag(params);
+  const tagOptions = useTagOptions(tag);
   const sort = readOption(params, 'sort', SORT_OPTIONS) || DEFAULT_SORT;
   const page = readPage(params);
 
@@ -69,10 +95,10 @@ function CampaignsPage() {
     [updateParams],
   );
 
-  const hasActiveFilters = type || category;
+  const hasActiveFilters = type || category || tag;
 
   // The order of the campaigns goes back to normal too, but not the place
-  const clearFilters = () => updateParams({ type: '', category: '', sort: '' });
+  const clearFilters = () => updateParams({ type: '', category: '', tag: '', sort: '' });
 
   const toggleNearby = (event) => {
     // A double click would switch it on and off again
@@ -141,6 +167,26 @@ function CampaignsPage() {
             </SelectContent>
           </Select>
 
+          {/* Tag filter. Disabled as long as no campaign has a tag */}
+          <Select
+            items={tagOptions}
+            value={tag}
+            onValueChange={(val) => updateParams({ tag: val })}
+            disabled={tagOptions.length === 1}
+          >
+            <SelectTrigger className="campaigns-select-trigger" aria-label="Filter by tag">
+              <SelectValue placeholder="All tags" className="block! truncate" />
+            </SelectTrigger>
+            {/* Tags can be longer than the field */}
+            <SelectContent className="w-max max-w-(--available-width) min-w-(--anchor-width)">
+              {tagOptions.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
           {/* Sort. Nearby campaigns always start with the nearest */}
           {!isNearby && (
             <Select items={SORT_OPTIONS} value={sort} onValueChange={(val) => updateParams({ sort: val })}>
@@ -179,6 +225,7 @@ function CampaignsPage() {
           location={location}
           type={type}
           category={category}
+          tag={tag}
           params={params}
           onChange={updateParams}
           onClearFilters={clearFilters}
@@ -187,6 +234,7 @@ function CampaignsPage() {
         <AllCampaigns
           type={type}
           category={category}
+          tag={tag}
           sort={sort}
           page={page}
           onPageChange={openPage}

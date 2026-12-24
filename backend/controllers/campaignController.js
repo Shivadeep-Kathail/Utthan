@@ -8,11 +8,13 @@ const lifecycle = require('../services/campaignLifecycle');
 const nearby = require('../services/nearbyCampaigns');
 const { listItems } = require('../services/campaignProgress');
 const { countOpen } = require('../services/goodsPledges');
+const { readTags } = require('../utils/tags');
 
 const { PUBLIC_STATUSES } = Campaign;
 
 const LIST_OPTIONS = {
-  filter: ['type', 'category', 'status'],
+  // ?tags= finds the campaigns that have this tag among theirs
+  filter: ['type', 'category', 'tags', 'status'],
   range: ['amountNeeded', 'amountRaised', 'participantGoal', 'createdAt'],
   sort: [
     'createdAt',
@@ -29,6 +31,7 @@ const LIST_OPTIONS = {
     'description',
     'type',
     'category',
+    'tags',
     'status',
     'amountNeeded',
     'amountRaised',
@@ -48,6 +51,7 @@ const REVIEWED_FIELDS = [
   'title',
   'description',
   'category',
+  'tags',
   'coverImage',
   'images',
 ];
@@ -103,11 +107,14 @@ exports.createCampaign = async (req, res, next) => {
     'title',
     'description',
     'category',
+    'tags',
     'coverImage',
     'images',
     'location',
     ...(Object.hasOwn(TYPE_FIELDS, type) ? TYPE_FIELDS[type] : []),
   );
+
+  if (data.tags !== undefined) data.tags = readTags(data.tags);
 
   if (type === 'goods-donation') {
     if (!Array.isArray(data.items) || data.items.length === 0) {
@@ -211,7 +218,7 @@ exports.getAllCampaigns = async (req, res, next) => {
 exports.getNearbyCampaigns = async (req, res) => {
   const place = nearby.readPlace(req.query);
   const match = {};
-  for (const field of ['type', 'category']) {
+  for (const field of ['type', 'category', 'tags']) {
     const value = req.query[field];
     if (typeof value === 'string' && value !== '') match[field] = value;
   }
@@ -233,6 +240,28 @@ exports.getNearbyCampaigns = async (req, res) => {
         ...toPublicCampaign(campaign),
         distance,
       })),
+    },
+  });
+};
+
+const MAX_LISTED_TAGS = 50;
+
+/** The tags of all public campaigns, the most used first. */
+exports.getTags = async (req, res) => {
+  const tags = await Campaign.aggregate([
+    { $match: { isDeleted: false, status: { $in: PUBLIC_STATUSES } } },
+    { $unwind: '$tags' },
+    { $group: { _id: '$tags', campaigns: { $sum: 1 } } },
+    { $sort: { campaigns: -1, _id: 1 } },
+    { $limit: MAX_LISTED_TAGS },
+    { $project: { _id: 0, tag: '$_id', campaigns: 1 } },
+  ]);
+
+  res.status(200).json({
+    status: 'success',
+    results: tags.length,
+    data: {
+      tags,
     },
   });
 };
@@ -298,6 +327,10 @@ exports.updateCampaign = async (req, res, next) => {
     if (value !== undefined && (value === null || typeof value !== 'object')) {
       return next(new AppError(`Invalid ${field}.`, 400));
     }
+  }
+
+  if (filteredBody.tags !== undefined) {
+    filteredBody.tags = readTags(filteredBody.tags);
   }
 
   // The edit form sends every field, so work out what really changed

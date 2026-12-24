@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const slugify = require('slugify');
 
 // Addresses under /api/campaign that belong to something else
-const RESERVED = ['my-campaigns', 'my-participations', 'nearby'];
+const RESERVED = ['my-campaigns', 'my-participations', 'nearby', 'tags'];
 
 const toSlug = (text) => slugify(text, { lower: true, strict: true });
 

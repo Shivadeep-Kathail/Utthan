@@ -49,7 +49,9 @@ const NearbyMap = lazy(() =>
  * `location` comes from usePlace. The radius and the view are kept in the
  * page's address (`params`), the place itself never is.
  */
-function NearbyCampaigns({ location, type, category, params, onChange, onClearFilters }) {
+function NearbyCampaigns({
+  location, type, category, tag, params, onChange, onClearFilters,
+}) {
   const { place, status, locate, choose } = location;
   if (!place) return <PlacePicker status={status} onLocate={locate} onChoose={choose} />;
 
@@ -107,6 +109,7 @@ function NearbyCampaigns({ location, type, category, params, onChange, onClearFi
         view={view}
         type={type}
         category={category}
+        tag={tag}
         onWiden={() => onChange({ radius: LARGEST_RADIUS })}
         onClearFilters={onClearFilters}
       />
@@ -148,7 +151,7 @@ function PlacePicker({ status, onLocate, onChoose }) {
   );
 }
 
-function Results({ place, radius, view, type, category, onWiden, onClearFilters }) {
+function Results({ place, radius, view, type, category, tag, onWiden, onClearFilters }) {
   const [found, setFound] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -168,6 +171,7 @@ function Results({ place, radius, view, type, category, onWiden, onClearFilters 
       radius,
       ...(type && { type }),
       ...(category && { category }),
+      ...(tag && { tags: tag }),
     })
       .then(({ data, total }) => {
         if (ignore) return;
@@ -182,7 +186,7 @@ function Results({ place, radius, view, type, category, onWiden, onClearFilters 
       });
 
     return () => { ignore = true; };
-  }, [lng, lat, radius, type, category, refreshKey]);
+  }, [lng, lat, radius, type, category, tag, refreshKey]);
 
   if (error) return <PageError error={error} onRetry={retry} />;
 
@@ -200,7 +204,7 @@ function Results({ place, radius, view, type, category, onWiden, onClearFilters 
 
   const { campaigns, total } = found;
   if (total === 0) {
-    const hasFilters = Boolean(type || category);
+    const hasFilters = Boolean(type || category || tag);
     return (
       <NoCampaigns
         text={`There are no active campaigns within ${radius} km${hasFilters ? ' that match your filters' : ''}.`}

@@ -20,8 +20,11 @@ import {
   SelectItem,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { CampaignSuggestions } from '@/components/campaigns/CampaignSuggestions';
 import { GalleryUpload } from '@/components/campaigns/GalleryUpload';
 import { ImageUpload } from '@/components/campaigns/ImageUpload';
+import { TagInput } from '@/components/campaigns/TagInput';
+import { getTagsError, withTyped } from '@/utils/tags';
 
 // The map is large, so the rest of the form doesn't wait for it
 const LocationPicker = lazy(async () => {
@@ -134,6 +137,8 @@ const campaignSchema = z.preprocess(
     if (d.type !== 'fundraising') d.payoutDetails = undefined;
     if (d.type !== 'participation') d.participantGoal = undefined;
     if (d.type !== 'goods-donation') d.items = undefined;
+    // A tag that was typed but not added yet counts too
+    d.tags = withTyped(d.tags.list, d.tags.text);
     return d;
   },
   z
@@ -152,6 +157,10 @@ const campaignSchema = z.preprocess(
         CATEGORIES.map((c) => c.value),
         { message: 'Please select a category' },
       ),
+      tags: z.array(z.string()).superRefine((tags, ctx) => {
+        const message = getTagsError(tags);
+        if (message) ctx.addIssue({ code: 'custom', message });
+      }),
       type: z.enum(
         TYPES.map((t) => t.value),
         { message: 'Please select a campaign type' },
@@ -267,6 +276,7 @@ function buildDefaults(initialData) {
     title: '',
     description: '',
     category: '',
+    tags: { list: [], text: '' },
     type: 'fundraising',
     amountNeeded: '',
     participantGoal: '',
@@ -287,6 +297,7 @@ function buildDefaults(initialData) {
     title: initialData.title || '',
     description: initialData.description || '',
     category: initialData.category || '',
+    tags: { list: initialData.tags ?? [], text: '' },
     type: initialData.type || 'fundraising',
     amountNeeded: initialData.amountNeeded ?? '',
     participantGoal: initialData.participantGoal ?? '',
@@ -345,6 +356,8 @@ function CampaignForm({
     handleSubmit,
     control,
     watch,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(payoutOnly ? payoutOnlySchema : schema),
@@ -357,6 +370,10 @@ function CampaignForm({
   });
 
   const selectedType = watch('type');
+
+  /** Fill in a field, and check it again if it already shows an error. */
+  const choose = (name, value) =>
+    setValue(name, value, { shouldDirty: true, shouldValidate: !!errors[name] });
 
   // Saving now would leave out the images that are still on their way
   const [isCoverUploading, setIsCoverUploading] = useState(false);
@@ -378,7 +395,7 @@ function CampaignForm({
     if (payload.type !== 'participation') delete payload.participantGoal;
     if (payload.type !== 'goods-donation') delete payload.items;
 
-    // In edit mode, the backend only accepts: title, description, category,
+    // In edit mode, the backend only accepts: title, description, category, tags,
     // coverImage, images, location, payoutDetails. Strip type-related fields.
     if (isEdit) {
       delete payload.type;
@@ -442,6 +459,15 @@ function CampaignForm({
               </p>
             )}
           </div>
+
+          <CampaignSuggestions
+            title={watch('title')}
+            description={watch('description')}
+            category={watch('category')}
+            tags={watch('tags').list}
+            onCategory={(category) => choose('category', category)}
+            onTags={(list) => choose('tags', { ...getValues('tags'), list })}
+          />
 
           <div className="create-campaign-row">
             {/* Category */}
@@ -525,6 +551,19 @@ function CampaignForm({
               )}
             </div>
           </div>
+
+          <Controller
+            name="tags"
+            control={control}
+            render={({ field }) => (
+              <TagInput
+                value={field.value}
+                onChange={field.onChange}
+                inputRef={field.ref}
+                error={errors.tags?.message}
+              />
+            )}
+          />
         </fieldset>
       )}
 

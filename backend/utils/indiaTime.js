@@ -1,6 +1,6 @@
 /**
- * When the current week and month started in India, wherever the server runs.
- * India is always 5½ hours ahead of UTC and never changes its clocks.
+ * When the current day, week and month started in India, wherever the server
+ * runs. India is always 5½ hours ahead of UTC and never changes its clocks.
  */
 const OFFSET = 5.5 * 60 * 60 * 1000;
 
@@ -17,6 +17,12 @@ const readDate = (moment) => {
 
 const midnight = (year, month, day) =>
   new Date(Date.UTC(year, month, day) - OFFSET);
+
+/** Today, 00:00 */
+exports.startOfDay = (moment) => {
+  const [year, month, day] = readDate(moment);
+  return midnight(year, month, day);
+};
 
 /** Monday, 00:00 */
 exports.startOfWeek = (moment) => {

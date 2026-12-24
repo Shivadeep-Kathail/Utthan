@@ -87,6 +87,7 @@ const FIELD_LABELS = {
   title: 'title',
   description: 'description',
   category: 'category',
+  tags: 'tags',
   coverImage: 'cover image',
   images: 'gallery',
   location: 'location',
@@ -218,6 +219,9 @@ function CampaignReviewDialog({ campaignId, user, onClose, onAction }) {
                 {campaign.isDeleted && <Badge variant="destructive">Deleted</Badge>}
                 <Badge variant="outline">{formatLabel(campaign.type)}</Badge>
                 <Badge variant="outline">{formatLabel(campaign.category)}</Badge>
+                {campaign.tags?.map((tag) => (
+                  <Badge key={tag} variant="secondary">#{tag}</Badge>
+                ))}
               </div>
             </div>
 

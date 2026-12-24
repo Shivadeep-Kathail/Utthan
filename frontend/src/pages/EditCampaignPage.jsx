@@ -19,9 +19,9 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 
 /** Changing any of these on a live campaign sends it back for review. */
-const REVIEWED_FIELDS = ['title', 'description', 'category', 'coverImage', 'images'];
+const REVIEWED_FIELDS = ['title', 'description', 'category', 'tags', 'coverImage', 'images'];
 
-/** The gallery is a list, so compare what is in it. */
+/** The gallery and the tags are lists, so compare what is in them. */
 const isChanged = (value, before) =>
   JSON.stringify(value) !== JSON.stringify(before);
 

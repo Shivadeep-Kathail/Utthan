@@ -1,0 +1,138 @@
+import { useEffect, useState } from 'react';
+import { Check, Plus, Sparkles } from 'lucide-react';
+import { getAiStatus, suggestTags } from '@/api/ai.api';
+import { Button } from '@/components/ui/button';
+import { formatLabel } from '@/utils/format';
+import { MAX_TAGS } from '@/utils/tags';
+
+// What the form asks for as well
+const MIN_TITLE = 10;
+const MIN_DESCRIPTION = 50;
+
+/**
+ * CampaignSuggestions — asks the AI for a category and tags that fit the title
+ * and description. Nothing is filled in by itself: each suggestion is a button.
+ *
+ * It shows nothing when the server doesn't offer this, or can't say so. The
+ * form around it works the same without it.
+ *
+ * Props:
+ *   title, description — what is in the form right now
+ *   category, tags     — what is chosen right now
+ *   onCategory         — called with the chosen category
+ *   onTags             — called with the new list of tags
+ */
+export function CampaignSuggestions({
+  title, description, category, tags, onCategory, onTags,
+}) {
+  const [isOffered, setIsOffered] = useState(false);
+  const [isAsking, setIsAsking] = useState(false);
+  const [askedTooEarly, setAskedTooEarly] = useState(false);
+  const [suggestions, setSuggestions] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let ignore = false;
+    getAiStatus()
+      .then(({ data }) => { if (!ignore) setIsOffered(data.suggestTags); })
+      .catch(() => {});
+    return () => { ignore = true; };
+  }, []);
+
+  if (!isOffered) return null;
+
+  const isReady =
+    title.trim().length >= MIN_TITLE &&
+    description.trim().length >= MIN_DESCRIPTION;
+
+  const ask = async () => {
+    setAskedTooEarly(!isReady);
+    if (!isReady) return;
+
+    setIsAsking(true);
+    setError('');
+    try {
+      const { data } = await suggestTags({ title, description });
+      setSuggestions(data.suggestions);
+    } catch (err) {
+      setSuggestions(null);
+      setError(err.message);
+    } finally {
+      setIsAsking(false);
+    }
+  };
+
+  const toggle = (tag) =>
+    onTags(tags.includes(tag) ? tags.filter((other) => other !== tag) : [...tags, tag]);
+
+  const isEmpty = suggestions && !suggestions.category && suggestions.tags.length === 0;
+
+  let message = '';
+  if (askedTooEarly && !isReady) {
+    message = `Write a title of at least ${MIN_TITLE} characters and a description of at least ${MIN_DESCRIPTION} first.`;
+  } else if (error) {
+    message = error;
+  } else if (isEmpty) {
+    message = 'There are no suggestions for this text. Choose the category and tags yourself.';
+  } else if (suggestions) {
+    message = 'Choose what fits. Nothing is added by itself.';
+  }
+
+  return (
+    <div className="suggestions">
+      <div className="suggestions-ask">
+        <Button type="button" variant="outline" loading={isAsking} onClick={ask}>
+          <Sparkles className="size-4" aria-hidden="true" />
+          Suggest category and tags
+        </Button>
+        <p className="text-xs text-muted-foreground">
+          Sends your title and description to Google Gemini, an AI service.
+        </p>
+      </div>
+
+      <p role="status" className={message ? 'text-sm' : 'sr-only'}>
+        {message}
+      </p>
+
+      {suggestions && !isEmpty && (
+        <div role="group" aria-label="Suggestions" className="suggestions-list">
+          {suggestions.category && (
+            <Suggestion
+              isUsed={category === suggestions.category}
+              onClick={() => onCategory(suggestions.category)}
+            >
+              {formatLabel(suggestions.category)}
+            </Suggestion>
+          )}
+          {suggestions.tags.map((tag) => (
+            <Suggestion
+              key={tag}
+              isUsed={tags.includes(tag)}
+              disabled={!tags.includes(tag) && tags.length >= MAX_TAGS}
+              onClick={() => toggle(tag)}
+            >
+              #{tag}
+            </Suggestion>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Suggestion({ isUsed, children, ...props }) {
+  const Icon = isUsed ? Check : Plus;
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant={isUsed ? 'secondary' : 'outline'}
+      className="h-auto min-h-7 max-w-full shrink text-left wrap-anywhere whitespace-normal"
+      aria-pressed={isUsed}
+      {...props}
+    >
+      <Icon className="size-3.5" aria-hidden="true" />
+      {children}
+    </Button>
+  );
+}

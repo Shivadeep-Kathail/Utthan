@@ -6,6 +6,7 @@ const path = require('node:path');
 const t = require('./helpers');
 const Notification = require('../models/notificationModel');
 const approveCampaigns = require('../scripts/approveCampaign');
+const checkSuggestions = require('../scripts/checkSuggestions');
 const cleanImages = require('../scripts/cleanImages');
 
 before(() => t.start());
@@ -13,7 +14,8 @@ after(t.stop);
 
 /**
  * Run a script like in a terminal. Its database is one that doesn't exist, and
- * config.env can't replace that, so nothing here can reach the real one.
+ * it has no key for Gemini. config.env can't replace either of them, so nothing
+ * here can reach the real ones.
  */
 const run = (name, ...args) =>
   new Promise((resolve) => {
@@ -21,6 +23,7 @@ const run = (name, ...args) =>
       ...process.env,
       DATABASE: 'mongodb://127.0.0.1:1/none?serverSelectionTimeoutMS=300',
       DATABASE_PWD: 'none',
+      GEMINI_API_KEY: '',
     };
     // Otherwise a script that runs tests would report to this one
     delete env.NODE_TEST_CONTEXT;
@@ -189,6 +192,55 @@ describe('cleanImages.js', () => {
     const { code, output } = await run('cleanImages.js', '--delete');
     assert.equal(code, 1);
     assert.match(output, /Usage: .*--fix/);
+  });
+});
+
+describe('checkSuggestions.js', () => {
+  const { SAMPLES, ATTACKS } = require('./sampleCampaigns');
+
+  test('the samples are campaigns somebody could create', async () => {
+    assert.equal(SAMPLES.length, 20);
+    for (const { title, description, category } of [...SAMPLES, ...ATTACKS]) {
+      const fields = { title, description, category: category ?? 'other' };
+      await new t.Campaign(fields).validate(Object.keys(fields));
+    }
+  });
+
+  test('counts the right categories, asks again when it was too fast, and goes on without an answer', async () => {
+    const { respond } = t.gemini;
+    t.gemini.questions.length = 0;
+    let refused = 0;
+    t.gemini.respond = ({ body }) => {
+      const { title } = JSON.parse(body.input);
+      if (title === SAMPLES[0].title) throw new TypeError('fetch failed');
+      if (title === SAMPLES[1].title) return new Response('', { status: 429 });
+      if (title === SAMPLES[14].title && refused++ < 2) {
+        return new Response('', { status: 429 });
+      }
+      return respond();
+    };
+    try {
+      const { rows, right } = await checkSuggestions({ pause: 0 });
+      // One was asked four times, and another one three times
+      assert.equal(t.gemini.questions.length, 23 + 3 + 2);
+      assert.equal(rows.length, 23);
+      assert.deepEqual(rows.map(({ suggested }) => suggested).slice(0, 3), [
+        'no answer',
+        'no answer',
+        'environment',
+      ]);
+      // The fake always answers "environment"
+      const expected = SAMPLES.filter((s) => s.category === 'environment');
+      assert.equal(right, expected.length);
+    } finally {
+      t.gemini.respond = respond;
+    }
+  });
+
+  test('explains itself without a key', async () => {
+    const { code, output } = await run('checkSuggestions.js');
+    assert.equal(code, 1);
+    assert.match(output, /GEMINI_API_KEY/);
   });
 });
 

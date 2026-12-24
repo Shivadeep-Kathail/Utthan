@@ -4,7 +4,7 @@ const ApiFeatures = require('../utils/apiFeatures');
 const lifecycle = require('../services/campaignLifecycle');
 
 const LIST_OPTIONS = {
-  filter: ['type', 'category', 'status'],
+  filter: ['type', 'category', 'tags', 'status'],
   range: ['amountNeeded', 'createdAt'],
   sort: ['createdAt', 'updatedAt', 'title', 'status', 'type', 'category'],
   fields: [
@@ -14,6 +14,7 @@ const LIST_OPTIONS = {
     'description',
     'type',
     'category',
+    'tags',
     'status',
     'amountNeeded',
     'amountRaised',

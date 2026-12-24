@@ -1176,6 +1176,7 @@
 
 .campaigns-select-trigger {
     min-width: 140px;
+    max-width: 15rem;
 }
 
 .campaigns-clear-filters {
@@ -2545,6 +2546,83 @@ span.nearby-marker,
     text-align: right;
     font-size: 0.75rem;
     color: var(--muted-foreground);
+}
+
+/* Tags, in the form and on the campaign page */
+.tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+}
+
+.tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    min-height: 1.5rem;
+    padding: 0.125rem 0.625rem;
+    border-radius: var(--radius-4xl);
+    overflow-wrap: anywhere;
+    background: var(--muted);
+    color: var(--foreground);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+
+.tag--link {
+    transition: background-color 0.15s ease;
+}
+
+.tag--link:hover {
+    background: color-mix(in oklch, var(--muted), var(--foreground) 10%);
+}
+
+.tag-remove {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-right: -0.5rem;
+    border-radius: var(--radius-4xl);
+    color: var(--muted-foreground);
+    cursor: pointer;
+}
+
+.tag-remove:hover {
+    color: var(--foreground);
+}
+
+.tag--link:focus-visible,
+.tag-remove:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+.detail-tags {
+    margin: -0.75rem 0 2rem;
+}
+
+/* What the AI suggests for a new campaign */
+.suggestions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+}
+
+.suggestions-ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.75rem;
+}
+
+.suggestions-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
 }
 
 /* Items array (goods-donation) */

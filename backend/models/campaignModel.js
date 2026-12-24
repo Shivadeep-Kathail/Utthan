@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const { isImageAddress } = require('../utils/images');
 const { ADDRESS, NAME, maxLength } = require('../utils/maxLength');
 const { createSlug } = require('../utils/slug');
+const { isTag, MAX_LENGTH, MAX_TAGS } = require('../utils/tags');
 const whenChanged = require('../utils/whenChanged');
 
 const MAX_IMAGES = 8;
@@ -190,6 +191,23 @@ const campaignSchema = new mongoose.Schema(
       ],
       required: [true, 'A Campaign must belong to a category'],
     },
+    // Written the way utils/tags.js does it
+    tags: {
+      type: [String],
+      default: [],
+      validate: [
+        whenChanged(
+          'tags',
+          (tags) => tags.every(isTag),
+          `Each tag needs 2 to ${MAX_LENGTH} letters or numbers, with at least one letter.`,
+        ),
+        whenChanged(
+          'tags',
+          (tags) => tags.length <= MAX_TAGS,
+          `A campaign can have at most ${MAX_TAGS} tags.`,
+        ),
+      ],
+    },
     status: {
       type: String,
       enum: ['pending', 'active', 'closed', 'flagged', 'rejected'],
@@ -293,6 +311,7 @@ const campaignSchema = new mongoose.Schema(
 campaignSchema.index({ location: '2dsphere' });
 campaignSchema.index({ creator: 1 });
 campaignSchema.index({ category: 1 });
+campaignSchema.index({ tags: 1 });
 campaignSchema.index({ status: 1 });
 campaignSchema.index({ type: 1 });
 campaignSchema.index({ createdAt: -1 });

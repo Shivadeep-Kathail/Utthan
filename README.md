@@ -29,7 +29,7 @@
 
 Every architectural decision in this project is deliberate and documented below, from the payment flow to the auth model. See [Key design decisions](#key-design-decisions).
 
-> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard, campaign moderation and user management. AI features are next. See [Project status](#project-status).
+> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard, campaign moderation and user management. The first AI feature, suggesting a category and tags, is there; document checks and recommendations are next. See [Project status](#project-status).
 
 **Live demo:** coming soon.
 
@@ -44,7 +44,9 @@ Every architectural decision in this project is deliberate and documented below,
 - **Moderation panel:** pending, active, flagged, rejected, closed and deleted campaigns with live counts, a review dialog with the campaign's history, and permanent deletion for admins only
 - **Live statistics:** the home page shows the total raised, active campaigns, people taking part and items collected, counted from the actual records and refreshed every five minutes. Numbers that are still zero are left out. The admin panel shows what is awaiting review, flagged, new this week and raised this month
 - **User management:** admins can search and filter users, see their activity, change roles, deactivate and recover accounts, and permanently delete accounts that have no history. At least one active admin always remains
-- **Discovery:** filter by type and category, sort, paginate, and limit fields; filters are synced to the URL on the frontend, where unknown filters are left out and a page number that is too high opens the last page
+- **Tags:** up to five per campaign, in any script. "School Books" and "#school_books" are the same tag. A click on one finds the other campaigns that have it
+- **AI suggestions:** while creating or editing a campaign, a button asks Google Gemini for a category and tags that fit the title and description. The creator chooses each one; nothing is filled in by itself. Without an API key the button is hidden, and when Gemini is down the form works as before
+- **Discovery:** filter by type, category and tag, sort, paginate, and limit fields; filters are synced to the URL on the frontend, where unknown filters are left out and a page number that is too high opens the last page
 - **Payments:** Razorpay orders, HMAC signature verification and a signed webhook. Each payment is counted exactly once, whichever confirmation arrives first
 - **Goods donations:** pledge, edit, cancel and mark collected; pledges can never exceed the quantity still needed, even when made at the same moment, and a campaign closes once every item has been received. Creators can release a pledge that won't be handed over, so others can pledge the items
 - **Participation:** join and leave with one entry per user, a participant cap, and a creator view of participants
@@ -65,7 +67,7 @@ Every architectural decision in this project is deliberate and documented below,
 **In progress and planned**
 
 - AI-assisted verification of campaign documents with Gemini Vision
-- Campaign auto-tagging and a personalized feed
+- A personalized feed
 
 ## Tech stack
 
@@ -74,7 +76,8 @@ Every architectural decision in this project is deliberate and documented below,
 | **Frontend** | React 19, Vite, JavaScript, Tailwind CSS v4, shadcn/ui (Base UI primitives, Nova preset, Geist font), React Router, Axios, Socket.IO client, react-hook-form + zod, Leaflet / react-leaflet, date-fns, Sonner, Oxlint, Playwright |
 | **Backend** | Node.js, Express 5, Socket.IO, MongoDB with Mongoose 9, JWT in httpOnly cookies, bcryptjs, multer, Nodemailer (Mailtrap in development), ESLint, Prettier |
 | **Payments** | Razorpay (orders, HMAC verification, webhooks) |
-| **Planned** | Google Gemini Vision |
+| **AI** | Google Gemini over its REST API (`gemini-3.5-flash-lite` by default) |
+| **Planned** | Reading documents with Gemini |
 
 ## Campaign lifecycle
 
@@ -93,7 +96,7 @@ stateDiagram-v2
 
 Only `active` campaigns accept donations, pledges and participants. The public can see `active` and `closed` campaigns. In any other state, a campaign is only visible to its creator, moderators and admins. Everyone else gets the same `404` as for a campaign that doesn't exist, except that people who joined it can still leave.
 
-- Changing the title, description, category or images of a live campaign sends it back to `pending`. Location and payout details can change without a new review. The history that moderators and admins see says who changed which fields, but never shows payout details.
+- Changing the title, description, category, tags or images of a live campaign sends it back to `pending`. Location and payout details can change without a new review. The history that moderators and admins see says who changed which fields, but never shows payout details.
 - On a `flagged` or `closed` campaign, the creator can only change the payout details.
 - While a creator's account is deactivated, their campaigns can't be approved or reinstated.
 - When an account is deactivated or deleted, its open pledges are cancelled and its places in campaigns that haven't closed are free again. Recovering the account doesn't bring them back.
@@ -149,6 +152,7 @@ sequenceDiagram
 - **Nearby search without keeping locations.** Campaign locations are GeoJSON points with a `2dsphere` index, and MongoDB's `$geoNear` finds and measures the nearest ones ([services/nearbyCampaigns.js](backend/services/nearbyCampaigns.js)). A visitor's place is rounded to about 100 metres, and is never saved, logged or put in the page's address.
 - **Notifications never get in the way.** They are written after a payment or decision has been saved, by [services/notifications.js](backend/services/notifications.js), which logs its errors instead of throwing them. Only the request that really made the change sends them, so a payment confirmed by both the browser and Razorpay notifies once. A MongoDB TTL index deletes them after 90 days.
 - **Live messages say what is, not what changed.** [services/live.js](backend/services/live.js) always sends the current totals, never "₹500 more", so a message that gets lost does no harm. They contain public totals only, never names or single donations. The connection is opened with the login cookie, only from the website itself, and it is closed when the login ends. Visitors can only watch campaigns that are public.
+- **AI answers are never trusted.** Campaign texts are written by visitors and can say "ignore your instructions". They are sent to Gemini as data, apart from our own instructions, and only our categories and well-formed tags get through ([services/campaignSuggestions.js](backend/services/campaignSuggestions.js)). Only the title and description are sent, and Google is asked not to store them. The key stays on the server. Each person has a daily limit, counted in the database, and a question that failed doesn't count.
 - **Planned AI trust scorer.** Category-specific document verification with Gemini Vision: extract structured fields from an uploaded document, cross-validate them against the campaign's claims, and produce an authenticity confidence score.
 
 ## Project structure
@@ -159,16 +163,18 @@ Utthan/
 │   ├── app.js                 # middleware stack and route mounting
 │   ├── server.js              # DB connection, server start, live connections
 │   ├── config/                # Razorpay client, website address, .env.example
-│   ├── controllers/           # auth, user, campaign, donation, goods donation,
-│   │                          # participation, payment + webhook, notification, upload, admin, errors
+│   ├── controllers/           # auth, user, campaign, donation, goods donation, participation,
+│   │                          # payment + webhook, notification, upload, AI, admin, errors
 │   ├── middleware/            # auth (protect, optionalAuth, requireRole), upload (multer),
 │   │                          # input check
-│   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation, Notification
+│   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation, Notification,
+│   │                          # AiUse
 │   ├── routes/
 │   ├── scripts/               # approve campaigns, test signatures, reconcile totals, repair older
-│   │                          # data, delete unused images
+│   │                          # data, delete unused images, check the AI suggestions
 │   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
-│   │                          # nearby campaigns, notifications, campaign progress, live updates
+│   │                          # nearby campaigns, notifications, campaign progress, live updates,
+│   │                          # Gemini, suggestions, daily AI limit
 │   ├── tests/                 # API tests (npm test), server for the browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
@@ -177,12 +183,12 @@ Utthan/
 │   ├── tests/                 # browser tests (npm test)
 │   └── src/
 │       ├── api/               # Axios client and modules: auth, campaigns, donations,
-│       │                      # goods donations, payments, notifications, stats, admin,
+│       │                      # goods donations, payments, notifications, stats, AI, admin,
 │       │                      # and the live connection
 │       ├── components/
 │       │   ├── admin/         # statistics, campaign review, user details, confirmations, actions
 │       │   ├── auth/          # route guards, auth layout
-│       │   ├── campaigns/     # card, form, image uploads, location picker, nearby
+│       │   ├── campaigns/     # card, form, tags, AI suggestions, image uploads, location picker, nearby
 │       │   │                  # list and map, progress, pledges, donate and pledge dialogs
 │       │   ├── dashboard/     # my campaigns, my donations, participation,
 │       │   │                  # notifications, manage dialog, account settings forms
@@ -195,7 +201,7 @@ Utthan/
 │       │                      # dashboard, profile, admin, auth pages
 │       ├── hooks/             # a campaign with live totals, its pledges, joining and leaving,
 │       │                      # filters in the URL, the visitor's place
-│       ├── utils/             # formatting, images, theme, API errors
+│       ├── utils/             # formatting, images, tags, theme, API errors
 │       └── router.jsx
 ├── LICENSE
 └── README.md
@@ -208,7 +214,7 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Area | Base path | Endpoints |
 | --- | --- | --- |
 | Users | `/users` | `POST /signup` `/login` `/logout` `/forgotPassword` · `PATCH /resetPassword/:token` · `GET /me` · `PATCH /updateMe` `/updatePassword` · `DELETE /deleteMe` |
-| Campaigns | `/campaign` | `GET /` (public) · `GET /nearby` (public) · `POST /` · `GET /my-campaigns` · `GET /my-participations` · `GET /:slug` (public when active or closed) · `PATCH /:slug` · `DELETE /:slug` |
+| Campaigns | `/campaign` | `GET /` (public) · `GET /nearby` (public) · `GET /tags` (public) · `POST /` · `GET /my-campaigns` · `GET /my-participations` · `GET /:slug` (public when active or closed) · `PATCH /:slug` · `DELETE /:slug` |
 | Campaign sub-resources | `/campaign/:slug` | `POST /join` · `DELETE /leave` · `GET /participation` (am I joined?) · `GET /participants` (creator or admin) · `GET /donations` (creator or admin) · `GET /payout-details` (creator or admin) |
 | Donations | `/donations` | `GET /me` · `GET /:id` · `GET /admin` (admin, moderator) |
 | Payments | `/payments` | `POST /create-order` · `POST /verify-payment` |
@@ -216,6 +222,7 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Goods donations | `/goods-donations` | `POST /campaigns/:slug` · `GET /my` · `GET /campaigns/:slug` · `GET /:id` · `PATCH /:id` · `PATCH /:id/cancel` · `PATCH /:id/collect` · `PATCH /:id/release` |
 | Notifications | `/notifications` | `GET /` · `GET /unread-count` · `PATCH /read-all` · `PATCH /:id/read` · `DELETE /` (all, or with `?until=` those up to that time) · `DELETE /:id` (always only your own) |
 | Uploads | `/upload` | `POST /` (multipart field `image`) |
+| AI | `/ai` | `GET /status` (is it available?) · `POST /suggest-tags` (`title`, `description`) |
 | Statistics | `/stats` | `GET /` (public, at most five minutes old) |
 | Admin: statistics | `/admin/stats` | `GET /` (admin, moderator) |
 | Admin: campaigns | `/admin/campaigns` | `GET /` `/counts` `/pending` `/active` `/flagged` `/rejected` `/closed` `/deleted` `/:id` · `PATCH /:id/approve` `/reject` `/flag` `/reinstate` `/close` `/soft-delete` `/restore` · `DELETE /:id` (admin only) |
@@ -229,9 +236,13 @@ Live updates use Socket.IO on the same server, over WebSocket only (`/socket.io`
 | `progress` | to everyone watching that campaign | `{ slug, status }` with `amountRaised`, `participantCount` or `items`, depending on the type |
 | `notifications` | to that user only | `{ unread, total, newest }`: how many are unread, how many there are, and the ID of the newest one |
 
-The campaign lists accept `type`, `category`, `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
+The campaign lists accept `type`, `category`, `tags` (one tag), `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
 
-`/campaign/nearby` needs `lng` and `lat`, and accepts `radius` in km (1 to 200, default 25), `type` and `category`. It returns at most the 100 nearest active campaigns, each with its `distance` in km, and `total` counts all of them.
+`/campaign/nearby` needs `lng` and `lat`, and accepts `radius` in km (1 to 200, default 25), `type`, `category` and `tags`. It returns at most the 100 nearest active campaigns, each with its `distance` in km, and `total` counts all of them.
+
+`/campaign/tags` lists the 50 most used tags of public campaigns, each with its number of `campaigns`.
+
+`/ai/suggest-tags` returns `{ category, tags }`. The category is `null` when the answer was not usable. It answers `429` after 20 questions by one person in a day (Indian time), and `503` when Gemini can't be asked.
 
 The user list accepts `search` (part of a name or email), `role`, `state` (`active` or `deactivated`), `sort`, `page` and `limit`.
 
@@ -245,6 +256,7 @@ The user list accepts `search` (part of a name or email), `role`, `state` (`acti
 - A MongoDB database. Atlas works out of the box; a local MongoDB must run as a **replica set**, because payments, pledges, joining and managing users use transactions
 - Razorpay **test-mode** API keys (the key ID is needed by both backend and frontend)
 - A Mailtrap sandbox inbox for password-reset emails
+- Optional: a [Google Gemini API key](https://aistudio.google.com/apikey) for the AI suggestions
 
 ### 1. Clone
 
@@ -299,7 +311,16 @@ EMAIL_PASSWORD=
 RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
+
+# Google Gemini (optional). Without a key, the Suggest button is hidden
+GEMINI_API_KEY=
+# gemini-3.5-flash-lite when empty
+GEMINI_MODEL=
+# Suggestions each person can ask for in a day (20 when empty)
+AI_DAILY_LIMIT=
 ```
+
+> Google doesn't offer Gemini's free plan to every project. If yours is refused, the log says so, and the key needs billing. On the free plan, Google may use what is sent to improve its products, and people may read it. Campaign texts are written to be published, and the form says where they go. Anything private needs the paid plan.
 
 ### 3. Frontend
 
@@ -332,9 +353,9 @@ npm test                             # or one file: npm test -- lifecycle
 npm run lint
 ```
 
-The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
+The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they never contact Google or Razorpay. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Fifty-four browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Sixty browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -356,6 +377,8 @@ Run these in `backend/`. They use the database in `config.env`.
 - **Check the totals:** `node scripts/reconcile.js` compares every campaign's totals with its actual donations, participants and pledges, and only reports. Add `--fix` to correct them.
 - **Data from older versions:** `node scripts/repairData.js` finds full image addresses, text saved as `&lt;`, missing campaign addresses, and pledges and places still held by deactivated accounts, and only reports. Add `--fix` to correct them.
 - **Unused images:** `node scripts/cleanImages.js` finds uploaded images that no campaign and no person uses, and only reports. Images of deleted campaigns and of the last 24 hours are kept. Add `--fix` to delete the unused ones for good.
+
+`node scripts/checkSuggestions.js` asks Gemini about 20 made-up campaigns and counts how many categories are right. It needs your `GEMINI_API_KEY`, but no database. Run it after changing the model or the instructions.
 
 `node scripts/testVerification.js` checks how campaigns get their addresses (slugs). It is the same as `npm test -- slugs`, so it uses a temporary database and never yours.
 
@@ -381,7 +404,8 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Stored notifications, deleted by their owner or after 90 days
 - [x] Live progress and notifications with Socket.IO
 - [ ] Gemini Vision trust scorer
-- [ ] Auto-tagger and personalized feed
+- [x] Tags, and suggestions by Gemini with a daily limit
+- [ ] Personalized feed
 - [x] Statistics for the home page and the admin panel
 - [ ] API documentation
 
@@ -411,6 +435,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Browser tests for the main journeys
 - [x] Nearby-campaign map discovery
 - [x] Live stats on the landing page and in the admin panel
+- [x] Tags with a filter, and a Suggest button in the campaign form
 
 ### Deployment
 
@@ -420,7 +445,7 @@ Run these in `backend/`. They use the database in `config.env`.
 
 ## Roadmap
 
-1. Add the AI features in this order: auto-tagger, trust scorer, personalized feed.
+1. Add the remaining AI features in this order: trust scorer, personalized feed.
 2. Deploy, and publish API documentation.
 
 ## Contributing
