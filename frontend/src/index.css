@@ -2612,6 +2612,32 @@ span.nearby-marker,
     gap: 0.625rem;
 }
 
+.suggestions-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+}
+
+.suggestions-label {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+}
+
+/* Next to the buttons, and in line with the first row of them */
+@media (min-width: 640px) {
+    .suggestions-row {
+        flex-direction: row;
+        gap: 0.75rem;
+    }
+
+    .suggestions-label {
+        flex: none;
+        width: 4rem;
+        line-height: 1.75rem;
+    }
+}
+
 .suggestions-ask {
     display: flex;
     flex-wrap: wrap;

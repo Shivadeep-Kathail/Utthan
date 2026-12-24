@@ -7,8 +7,8 @@ import {
 
 const suggestButton = (page) =>
   page.getByRole('button', { name: 'Suggest category and tags' });
-const suggestion = (page, name) =>
-  page.getByRole('group', { name: 'Suggestions' }).getByRole('button', { name });
+const suggestedCategory = (page) => page.getByRole('group', { name: 'Suggested category' });
+const suggestedTags = (page) => page.getByRole('group', { name: 'Suggested tags' });
 const addedTags = (page) =>
   page.getByRole('list', { name: 'Added tags' }).getByRole('listitem');
 const tagField = (page) => page.getByLabel('Tags (optional)');
@@ -36,12 +36,18 @@ test('the AI suggests a category and tags, and the creator chooses', async ({ op
   await expect(category).toContainText('Education');
   await expect(addedTags(page)).toHaveCount(0);
 
-  await suggestion(page, 'Environment').click();
+  // It is clear which one is the category, and which ones are tags
+  await expect(suggestedCategory(page)).toContainText('Category');
+  await expect(suggestedCategory(page).getByRole('button')).toHaveText(['Environment']);
+  await expect(suggestedTags(page)).toContainText('Tags');
+  await expect(suggestedTags(page).getByRole('button')).toHaveText(['#river-clean-up', '#volunteers']);
+
+  await suggestedCategory(page).getByRole('button', { name: 'Environment' }).click();
   await expect(category).toContainText('Environment');
-  await suggestion(page, '#river-clean-up').click();
-  await suggestion(page, '#volunteers').click();
+  await suggestedTags(page).getByRole('button', { name: '#river-clean-up' }).click();
+  await suggestedTags(page).getByRole('button', { name: '#volunteers' }).click();
   await expect(addedTags(page)).toHaveText(['#river-clean-up', '#volunteers']);
-  await suggestion(page, '#volunteers').click();
+  await suggestedTags(page).getByRole('button', { name: '#volunteers' }).click();
   await expect(addedTags(page)).toHaveText(['#river-clean-up']);
 
   // Still in the field when the form is sent, and saved all the same
@@ -89,13 +95,17 @@ test('the form works without the AI', async ({ openAs }) => {
   await suggestButton(page).click();
   await expect(page.getByText(message)).toBeVisible();
 
-  await page.unrouteAll();
-  await answer('suggest-tags', 200, {
-    status: 'success', data: { suggestions: { category: null, tags: [] } },
-  });
-  await suggestButton(page).click();
+  // Only one of the two, or neither
+  for (const [category, tags] of [['environment', []], [null, ['benches']], [null, []]]) {
+    await page.unrouteAll();
+    await answer('suggest-tags', 200, {
+      status: 'success', data: { suggestions: { category, tags } },
+    });
+    await suggestButton(page).click();
+    await expect(suggestedCategory(page)).toHaveCount(category ? 1 : 0);
+    await expect(suggestedTags(page)).toHaveCount(tags.length);
+  }
   await expect(page.getByText('There are no suggestions for this text')).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Suggestions' })).toHaveCount(0);
 
   await page.unrouteAll();
   await page.route(`${API}/ai/suggest-tags`, (route) => route.abort());
@@ -121,7 +131,7 @@ test('a slow suggestion is asked for only once', async ({ openAs }) => {
   await suggestButton(page).dblclick();
   await expect(suggestButton(page)).toBeDisabled();
   answer();
-  await expect(suggestion(page, 'Environment')).toBeVisible();
+  await expect(suggestedCategory(page)).toBeVisible();
   expect(asked).toBe(1);
 });
 

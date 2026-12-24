@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Check, Plus, Sparkles } from 'lucide-react';
 import { getAiStatus, suggestTags } from '@/api/ai.api';
 import { Button } from '@/components/ui/button';
@@ -94,16 +94,19 @@ export function CampaignSuggestions({
         {message}
       </p>
 
-      {suggestions && !isEmpty && (
-        <div role="group" aria-label="Suggestions" className="suggestions-list">
-          {suggestions.category && (
-            <Suggestion
-              isUsed={category === suggestions.category}
-              onClick={() => onCategory(suggestions.category)}
-            >
-              {formatLabel(suggestions.category)}
-            </Suggestion>
-          )}
+      {suggestions?.category && (
+        <SuggestionRow label="Category">
+          <Suggestion
+            isUsed={category === suggestions.category}
+            onClick={() => onCategory(suggestions.category)}
+          >
+            {formatLabel(suggestions.category)}
+          </Suggestion>
+        </SuggestionRow>
+      )}
+
+      {suggestions?.tags.length > 0 && (
+        <SuggestionRow label="Tags">
           {suggestions.tags.map((tag) => (
             <Suggestion
               key={tag}
@@ -114,8 +117,22 @@ export function CampaignSuggestions({
               #{tag}
             </Suggestion>
           ))}
-        </div>
+        </SuggestionRow>
       )}
+    </div>
+  );
+}
+
+/** What is suggested for one field, with the name of that field. */
+function SuggestionRow({ label, children }) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} className="suggestions-row">
+      <p id={id} className="suggestions-label">
+        <span className="sr-only">Suggested </span>
+        {label}
+      </p>
+      <div className="suggestions-list">{children}</div>
     </div>
   );
 }
