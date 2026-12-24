@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Campaign = require('../models/campaignModel');
 const Donation = require('../models/donationModel');
+const { DRIVE } = require('../utils/needs');
 const { closeIfComplete } = require('./campaignLifecycle');
 const live = require('./live');
 const notifications = require('./notifications');
@@ -31,6 +32,16 @@ exports.isSignatureValid = (text, signature, secret) => {
     crypto.timingSafeEqual(expected, received)
   );
 };
+
+/**
+ * Did this amount reach the money goal of a drive that goes on, because it
+ * still needs something else? The campaign's total already has it.
+ */
+const completesMoney = ({ type, status, amountRaised, amountNeeded }, amount) =>
+  type === DRIVE &&
+  status === 'active' &&
+  amountRaised >= amountNeeded &&
+  amountRaised - amount < amountNeeded;
 
 /**
  * Record that the money of an order arrived.
@@ -64,14 +75,23 @@ exports.capture = async (orderId, paymentId) => {
       };
     }
 
-    // updatedAt stays as it is: it tells moderators when the content changed
-    await Campaign.updateOne(
+    // updatedAt stays as it is: it tells moderators when the content changed.
+    // Returns null when the campaign was erased
+    const campaign = await Campaign.findOneAndUpdate(
       { _id: donation.campaign },
       { $inc: { amountRaised: donation.amount } },
-      { session, timestamps: false },
+      { session, timestamps: false, returnDocument: 'after' },
     );
     const closed = await closeIfComplete(donation.campaign, session);
-    return { donation, isNew: true, closed };
+    return {
+      donation,
+      isNew: true,
+      closed,
+      partReached:
+        !closed && campaign && completesMoney(campaign, donation.amount)
+          ? campaign
+          : null,
+    };
   });
 
   if (capture.isNew) {
@@ -79,6 +99,9 @@ exports.capture = async (orderId, paymentId) => {
     await notifications.donationCaptured(capture.donation);
   }
   if (capture.closed) await notifications.goalReached(capture.closed);
+  if (capture.partReached) {
+    await notifications.partReached(capture.partReached, 'money');
+  }
   return capture.donation;
 };
 

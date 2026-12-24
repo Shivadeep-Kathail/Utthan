@@ -6,6 +6,7 @@ const { canSee, notFound } = require('../services/campaignAccess');
 const live = require('../services/live');
 const notifications = require('../services/notifications');
 const { requireActive } = require('../services/promises');
+const { DRIVE, asksFor } = require('../utils/needs');
 const withCampaign = require('../utils/withCampaign');
 
 const hasJoined = async (campaign, user, session = null) =>
@@ -42,9 +43,9 @@ const findToLeave = async (slug, user, session) => {
 };
 
 const requireParticipation = (campaign) => {
-  if (campaign.type !== 'participation') {
+  if (!asksFor(campaign, 'people')) {
     throw new AppError(
-      'You can only join or leave participation campaigns.',
+      'You can only join or leave campaigns that look for participants.',
       400,
     );
   }
@@ -116,7 +117,13 @@ exports.joinCampaign = async (req, res, next) => {
   const { campaign, participant, isGoalReached } = result;
   live.campaignChanged(campaign._id);
   await notifications.participantJoined(campaign, req.user);
-  if (isGoalReached) await notifications.goalReached(campaign);
+  if (isGoalReached) {
+    if (campaign.type === DRIVE) {
+      await notifications.partReached(campaign, 'people');
+    } else {
+      await notifications.goalReached(campaign);
+    }
+  }
 
   res.status(201).json({
     status: 'success',

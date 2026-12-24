@@ -13,6 +13,7 @@ const Participation = require('../models/participationModel');
 const User = require('../models/userModel');
 const formatRupees = require('../utils/formatRupees');
 const safely = require('../utils/safely');
+const { DRIVE } = require('../utils/needs');
 const { describeItem } = require('../utils/units');
 const live = require('./live');
 
@@ -96,24 +97,33 @@ const describeModeration = (action, campaign, reason) => ({
   ...MODERATION[action](campaign, reason),
 });
 
+const tellParticipants = async (campaign, text) => {
+  const joined = await Participation.find({ campaign: campaign._id }).lean();
+  return joined.map(({ participant }) => ({
+    recipient: participant,
+    type: 'joined-campaign-closed',
+    title: 'A campaign you joined was closed',
+    text,
+    link: pageOf(campaign),
+  }));
+};
+
 /** A moderator changed a campaign. Closing one also affects participants. */
 exports.campaignModerated = notifier(async (action, campaign, reason) => {
-  const joined =
+  const toParticipants =
     action === 'close'
-      ? await Participation.find({ campaign: campaign._id }).lean()
+      ? await tellParticipants(
+          campaign,
+          `A moderator closed "${campaign.title}".`,
+        )
       : [];
-
-  return [
-    describeModeration(action, campaign, reason),
-    ...joined.map(({ participant }) => ({
-      recipient: participant,
-      type: 'joined-campaign-closed',
-      title: 'A campaign you joined was closed',
-      text: `A moderator closed "${campaign.title}".`,
-      link: pageOf(campaign),
-    })),
-  ];
+  return [describeModeration(action, campaign, reason), ...toParticipants];
 });
+
+/** The creator ended their own campaign, so only the others are told. */
+exports.campaignEnded = notifier((campaign) =>
+  tellParticipants(campaign, `The organizer ended "${campaign.title}".`),
+);
 
 /** Campaigns were hidden because their creator's account was deactivated. */
 exports.campaignsFlagged = notifier(async (campaigns, reason) =>
@@ -127,16 +137,33 @@ const GOAL_TEXTS = {
     `"${title}" has received everything it needed and is now closed.`,
   participation: ({ title, participantGoal }) =>
     `All ${participantGoal} places in "${title}" are taken.`,
+  [DRIVE]: ({ title }) =>
+    `"${title}" has received everything it needed and is now closed.`,
 };
 
+const describeGoal = (campaign, text) => ({
+  recipient: campaign.creator?._id ?? campaign.creator,
+  type: 'goal-reached',
+  title: 'Goal reached',
+  text,
+  link: pageOf(campaign),
+});
+
 exports.goalReached = notifier(async (campaign) => [
-  {
-    recipient: campaign.creator?._id ?? campaign.creator,
-    type: 'goal-reached',
-    title: 'Goal reached',
-    text: GOAL_TEXTS[campaign.type](campaign),
-    link: pageOf(campaign),
-  },
+  describeGoal(campaign, GOAL_TEXTS[campaign.type](campaign)),
+]);
+
+const PART_TEXTS = {
+  money: ({ title, amountNeeded }) =>
+    `"${title}" has raised its goal of ${formatRupees(amountNeeded)}. It stays open for everything else it needs.`,
+  goods: ({ title }) =>
+    `"${title}" has received all the goods it needed. It stays open for everything else it needs.`,
+  people: GOAL_TEXTS.participation,
+};
+
+/** A community drive has enough 'money', 'goods' or 'people', and goes on. */
+exports.partReached = notifier(async (campaign, need) => [
+  describeGoal(campaign, PART_TEXTS[need](campaign)),
 ]);
 
 /** The money of a donation arrived. */

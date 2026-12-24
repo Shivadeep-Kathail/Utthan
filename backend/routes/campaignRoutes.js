@@ -51,6 +51,7 @@ router.get(
 );
 
 // Campaign Management Routes
+router.patch('/:slug/end', auth.protect, campaignController.endCampaign);
 router
   .route('/:slug')
   .get(auth.optionalAuth, campaignController.getCampaign)

@@ -18,6 +18,8 @@ const readInteger = (value, fallback, max) => {
  * database unless the endpoint lists it. Anything else is ignored:
  *
  *   filter  exact matches, e.g. ?type=fundraising
+ *   convert for a filter that means more than an exact match: a function that
+ *           turns its value into database conditions, e.g. { type: whereType }
  *   range   comparisons, e.g. ?amountNeeded[gte]=5000
  *   sort    e.g. ?sort=-createdAt,title
  *   fields  e.g. ?fields=title,slug. All listed fields are returned by default
@@ -29,7 +31,14 @@ class ApiFeatures {
   constructor(query, queryString, allowed = {}) {
     this.query = query;
     this.queryString = queryString;
-    this.allowed = { filter: [], range: [], sort: [], fields: [], ...allowed };
+    this.allowed = {
+      filter: [],
+      convert: {},
+      range: [],
+      sort: [],
+      fields: [],
+      ...allowed,
+    };
   }
 
   filter() {
@@ -37,7 +46,9 @@ class ApiFeatures {
 
     this.allowed.filter.forEach((field) => {
       const value = this.queryString[field];
-      if (isText(value)) conditions.push({ [field]: value });
+      if (!isText(value)) return;
+      const convert = this.allowed.convert[field];
+      conditions.push(convert ? convert(value) : { [field]: value });
     });
 
     this.allowed.range.forEach((field) => {

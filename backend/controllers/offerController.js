@@ -4,6 +4,7 @@ const nearby = require('../services/nearbyCampaigns');
 const offers = require('../services/offers');
 const AppError = require('../utils/appError');
 const { NAME } = require('../utils/maxLength');
+const { asksFor, whereAsksFor } = require('../utils/needs');
 const { UNITS } = require('../utils/units');
 
 const MIN_TEXT = 3;
@@ -121,36 +122,67 @@ const readItems = (value = []) => {
 };
 
 const isOpen = {
-  fundraising: ({ amountRaised, amountNeeded }) => amountRaised < amountNeeded,
-  participation: ({ participantCount, participantGoal }) =>
+  money: ({ amountRaised, amountNeeded }) => amountRaised < amountNeeded,
+  people: ({ participantCount, participantGoal }) =>
     !participantGoal || participantCount < participantGoal,
 };
 
-/** The nearest campaigns of another type that this person can still join. */
-const findOthers = async (type, place, user) => {
+/** Can this campaign use the 'money' or 'people' that is offered? */
+const canUse = (campaign, need) =>
+  asksFor(campaign, need) && isOpen[need](campaign);
+
+/** The nearest campaigns that can use the 'money' or 'people' offered. */
+const findOthers = async (need, place, user) => {
   const { results } = await nearby.find(place, CARD_FIELDS, {
-    type,
+    ...whereAsksFor(need),
     ...(user && { creator: { $ne: user._id } }),
   });
-  return results
-    .filter(({ campaign }) => isOpen[type](campaign))
-    .slice(0, MAX_OTHERS)
-    .map(toCard);
+  return results.filter(({ campaign }) => canUse(campaign, need));
+};
+
+/**
+ * A community drive can use several things that somebody offers. It is listed
+ * once, where it comes first, and `alsoTakes` says what else it can use.
+ */
+const listOnce = (offered) => {
+  const listed = new Set();
+  const isNew = ({ campaign }) => !listed.has(campaign._id.toString());
+  return (matches, max, needs) => {
+    const chosen = matches.filter(isNew).slice(0, max);
+    chosen.forEach(({ campaign }) => listed.add(campaign._id.toString()));
+    return chosen.map((match) => {
+      const alsoTakes = offered.filter(
+        (need) => needs.includes(need) && canUse(match.campaign, need),
+      );
+      return {
+        ...match,
+        card: {
+          ...toCard(match),
+          ...(alsoTakes.length > 0 && { alsoTakes }),
+        },
+      };
+    });
+  };
 };
 
 /** Who needs these things? Without the AI, so it can be asked again freely. */
 exports.findMatches = async (req, res) => {
   const body = req.body ?? {};
   const place = readPlace(body);
-  const items = readItems(body.items);
+  const offeredItems = readItems(body.items);
 
   const [wanted, fundraisers, events] = await Promise.all([
     offers.findWanted(everywhere(place), req.user, CARD_FIELDS),
-    body.money === true ? findOthers('fundraising', place, req.user) : [],
-    body.time === true ? findOthers('participation', place, req.user) : [],
+    body.money === true ? findOthers('money', place, req.user) : [],
+    body.time === true ? findOthers('people', place, req.user) : [],
   ]);
-  const matches = offers.match(items, wanted);
+  const matches = offers.match(offeredItems, wanted);
   const near = matches.filter(({ distance }) => distance <= place.radius);
+
+  const take = listOnce([
+    ...(body.money === true ? ['money'] : []),
+    ...(body.time === true ? ['people'] : []),
+  ]);
 
   res.status(200).json({
     status: 'success',
@@ -158,12 +190,13 @@ exports.findMatches = async (req, res) => {
       total: near.length,
       // With the ones that are further away
       totalEverywhere: matches.length,
-      goods: near.slice(0, MAX_CAMPAIGNS).map((match) => ({
-        campaign: toCard(match),
-        items: match.items,
-      })),
-      fundraisers,
-      events,
+      goods: take(near, MAX_CAMPAIGNS, ['money', 'people']).map(
+        ({ card, items }) => ({ campaign: card, items }),
+      ),
+      fundraisers: take(fundraisers, MAX_OTHERS, ['people']).map(
+        ({ card }) => card,
+      ),
+      events: take(events, MAX_OTHERS, []).map(({ card }) => card),
       wanted: offers.listNames(wanted),
     },
   });

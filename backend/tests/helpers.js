@@ -193,6 +193,12 @@ const campaignBody = (fields = {}) => {
     ...(type === 'fundraising' && { amountNeeded: 1000, payoutDetails: UPI }),
     ...(type === 'participation' && { participantGoal: 10 }),
     ...(type === 'goods-donation' && { items: [{ name: 'Rice', needed: 10 }] }),
+    ...(type === 'community-drive' && {
+      amountNeeded: 1000,
+      payoutDetails: UPI,
+      participantGoal: 10,
+      items: [{ name: 'Rice', needed: 10, unit: 'kg' }],
+    }),
     ...fields,
   };
 };

@@ -3,7 +3,8 @@
  *
  *   pending  → active (approve), rejected (reject)
  *   active   → flagged (flag, or the creator's account was deactivated),
- *              closed (close, or goal reached), pending (creator edit)
+ *              closed (close, ended by the creator, or goal reached),
+ *              pending (creator edit)
  *   flagged  → active (reinstate), rejected (reject)
  *   rejected → pending (creator edit)
  *   any      → deleted (delete) → pending (restore), erased (purge)
@@ -23,6 +24,7 @@ const Donation = require('../models/donationModel');
 const Participation = require('../models/participationModel');
 const User = require('../models/userModel');
 const AppError = require('../utils/appError');
+const { DRIVE } = require('../utils/needs');
 const live = require('./live');
 const notifications = require('./notifications');
 
@@ -97,25 +99,32 @@ const updateIfUnchanged = async (
   return campaign;
 };
 
-// Has the campaign received everything it asked for? A participation campaign
+const HAS_ALL_MONEY = { $gte: ['$amountRaised', '$amountNeeded'] };
+const HAS_ALL_GOODS = {
+  $allElementsTrue: {
+    $map: {
+      input: '$items',
+      in: { $gte: ['$$this.received', '$$this.needed'] },
+    },
+  },
+};
+
+// Has the campaign received everything it asked for? One that looks for people
 // is never complete: when it is full, someone can still leave.
 const IS_COMPLETE = {
   $or: [
-    {
-      type: 'fundraising',
-      $expr: { $gte: ['$amountRaised', '$amountNeeded'] },
-    },
+    { type: 'fundraising', $expr: HAS_ALL_MONEY },
     {
       type: 'goods-donation',
       'items.0': { $exists: true },
-      $expr: {
-        $allElementsTrue: {
-          $map: {
-            input: '$items',
-            in: { $gte: ['$$this.received', '$$this.needed'] },
-          },
-        },
-      },
+      $expr: HAS_ALL_GOODS,
+    },
+    {
+      type: DRIVE,
+      participantGoal: null,
+      amountNeeded: { $ne: null },
+      'items.0': { $exists: true },
+      $expr: { $and: [HAS_ALL_MONEY, HAS_ALL_GOODS] },
     },
   ],
 };
@@ -209,6 +218,25 @@ exports.moderate = async (action, id, userId, { reason, reviewedAt } = {}) => {
   await notifications.campaignModerated(action, updated, entry.reason);
   if (closed) await notifications.goalReached(closed);
   return closed ?? updated;
+};
+
+/**
+ * The creator ends their own campaign, for example after the event. Nobody can
+ * open it again. What was promised stays: open pledges can still be collected,
+ * and a payment that is on its way still counts.
+ */
+exports.end = async (campaign, userId) => {
+  if (campaign.status !== 'active') {
+    throw new AppError('Only active campaigns can be ended.', 409);
+  }
+  const ended = await updateIfUnchanged(
+    { _id: campaign._id, isDeleted: false, status: 'active' },
+    { status: 'closed' },
+    { action: 'close', from: 'active', to: 'closed', by: userId },
+  );
+  live.campaignChanged(ended._id);
+  await notifications.campaignEnded(ended);
+  return ended;
 };
 
 exports.softDelete = async (id, userId) => {

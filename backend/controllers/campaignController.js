@@ -8,6 +8,7 @@ const lifecycle = require('../services/campaignLifecycle');
 const nearby = require('../services/nearbyCampaigns');
 const { listItems } = require('../services/campaignProgress');
 const { countOpen } = require('../services/goodsPledges');
+const { DRIVE, asksFor, whereType } = require('../utils/needs');
 const { readTags } = require('../utils/tags');
 
 const { PUBLIC_STATUSES } = Campaign;
@@ -15,6 +16,7 @@ const { PUBLIC_STATUSES } = Campaign;
 const LIST_OPTIONS = {
   // ?tags= finds the campaigns that have this tag among theirs
   filter: ['type', 'category', 'tags', 'status'],
+  convert: { type: whereType },
   range: ['amountNeeded', 'amountRaised', 'participantGoal', 'createdAt'],
   sort: [
     'createdAt',
@@ -62,6 +64,7 @@ const TYPE_FIELDS = {
   fundraising: ['amountNeeded', 'payoutDetails'],
   participation: ['participantGoal'],
   'goods-donation': ['items'],
+  [DRIVE]: ['amountNeeded', 'payoutDetails', 'participantGoal', 'items'],
 };
 
 // Internal fields that must never be in a response to a creator or visitor
@@ -116,7 +119,11 @@ exports.createCampaign = async (req, res, next) => {
 
   if (data.tags !== undefined) data.tags = readTags(data.tags);
 
-  if (type === 'goods-donation') {
+  // A drive that doesn't collect goods can leave the items out
+  if (type === DRIVE && (data.items == null || data.items.length === 0)) {
+    delete data.items;
+  }
+  if (type === 'goods-donation' || data.items !== undefined) {
     if (!Array.isArray(data.items) || data.items.length === 0) {
       return next(new AppError('Please list at least one item.', 400));
     }
@@ -150,7 +157,7 @@ exports.getCampaign = async (req, res, next) => {
   if (!campaign || !canSee(campaign, req.user)) return next(notFound());
 
   const result = toPublicCampaign(campaign);
-  if (campaign.type === 'goods-donation') {
+  if (asksFor(campaign, 'goods')) {
     result.items = await listItems(campaign);
   }
 
@@ -175,7 +182,7 @@ exports.getMyCampaigns = async (req, res, next) => {
   const hasPayoutDetails = new Set(withPayoutDetails.map(String));
   const openPledges = await countOpen(
     campaigns
-      .filter(({ type }) => type === 'goods-donation')
+      .filter((campaign) => asksFor(campaign, 'goods'))
       .map(({ _id }) => _id),
   );
 
@@ -185,10 +192,10 @@ exports.getMyCampaigns = async (req, res, next) => {
     data: {
       campaigns: campaigns.map((campaign) => ({
         ...toCreatorCampaign(campaign),
-        ...(campaign.type === 'fundraising' && {
+        ...(asksFor(campaign, 'money') && {
           hasPayoutDetails: hasPayoutDetails.has(campaign._id.toString()),
         }),
-        ...(campaign.type === 'goods-donation' && {
+        ...(asksFor(campaign, 'goods') && {
           openPledges: openPledges.get(campaign._id.toString()) ?? 0,
         }),
       })),
@@ -221,7 +228,11 @@ exports.getNearbyCampaigns = async (req, res) => {
   const match = {};
   for (const field of ['type', 'category', 'tags']) {
     const value = req.query[field];
-    if (typeof value === 'string' && value !== '') match[field] = value;
+    if (typeof value !== 'string' || value === '') continue;
+    Object.assign(
+      match,
+      field === 'type' ? whereType(value) : { [field]: value },
+    );
   }
 
   const { results, total } = await nearby.find(
@@ -316,8 +327,8 @@ exports.updateCampaign = async (req, res, next) => {
   }
 
   const filteredBody = filterObject(req.body, ...EDITABLE_FIELDS);
-  // Only allow payoutDetails updates for fundraising campaigns
-  if (campaign.type !== 'fundraising') {
+  // Only campaigns that raise money are paid out
+  if (!asksFor(campaign, 'money')) {
     delete filteredBody.payoutDetails;
   }
   if (Object.keys(filteredBody).length === 0) {
@@ -403,6 +414,24 @@ exports.updateCampaign = async (req, res, next) => {
     status: 'success',
     data: {
       campaign: toCreatorCampaign(campaign),
+    },
+  });
+};
+
+/** The creator ends their own campaign. Moderators have a route of their own. */
+exports.endCampaign = async (req, res, next) => {
+  const campaign = await findVisible(req.params.slug, req.user);
+  if (!campaign.creator.equals(req.user.id)) {
+    return next(
+      new AppError('Only the campaign creator can end this campaign.', 403),
+    );
+  }
+
+  const ended = await lifecycle.end(campaign, req.user.id);
+  res.status(200).json({
+    status: 'success',
+    data: {
+      campaign: toPublicCampaign(ended),
     },
   });
 };

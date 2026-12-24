@@ -1,10 +1,12 @@
 const Campaign = require('../models/campaignModel');
 const AppError = require('../utils/appError');
 const ApiFeatures = require('../utils/apiFeatures');
+const { whereType } = require('../utils/needs');
 const lifecycle = require('../services/campaignLifecycle');
 
 const LIST_OPTIONS = {
   filter: ['type', 'category', 'tags', 'status'],
+  convert: { type: whereType },
   range: ['amountNeeded', 'createdAt'],
   sort: ['createdAt', 'updatedAt', 'title', 'status', 'type', 'category'],
   fields: [

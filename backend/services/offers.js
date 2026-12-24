@@ -13,6 +13,7 @@
  * instructions". So the AI can only point at items on our own list and repeat
  * words that are in the sentence. Nothing else it writes gets through.
  */
+const { whereAsksFor } = require('../utils/needs');
 const { UNITS } = require('../utils/units');
 const { countPledgedFor, toKey } = require('./campaignProgress');
 const gemini = require('./gemini');
@@ -27,7 +28,7 @@ exports.MAX_WANTED = MAX_WANTED;
 exports.MAX_QUANTITY = MAX_QUANTITY;
 
 /**
- * What goods campaigns around a place still need, the nearest first. Returns
+ * What campaigns that collect goods around a place still need, the nearest first. Returns
  * [{ campaign, distance, items: [{ name, unit, available }] }].
  *
  * Without what is already pledged, and without the campaigns of this person,
@@ -35,7 +36,7 @@ exports.MAX_QUANTITY = MAX_QUANTITY;
  */
 exports.findWanted = async (place, user, fields = ['items']) => {
   const { results } = await nearby.find(place, fields, {
-    type: 'goods-donation',
+    ...whereAsksFor('goods'),
     ...(user && { creator: { $ne: user._id } }),
   });
   const pledged = await countPledgedFor(

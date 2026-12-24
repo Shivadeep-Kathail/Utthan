@@ -86,7 +86,7 @@ stateDiagram-v2
     pending --> active: Admin or moderator approves
     pending --> rejected: Admin or moderator rejects
     active --> flagged: Flagged for review, or creator's account deactivated
-    active --> closed: Goal reached, or closed by admin or moderator
+    active --> closed: Goal reached, ended by its creator, or closed by admin or moderator
     active --> pending: Creator changes key details
     flagged --> active: Reinstated
     flagged --> rejected: Rejected
@@ -97,6 +97,8 @@ Only `active` campaigns accept donations, pledges and participants. The public c
 
 - Changing the title, description, category, tags or images of a live campaign sends it back to `pending`. Location and payout details can change without a new review. The history that moderators and admins see says who changed which fields, but never shows payout details.
 - On a `flagged` or `closed` campaign, the creator can only change the payout details.
+- Creators can end their own active campaign, and nobody can open it again. Open pledges can still be collected, and a payment that is on its way still counts. People who joined are told.
+- A campaign that looks for people never closes by itself, because someone can always leave again.
 - While a creator's account is deactivated, their campaigns can't be approved or reinstated.
 - When an account is deactivated or deleted, its open pledges are cancelled and its places in campaigns that haven't closed are free again. Recovering the account doesn't bring them back.
 - Pledged goods can be collected from the next day up to 90 days ahead. Until they are, the donor can cancel the pledge and the creator can release it.
@@ -135,7 +137,8 @@ sequenceDiagram
 ## Key design decisions
 
 - **One User model for everyone.** Donors and campaign creators are the same account. Relationships live on `Campaign.creator` and `Donation.donor`, so someone is a "fundraiser" or a "donor" purely by activity, not by a stored label.
-- **One Campaign model, three types.** A `type` field (`fundraising`, `participation`, `goods-donation`) switches which fields are required (`amountNeeded`, `participantGoal` or `items`), and virtual fields expose progress for each type.
+- **One Campaign model, four types.** A `type` field switches which goals are required: `amountNeeded` for `fundraising`, `participantGoal` for `participation`, `items` for `goods-donation`, and at least two of them for a `community-drive`. Virtual fields expose the progress of each part. No code asks for the type to find out what a campaign needs. It asks [utils/needs.js](backend/utils/needs.js), so payments, pledges and joining follow the same rules in a drive as everywhere else.
+- **The parts of a community drive don't stop each other.** When its money goal is reached, donations stop, but people can still pledge and join. It closes by itself only when it asks for money and goods and has all of both. Each of these changes writes to the campaign in its transaction, so when the last payment and the last item arrive at the same moment, it closes exactly once.
 - **Idempotent, signature-verified payments.** Razorpay signatures are checked with HMAC on both confirmation paths, the webhook verifies the raw request body, and one atomic step per donation prevents double-counting.
 - **Cookie-based auth.** The JWT is issued as an httpOnly cookie (`Secure` in production). The React client never reads, stores or forwards the token, which removes the usual XSS token-theft path. Signup ignores any client-supplied role, and changing a password invalidates older tokens. The token is never part of a response body.
 - **Composable RBAC.** `protect` and `requireRole(...)` middleware compose per route, so permissions are declared where the route is defined instead of being scattered through controllers.
@@ -215,7 +218,7 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Area | Base path | Endpoints |
 | --- | --- | --- |
 | Users | `/users` | `POST /signup` `/login` `/logout` `/forgotPassword` · `PATCH /resetPassword/:token` · `GET /me` · `PATCH /updateMe` `/updatePassword` · `DELETE /deleteMe` |
-| Campaigns | `/campaign` | `GET /` (public) · `GET /nearby` (public) · `GET /tags` (public) · `POST /` · `GET /my-campaigns` · `GET /my-participations` · `GET /:slug` (public when active or closed) · `PATCH /:slug` · `DELETE /:slug` |
+| Campaigns | `/campaign` | `GET /` (public) · `GET /nearby` (public) · `GET /tags` (public) · `POST /` · `GET /my-campaigns` · `GET /my-participations` · `GET /:slug` (public when active or closed) · `PATCH /:slug` · `PATCH /:slug/end` (creator) · `DELETE /:slug` |
 | Campaign sub-resources | `/campaign/:slug` | `POST /join` · `DELETE /leave` · `GET /participation` (am I joined?) · `GET /participants` (creator or admin) · `GET /donations` (creator or admin) · `GET /payout-details` (creator or admin) |
 | Donations | `/donations` | `GET /me` · `GET /:id` · `GET /admin` (admin, moderator) |
 | Payments | `/payments` | `POST /create-order` · `POST /verify-payment` |
@@ -238,7 +241,7 @@ Live updates use Socket.IO on the same server, over WebSocket only (`/socket.io`
 | `progress` | to everyone watching that campaign | `{ slug, status }` with `amountRaised`, `participantCount` or `items`, depending on the type |
 | `notifications` | to that user only | `{ unread, total, newest }`: how many are unread, how many there are, and the ID of the newest one |
 
-The campaign lists accept `type`, `category`, `tags` (one tag), `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
+The campaign lists accept `type`, `category`, `tags` (one tag), `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. `type` finds campaigns by what they need: `goods-donation` also finds the community drives that collect goods, and so on. `community-drive` finds only drives. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
 
 `/campaign/nearby` needs `lng` and `lat`, and accepts `radius` in km (1 to 200, default 25), `type`, `category` and `tags`. It returns at most the 100 nearest active campaigns, each with its `distance` in km, and `total` counts all of them.
 
@@ -248,7 +251,7 @@ The campaign lists accept `type`, `category`, `tags` (one tag), `status`, `sort`
 
 `/offers/read` needs `text` (3 to 300 characters), `lng` and `lat`. It returns the `offer`: `items`, each with the `words` for it, a `quantity`, a `unit` and the names on campaigns' lists it is `wanted` as, then `money` (`{ amount }` or `null`) and `time`. A quantity, unit or amount is `null` when it isn't clear. It answers `503` when Gemini can't be asked, and `429` after 5 questions in 15 minutes or 100 in a day by visitors without a login. People with a login have the same 20 a day as for `/ai/suggest-tags`, together.
 
-`/offers/matches` needs `lng` and `lat`, and accepts `radius`, `items` (each with `wanted`, and a `quantity` and `unit` if they are known), `money` and `time`. It returns up to 30 `goods` campaigns with what to pledge to each, `total` and `totalEverywhere` (within 200 km), up to six `fundraisers` and `events`, and everything `wanted` within 200 km. It never asks the AI.
+`/offers/matches` needs `lng` and `lat`, and accepts `radius`, `items` (each with `wanted`, and a `quantity` and `unit` if they are known), `money` and `time`. It returns up to 30 `goods` campaigns with what to pledge to each, `total` and `totalEverywhere` (within 200 km), up to six `fundraisers` and `events`, and everything `wanted` within 200 km. A community drive is listed once, and `alsoTakes` says what else of the offer it can use: `money`, `people` or both. It never asks the AI.
 
 The user list accepts `search` (part of a name or email), `role`, `state` (`active` or `deactivated`), `sort`, `page` and `limit`.
 

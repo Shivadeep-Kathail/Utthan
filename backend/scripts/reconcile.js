@@ -14,44 +14,52 @@ const Donation = require('../models/donationModel');
 const GoodsDonation = require('../models/GoodsDonationModel');
 const Participation = require('../models/participationModel');
 const { closeIfComplete } = require('../services/campaignLifecycle');
+const { listNeeds } = require('../utils/needs');
 
 const toKey = (name) => name.trim().toLowerCase();
 
-/** What the records of one campaign add up to, as { field: total }. */
-const countRecords = async (campaign, session) => {
-  const { _id, type } = campaign;
-
-  if (type === 'participation') {
-    return {
-      participantCount: await Participation.countDocuments({
-        campaign: _id,
-      }).session(session),
-    };
-  }
-
-  if (type === 'goods-donation') {
-    const pledges = await GoodsDonation.find({
-      campaign: _id,
-      status: 'collected',
-    }).session(session);
-    const collected = new Map();
-    for (const { item, quantity } of pledges.flatMap((p) => p.items)) {
-      collected.set(toKey(item), (collected.get(toKey(item)) ?? 0) + quantity);
-    }
-    const totals = {};
-    campaign.items.forEach(({ name }, index) => {
-      totals[`items.${index}.received`] = collected.get(toKey(name)) ?? 0;
-      // If an old campaign lists a name twice, only the first one counts
-      collected.delete(toKey(name));
-    });
-    return totals;
-  }
-
+const countMoney = async ({ _id }, session) => {
   const [paid] = await Donation.aggregate([
     { $match: { campaign: _id, status: 'captured' } },
     { $group: { _id: null, total: { $sum: '$amount' } } },
   ]).session(session);
   return { amountRaised: paid?.total ?? 0 };
+};
+
+const countPeople = async ({ _id }, session) => ({
+  participantCount: await Participation.countDocuments({
+    campaign: _id,
+  }).session(session),
+});
+
+const countGoods = async ({ _id, items }, session) => {
+  const pledges = await GoodsDonation.find({
+    campaign: _id,
+    status: 'collected',
+  }).session(session);
+  const collected = new Map();
+  for (const { item, quantity } of pledges.flatMap((p) => p.items)) {
+    collected.set(toKey(item), (collected.get(toKey(item)) ?? 0) + quantity);
+  }
+  const totals = {};
+  items.forEach(({ name }, index) => {
+    totals[`items.${index}.received`] = collected.get(toKey(name)) ?? 0;
+    // If an old campaign lists a name twice, only the first one counts
+    collected.delete(toKey(name));
+  });
+  return totals;
+};
+
+const COUNT = { money: countMoney, goods: countGoods, people: countPeople };
+
+/** What the records of one campaign add up to, as { field: total }. */
+const countRecords = async (campaign, session) => {
+  const totals = {};
+  // One after the other: a transaction can't do two things at once
+  for (const need of listNeeds(campaign)) {
+    Object.assign(totals, await COUNT[need](campaign, session));
+  }
+  return totals;
 };
 
 const labelOf = (campaign, field) => {

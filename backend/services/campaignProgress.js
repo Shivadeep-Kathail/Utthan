@@ -3,6 +3,7 @@
  */
 const Campaign = require('../models/campaignModel');
 const GoodsDonation = require('../models/GoodsDonationModel');
+const { asksFor } = require('../utils/needs');
 
 /** Items are compared by this, so "Rice" and "rice " are the same. */
 const toKey = (name) => name.trim().toLowerCase();
@@ -81,12 +82,12 @@ exports.read = async (campaignId) => {
   const campaign = await findPublic({ _id: campaignId });
   if (!campaign) return null;
 
-  const { slug, status, type, amountRaised, participantCount } = campaign;
+  const { slug, status, amountRaised, participantCount } = campaign;
   return {
     slug,
     status,
-    ...(type === 'fundraising' && { amountRaised }),
-    ...(type === 'participation' && { participantCount }),
-    ...(type === 'goods-donation' && { items: await listItems(campaign) }),
+    ...(asksFor(campaign, 'money') && { amountRaised }),
+    ...(asksFor(campaign, 'people') && { participantCount }),
+    ...(asksFor(campaign, 'goods') && { items: await listItems(campaign) }),
   };
 };

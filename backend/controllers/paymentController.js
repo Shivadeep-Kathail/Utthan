@@ -3,6 +3,7 @@ const razorpay = require('../config/razorpay.config');
 const Campaign = require('../models/campaignModel');
 const Donation = require('../models/donationModel');
 const AppError = require('../utils/appError');
+const { asksFor } = require('../utils/needs');
 const payments = require('../services/payments');
 const formatRupees = require('../utils/formatRupees');
 
@@ -42,7 +43,7 @@ exports.createOrder = async (req, res, next) => {
   if (!campaignDoc || campaignDoc.isDeleted) {
     return next(new AppError('Campaign not found.', 404));
   }
-  if (campaignDoc.type !== 'fundraising') {
+  if (!asksFor(campaignDoc, 'money')) {
     return next(
       new AppError('Campaign does not accept monetary donations.', 400),
     );

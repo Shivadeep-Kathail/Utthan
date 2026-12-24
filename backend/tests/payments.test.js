@@ -112,18 +112,26 @@ describe('every payment is counted exactly once', () => {
   test('if the total cannot be saved, the donation is not marked as paid', async () => {
     const campaign = await t.makeCampaign(creator);
     const order = await newOrder(campaign, 30);
-    const { updateOne, findByIdAndUpdate } = t.Campaign;
+    // Every way to change a campaign, whichever one is used
+    const { updateOne, findByIdAndUpdate, findOneAndUpdate } = t.Campaign;
     const fail = () => {
       throw new Error('The database went away');
     };
-    t.Campaign.updateOne = fail;
-    t.Campaign.findByIdAndUpdate = fail;
+    Object.assign(t.Campaign, {
+      updateOne: fail,
+      findByIdAndUpdate: fail,
+      findOneAndUpdate: fail,
+    });
     const logged = console.error;
     console.error = () => {};
     try {
       assert.equal((await t.paymentEvent('captured', order)).status, 500);
     } finally {
-      Object.assign(t.Campaign, { updateOne, findByIdAndUpdate });
+      Object.assign(t.Campaign, {
+        updateOne,
+        findByIdAndUpdate,
+        findOneAndUpdate,
+      });
       console.error = logged;
     }
     assert.equal((await donationFor(order)).status, 'created');

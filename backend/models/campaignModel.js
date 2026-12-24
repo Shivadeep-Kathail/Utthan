@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { isImageAddress } = require('../utils/images');
 const { ADDRESS, NAME, maxLength } = require('../utils/maxLength');
+const { DRIVE, asksFor, listNeeds } = require('../utils/needs');
 const { createSlug } = require('../utils/slug');
 const { isTag, MAX_LENGTH, MAX_TAGS } = require('../utils/tags');
 const { UNITS } = require('../utils/units');
@@ -102,7 +103,7 @@ const campaignSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['fundraising', 'participation', 'goods-donation'],
+      enum: ['fundraising', 'participation', 'goods-donation', DRIVE],
       default: 'fundraising',
     },
     amountNeeded: {
@@ -303,9 +304,9 @@ const campaignSchema = new mongoose.Schema(
       select: false,
       required: [
         function () {
-          return this.type === 'fundraising';
+          return asksFor(this, 'money');
         },
-        'Payout details are required for fundraising campaigns',
+        'Payout details are required for campaigns that raise money',
       ],
     },
   },
@@ -330,7 +331,19 @@ campaignSchema.pre('validate', function () {
   if (this.isModified('location')) this.location.type = 'Point';
 });
 
+// Its goals can't be changed afterwards, so this only matters for a new one
 campaignSchema.pre('validate', function () {
+  if (!this.isNew || this.type !== DRIVE || listNeeds(this).length >= 2) return;
+  this.invalidate(
+    'type',
+    'A community drive asks for at least two of these: money, goods and volunteers.',
+  );
+});
+
+campaignSchema.pre('validate', function () {
+  // Bank details are only kept when there will be money to pay out
+  if (this.isNew && !asksFor(this, 'money')) this.payoutDetails = undefined;
+
   // Skip if no payoutDetails or not fundraising
   if (!this.payoutDetails) return;
 
@@ -374,20 +387,20 @@ campaignSchema.pre('save', async function () {
 });
 
 campaignSchema.virtual('fundingProgress').get(function () {
-  if (this.type !== 'fundraising') return null;
+  if (!asksFor(this, 'money')) return null;
 
   return (this.amountRaised / this.amountNeeded) * 100;
 });
 
 campaignSchema.virtual('participationProgress').get(function () {
-  if (this.type !== 'participation') return null;
+  if (!asksFor(this, 'people')) return null;
 
   return (this.participantCount / this.participantGoal) * 100;
 });
 
 campaignSchema.virtual('goodsProgress').get(function () {
   // items is missing when a list asked for specific fields only
-  if (this.type !== 'goods-donation' || !this.items?.length) return null;
+  if (!asksFor(this, 'goods') || !this.items?.length) return null;
 
   const needed = this.items.reduce((sum, item) => sum + item.needed, 0);
   const received = this.items.reduce((sum, item) => sum + item.received, 0);

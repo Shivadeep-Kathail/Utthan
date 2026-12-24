@@ -15,6 +15,7 @@ const Campaign = require('../models/campaignModel');
 const GoodsDonation = require('../models/GoodsDonationModel');
 const AppError = require('../utils/appError');
 const { ADDRESS, getMessage } = require('../utils/maxLength');
+const { DRIVE, asksFor } = require('../utils/needs');
 const { withUnit } = require('../utils/units');
 const { closeIfComplete } = require('./campaignLifecycle');
 const { countPledged, toKey } = require('./campaignProgress');
@@ -139,9 +140,9 @@ exports.create = async (slug, donor, body) => {
     await requireActive(donor._id, session);
     const campaign = await findVisible(slug, donor, { session });
     requireOpen(campaign);
-    if (campaign.type !== 'goods-donation') {
+    if (!asksFor(campaign, 'goods')) {
       throw new AppError(
-        'Goods donations can only be made to goods-donation campaigns.',
+        'Goods can only be pledged to campaigns that collect them.',
         400,
       );
     }
@@ -302,6 +303,17 @@ exports.release = async (id, creatorId) => {
   return pledge;
 };
 
+/**
+ * Did these items complete the goods of a campaign? `campaign` already has
+ * them, so before that, at least one of them was still missing.
+ */
+const completesGoods = (campaign, collected) =>
+  campaign.items.every(({ received, needed }) => received >= needed) &&
+  collected.some(({ item, quantity }) => {
+    const wanted = findCampaignItem(campaign, item);
+    return wanted && wanted.received - quantity < wanted.needed;
+  });
+
 /** The creator picked the items up, so they count as received. */
 exports.collect = async (id, creatorId) => {
   const campaign = await findOwnCampaign(
@@ -323,11 +335,20 @@ exports.collect = async (id, creatorId) => {
         { session, timestamps: false },
       );
     }
-    return { pledge, closed: await closeIfComplete(campaign._id, session) };
+    const closed = await closeIfComplete(campaign._id, session);
+    // A drive goes on when it still needs something else than goods
+    const updated =
+      !closed && campaign.type === DRIVE
+        ? await Campaign.findById(campaign._id).session(session)
+        : null;
+    const isPartReached =
+      updated?.status === 'active' && completesGoods(updated, pledge.items);
+    return { pledge, closed, isPartReached };
   });
 
   live.campaignChanged(campaign._id);
   await notifications.pledgeCollected(result.pledge, campaign);
   if (result.closed) await notifications.goalReached(result.closed);
+  if (result.isPartReached) await notifications.partReached(campaign, 'goods');
   return result.pledge;
 };
