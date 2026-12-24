@@ -5,10 +5,11 @@ const DAYS_KEPT = 2;
 /** How often somebody used the AI on one day. Never what they asked. */
 const aiUseSchema = new mongoose.Schema(
   {
+    // null for all visitors together who aren't logged in
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      default: null,
     },
     // When that day started in India
     day: {

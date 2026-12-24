@@ -1,8 +1,8 @@
 import axiosClient from '@/api/axiosClient';
 
 /**
- * Which AI features the server offers (logged-in users).
- * Response: { data: { suggestTags: boolean } }
+ * Which AI features the server offers (public).
+ * Response: { data: { suggestTags: boolean, readOffers: boolean } }
  */
 export function getAiStatus() {
   return axiosClient.get('/ai/status').then((res) => res.data);

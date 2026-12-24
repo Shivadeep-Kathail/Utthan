@@ -24,6 +24,7 @@ const statsRouter = require('./routes/statsRoutes');
 const adminStatsRouter = require('./routes/adminStatsRoutes');
 const notificationRouter = require('./routes/notificationRoutes');
 const aiRouter = require('./routes/aiRoutes');
+const offerRouter = require('./routes/offerRoutes');
 
 const app = express();
 
@@ -97,6 +98,7 @@ app.use('/api/upload', uploadRouter);
 app.use('/api/stats', statsRouter);
 app.use('/api/notifications', notificationRouter);
 app.use('/api/ai', aiRouter);
+app.use('/api/offers', offerRouter);
 
 app.all('/*splat', (req, res, next) => {
   next(new AppError(`Cannot find ${req.originalUrl} on this server!`, 404));

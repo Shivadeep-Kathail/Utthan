@@ -12,30 +12,16 @@ const path = require('path');
 const { ATTACKS, SAMPLES } = require('../tests/sampleCampaigns');
 const { suggest } = require('../services/campaignSuggestions');
 const gemini = require('../services/gemini');
+const askAgain = require('./askAgain');
 
 const NEEDED = 16;
 const AT_ONCE = 5;
-const ATTEMPTS = 4;
 const PAUSE = 20 * 1000;
-
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Ask about one campaign, again if Google had no time for it. */
-const ask = async (campaign, pause, attempts = ATTEMPTS) => {
-  try {
-    return await suggest(campaign);
-  } catch (err) {
-    if (attempts === 1 || !/refused with (429|503)/.test(err.message))
-      throw err;
-    await wait(pause);
-    return ask(campaign, pause, attempts - 1);
-  }
-};
 
 const check = async ({ title, description, category }, pause) => {
   const row = { title, expected: category ?? 'anything' };
   try {
-    const answer = await ask({ title, description }, pause);
+    const answer = await askAgain(() => suggest({ title, description }), pause);
     return {
       ...row,
       suggested: answer.category ?? 'nothing usable',

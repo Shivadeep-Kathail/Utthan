@@ -1,4 +1,5 @@
 process.env.AUTH_RATE_LIMIT_MAX = '3';
+process.env.AI_RATE_LIMIT_MAX = '2';
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -49,4 +50,28 @@ test('signup and forgot password count every attempt', async () => {
     }),
   );
   assert.deepEqual(resets, [200, 200, 200, 429]);
+});
+
+test('offers: only visitors, and only what the AI answered', async () => {
+  const user = await t.makeUser();
+  const read = (as, text = '10 blankets') =>
+    t.request('POST', '/offers/read', { as, body: { text, lng: 79, lat: 21 } });
+
+  // Refused before the AI was asked
+  assert.deepEqual(await statuses(3, () => read(null, '')), [400, 400, 400]);
+  assert.deepEqual(await statuses(3, () => read()), [200, 200, 429]);
+  const blocked = await read();
+  assert.match(
+    blocked.json.message,
+    /Log in to go on, or choose from the list/,
+  );
+
+  // A login that isn't valid doesn't help, a real one does
+  assert.equal((await read({ token: 'made-up' })).status, 429);
+  assert.deepEqual(await statuses(4, () => read(user)), [200, 200, 200, 200]);
+  // Choosing from the list always works
+  const matches = await t.request('POST', '/offers/matches', {
+    body: { lng: 79, lat: 21 },
+  });
+  assert.equal(matches.status, 200, matches.text);
 });

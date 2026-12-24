@@ -59,9 +59,9 @@ function getProgressInfo(campaign) {
  * Shows: cover image, type badge, category, title, progress bar and location
  * address, with the distance when campaigns were searched by place. The title
  * is the link; it is stretched over the card, so a click anywhere on it opens
- * the campaign.
+ * the campaign. The children come below, and can have links of their own.
  */
-function CampaignCard({ campaign }) {
+function CampaignCard({ campaign, children }) {
   const config = TYPE_CONFIG[campaign.type] ?? TYPE_CONFIG.fundraising;
   const { progress, text } = getProgressInfo(campaign);
   const clampedProgress = Number.isFinite(progress) ? Math.min(Math.max(progress, 0), 100) : 0;
@@ -116,6 +116,8 @@ function CampaignCard({ campaign }) {
             <span>{campaign.location.address}</span>
           </div>
         )}
+
+        {children}
       </div>
     </article>
   );

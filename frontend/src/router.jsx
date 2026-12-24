@@ -20,7 +20,7 @@ const page = (load) => async () => ({ Component: (await load()).default });
  * Application router.
  *
  * Route groups:
- * - Public:    /, /campaigns, /campaigns/:slug
+ * - Public:    /, /campaigns, /campaigns/:slug, /give
  * - Guest:     /login, /signup, /forgot-password (redirect if logged in)
  * - Public:    /reset-password/:token (user may not have a session)
  * - Protected: /dashboard, /profile, /create-campaign (must be logged in)
@@ -43,6 +43,7 @@ const router = createBrowserRouter([
           { index: true, element: <HomePage /> },
           { path: 'campaigns', lazy: page(() => import('@/pages/CampaignsPage')) },
           { path: 'campaigns/:slug', lazy: page(() => import('@/pages/CampaignDetailPage')) },
+          { path: 'give', lazy: page(() => import('@/pages/GivePage')) },
 
           // Guest-only routes (redirect to dashboard if already logged in)
           {

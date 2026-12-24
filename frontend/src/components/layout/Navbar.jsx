@@ -11,6 +11,7 @@ import { isDarkTheme, setDarkTheme } from '@/utils/theme';
 const NAV_LINKS = [
   { to: '/', label: 'Home' },
   { to: '/campaigns', label: 'Discover' },
+  { to: '/give', label: 'Give' },
 ];
 
 /**
@@ -108,7 +109,8 @@ function Navbar() {
           {!isLoading && isAuthenticated ? (
             <>
               <NotificationBell />
-              <span className="max-w-32 truncate text-sm text-muted-foreground">
+              {/* A tablet has no room for it next to all the links */}
+              <span className="hidden max-w-32 truncate text-sm text-muted-foreground lg:inline">
                 {user?.name?.split(' ')[0]}
               </span>
               <Button

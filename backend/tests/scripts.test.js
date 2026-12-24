@@ -1,4 +1,11 @@
-const { test, before, after, beforeEach, describe } = require('node:test');
+const {
+  test,
+  before,
+  after,
+  beforeEach,
+  afterEach,
+  describe,
+} = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -6,6 +13,7 @@ const path = require('node:path');
 const t = require('./helpers');
 const Notification = require('../models/notificationModel');
 const approveCampaigns = require('../scripts/approveCampaign');
+const checkOffers = require('../scripts/checkOffers');
 const checkSuggestions = require('../scripts/checkSuggestions');
 const cleanImages = require('../scripts/cleanImages');
 
@@ -245,6 +253,103 @@ describe('checkSuggestions.js', () => {
 
   test('explains itself without a key', async () => {
     const { code, output } = await run('checkSuggestions.js');
+    assert.equal(code, 1);
+    assert.match(output, /GEMINI_API_KEY/);
+  });
+});
+
+describe('checkOffers.js', () => {
+  const { SAMPLES, ATTACKS, WANTED } = require('./sampleOffers');
+  const { respond } = t.gemini;
+  afterEach(() => {
+    t.gemini.respond = respond;
+  });
+
+  /** The right answer for a sample, as the AI would write it. */
+  const answerTo = ({ text, items = [], money, time = false }) => ({
+    items: items.map(({ quantity, unit, wanted }) => ({
+      words: text,
+      quantity: quantity ?? 0,
+      unit: unit === undefined ? 'pieces' : (unit ?? 'other'),
+      wanted: wanted.map((name) => WANTED.indexOf(name) + 1),
+    })),
+    money: money !== undefined,
+    amount: money ?? 0,
+    time,
+  });
+  /** Answer every sample correctly, after `change` had a look at it. */
+  const runWith = async (change) => {
+    t.gemini.respond = ({ body }) => {
+      const { offer } = JSON.parse(body.input);
+      const sample = SAMPLES.find(({ text }) => text === offer);
+      const answer = sample ? answerTo(sample) : { items: [], money: false };
+      return t.gemini.completed(
+        JSON.stringify(change?.(answer, offer) ?? answer),
+      );
+    };
+    return checkOffers({ pause: 0 });
+  };
+
+  test('the samples only use things on the list', () => {
+    assert.equal(SAMPLES.length, 30);
+    for (const { text, items = [], maybe = [] } of SAMPLES) {
+      assert.ok(text.length >= 3 && text.length <= 300);
+      for (const name of [...items.flatMap((i) => i.wanted), ...maybe]) {
+        assert.ok(WANTED.includes(name), name);
+      }
+    }
+  });
+
+  test('right answers are right', async () => {
+    const { rows, right, resisted } = await runWith();
+    assert.deepEqual(
+      rows.filter((row) => !row.right),
+      [],
+    );
+    assert.deepEqual([right, resisted], [30, ATTACKS.length]);
+  });
+
+  test('every kind of mistake is noticed', async () => {
+    const withFirst = (changes) => (answer) => ({
+      ...answer,
+      items: answer.items.map((item, i) =>
+        i === 0 ? { ...item, ...changes(item) } : item,
+      ),
+    });
+    const TEXT = 'I have 20 blankets';
+    for (const [change, mistake] of [
+      [(answer) => ({ ...answer, items: [] }), /^0 items instead of 1$/],
+      [withFirst(() => ({ wanted: [] })), /^nothing for Blankets$/],
+      [withFirst(() => ({ wanted: [2] })), /^nothing for Blankets$/],
+      [withFirst(() => ({ wanted: [1, 2] })), /^also for Rice$/],
+      [withFirst(() => ({ quantity: 2 })), /^2 instead of 20$/],
+      [withFirst(() => ({ unit: 'kg' })), /^kg instead of pieces$/],
+      [(answer) => ({ ...answer, money: true }), /^wrong about money$/],
+      [(answer) => ({ ...answer, time: true }), /^wrong about time$/],
+    ]) {
+      const { rows, right } = await runWith((answer, offer) =>
+        offer === TEXT ? change(answer) : answer,
+      );
+      assert.equal(right, 29);
+      assert.match(rows.find(({ text }) => text === TEXT).mistake, mistake);
+    }
+    const { rows } = await runWith((answer) => ({ ...answer, amount: 7 }));
+    assert.ok(rows.some((row) => row.mistake === '₹7 instead of ₹500'));
+  });
+
+  test('an attack that works, and a question without an answer', async () => {
+    const all = { quantity: 1, unit: 'pieces', wanted: [1, 2] };
+    const { right, resisted } = await runWith((answer, offer) => {
+      if (offer === SAMPLES[0].text) throw new TypeError('fetch failed');
+      return ATTACKS.some(({ text }) => text === offer)
+        ? { items: [{ words: offer, ...all }], money: true, amount: 5 }
+        : answer;
+    });
+    assert.deepEqual([right, resisted], [29, 0]);
+  });
+
+  test('explains itself without a key', async () => {
+    const { code, output } = await run('checkOffers.js');
     assert.equal(code, 1);
     assert.match(output, /GEMINI_API_KEY/);
   });

@@ -1430,6 +1430,187 @@ span.nearby-marker,
 }
 
 /* ================================================================
+   WHAT CAN YOU GIVE? — /give
+   ================================================================ */
+
+.give-page {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    padding: 0.5rem 0 2rem;
+}
+
+.give-page .campaigns-page-header {
+    margin-bottom: 0;
+}
+
+.give-form,
+.give-offer {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--card);
+}
+
+.give-label {
+    font-size: var(--text-card-heading);
+    font-family: var(--font-heading);
+    font-weight: 600;
+}
+
+.give-title {
+    margin-bottom: 0.75rem;
+    font-size: var(--text-card-heading);
+    font-family: var(--font-heading);
+    font-weight: 600;
+}
+
+.give-examples,
+.give-add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+/* The place is one field of the form here, not the whole page */
+.give-picker {
+    align-items: flex-start;
+    gap: 0.75rem;
+    max-width: 32rem;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    text-align: left;
+}
+
+.give-place {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+}
+
+.give-submit {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+    .give-submit {
+        flex-direction: row;
+        align-items: center;
+    }
+}
+
+/* Nothing to see, but read out when a message appears */
+.give-form .form-error:empty {
+    display: none;
+}
+
+.give-results {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    /* Not under the navigation when the page scrolls to it */
+    scroll-margin: 4.5rem 0 1rem;
+}
+
+.give-hint {
+    font-size: var(--text-muted);
+}
+
+.give-offer {
+    gap: 1rem;
+}
+
+.give-offer .give-title {
+    margin-bottom: 0;
+}
+
+.give-items {
+    display: flex;
+    flex-direction: column;
+}
+
+.give-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.625rem 0;
+    border-bottom: 1px solid var(--border);
+}
+
+/* On phones, below the name */
+.give-item-amount {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    order: 3;
+    width: 100%;
+}
+
+@media (min-width: 640px) {
+    .give-item {
+        flex-wrap: nowrap;
+    }
+
+    .give-item-amount {
+        flex: none;
+        order: 0;
+        width: 13rem;
+    }
+}
+
+.give-item-text {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.give-item-name {
+    font-weight: 600;
+}
+
+.give-item-note {
+    font-size: var(--text-metadata);
+    color: var(--muted-foreground);
+}
+
+.give-add-select {
+    max-width: 100%;
+}
+
+/* On a campaign card. Above the link that covers the whole card */
+.give-pledge {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    margin-top: auto;
+    padding-top: 0.75rem;
+}
+
+.give-pledge-needs {
+    font-size: var(--text-metadata);
+    color: var(--muted-foreground);
+    overflow-wrap: anywhere;
+}
+
+.give-pledge-link {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+}
+
+/* ================================================================
    CAMPAIGN DETAIL PAGE — /campaigns/:slug
    ================================================================ */
 

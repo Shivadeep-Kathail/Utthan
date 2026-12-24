@@ -32,7 +32,7 @@ function Hero() {
           across India.
         </p>
 
-        {/* CTAs — primary is large filled, secondary is a text-link with arrow */}
+        {/* CTAs — two large buttons, and a text-link with arrow */}
         <div className="hero-ctas">
           <Link
             to="/campaigns"
@@ -42,6 +42,13 @@ function Hero() {
             )}
           >
             Discover campaigns
+          </Link>
+
+          <Link
+            to="/give"
+            className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), 'hero-cta-primary')}
+          >
+            What can you give?
           </Link>
 
           <Link to="/create-campaign" className="hero-cta-secondary">

@@ -29,7 +29,7 @@
 
 Every architectural decision in this project is deliberate and documented below, from the payment flow to the auth model. See [Key design decisions](#key-design-decisions).
 
-> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard, campaign moderation and user management. The first AI feature, suggesting a category and tags, is there; document checks and recommendations are next. See [Project status](#project-status).
+> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard, campaign moderation and user management. Two AI features are there: people can say what they have and see who needs it nearby, and creators get a category and tags suggested. Recommendations are next. See [Project status](#project-status).
 
 **Live demo:** coming soon.
 
@@ -37,6 +37,7 @@ Every architectural decision in this project is deliberate and documented below,
 
 **Working today**
 
+- **What can you give?** Somebody writes "mere paas 10 kambal aur 5 school bags hain", in Hindi, English or a mix, and sees the nearest campaigns that need these things. One click opens the pledge form with the items filled in. Money and time work too: they show fundraisers and events nearby. Google Gemini reads the sentence, and everything else is our own code: what was understood can be corrected, amounts never go above what is still needed, and 5 kg are never mistaken for 5 packets. Anyone can try it, and only pledging needs a login. Without the AI, people choose from the list of things campaigns need
 - **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use token), profile update, password change and account deletion. Changing the password logs out every other device, and a session that ends sends you to login and back to the same page. When the server can't say who is logged in, pages offer to try again instead of asking for a login. "Forgot password" answers the same, and just as fast, with and without an account
 - **Roles:** `user`, `moderator` and `admin`, enforced with composable middleware
 - **Campaigns:** three types on one model, ten categories, cover image plus gallery, GeoJSON location with address, SEO-friendly slug URLs, soft delete with owner and admin permissions
@@ -66,7 +67,6 @@ Every architectural decision in this project is deliberate and documented below,
 
 **In progress and planned**
 
-- AI-assisted verification of campaign documents with Gemini Vision
 - A personalized feed
 
 ## Tech stack
@@ -77,7 +77,6 @@ Every architectural decision in this project is deliberate and documented below,
 | **Backend** | Node.js, Express 5, Socket.IO, MongoDB with Mongoose 9, JWT in httpOnly cookies, bcryptjs, multer, Nodemailer (Mailtrap in development), ESLint, Prettier |
 | **Payments** | Razorpay (orders, HMAC verification, webhooks) |
 | **AI** | Google Gemini over its REST API (`gemini-3.5-flash-lite` by default) |
-| **Planned** | Reading documents with Gemini |
 
 ## Campaign lifecycle
 
@@ -153,7 +152,8 @@ sequenceDiagram
 - **Notifications never get in the way.** They are written after a payment or decision has been saved, by [services/notifications.js](backend/services/notifications.js), which logs its errors instead of throwing them. Only the request that really made the change sends them, so a payment confirmed by both the browser and Razorpay notifies once. A MongoDB TTL index deletes them after 90 days.
 - **Live messages say what is, not what changed.** [services/live.js](backend/services/live.js) always sends the current totals, never "₹500 more", so a message that gets lost does no harm. They contain public totals only, never names or single donations. The connection is opened with the login cookie, only from the website itself, and it is closed when the login ends. Visitors can only watch campaigns that are public.
 - **AI answers are never trusted.** Campaign texts are written by visitors and can say "ignore your instructions". They are sent to Gemini as data, apart from our own instructions, and only our categories and well-formed tags get through ([services/campaignSuggestions.js](backend/services/campaignSuggestions.js)). Only the title and description are sent, and Google is asked not to store them. The key stays on the server. Each person has a daily limit, counted in the database, and a question that failed doesn't count.
-- **Planned AI trust scorer.** Category-specific document verification with Gemini Vision: extract structured fields from an uploaded document, cross-validate them against the campaign's claims, and produce an authenticity confidence score.
+- **The AI points, it doesn't write.** For "What can you give?", Gemini gets the visitor's sentence and a numbered list of the things campaigns need ([services/offers.js](backend/services/offers.js)). Both are written by strangers, and either could contain instructions. So Gemini can only answer with numbers from that list, and with words that are in the visitor's own sentence. Nothing else it writes reaches the page. It never learns where the visitor is: the place goes to our server in the body of the request, so it is in no address either.
+- **One question to the AI, any number of searches.** Reading the sentence and finding campaigns are two endpoints. The sentence is compared with everything needed within 200 km, so correcting an amount or searching further away doesn't ask the AI again. Visitors without a login share a daily limit, so they can't use up the questions of people who have one.
 
 ## Project structure
 
@@ -164,17 +164,17 @@ Utthan/
 │   ├── server.js              # DB connection, server start, live connections
 │   ├── config/                # Razorpay client, website address, .env.example
 │   ├── controllers/           # auth, user, campaign, donation, goods donation, participation,
-│   │                          # payment + webhook, notification, upload, AI, admin, errors
+│   │                          # payment + webhook, notification, upload, AI, offers, admin, errors
 │   ├── middleware/            # auth (protect, optionalAuth, requireRole), upload (multer),
 │   │                          # input check
 │   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation, Notification,
 │   │                          # AiUse
 │   ├── routes/
 │   ├── scripts/               # approve campaigns, test signatures, reconcile totals, repair older
-│   │                          # data, delete unused images, check the AI suggestions
+│   │                          # data, delete unused images, check the AI
 │   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
 │   │                          # nearby campaigns, notifications, campaign progress, live updates,
-│   │                          # Gemini, suggestions, daily AI limit
+│   │                          # Gemini, suggestions, offers, daily AI limit
 │   ├── tests/                 # API tests (npm test), server for the browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
@@ -183,7 +183,7 @@ Utthan/
 │   ├── tests/                 # browser tests (npm test)
 │   └── src/
 │       ├── api/               # Axios client and modules: auth, campaigns, donations,
-│       │                      # goods donations, payments, notifications, stats, AI, admin,
+│       │                      # goods donations, payments, notifications, stats, AI, offers, admin,
 │       │                      # and the live connection
 │       ├── components/
 │       │   ├── admin/         # statistics, campaign review, user details, confirmations, actions
@@ -192,12 +192,13 @@ Utthan/
 │       │   │                  # list and map, progress, pledges, donate and pledge dialogs
 │       │   ├── dashboard/     # my campaigns, my donations, participation,
 │       │   │                  # notifications, manage dialog, account settings forms
+│       │   ├── give/          # "What can you give?": the sentence, what it says, who needs it
 │       │   ├── home/          # hero, stats, campaign types, featured campaigns
 │       │   ├── layout/        # navbar, notification bell, footer, global layout
 │       │   ├── feedback/      # spinners, skeletons, error states
 │       │   └── ui/            # shadcn/ui primitives
 │       ├── context/           # logged-in user, live connection, unread notifications
-│       ├── pages/             # home, campaigns, campaign detail, create, edit,
+│       ├── pages/             # home, campaigns, campaign detail, give, create, edit,
 │       │                      # dashboard, profile, admin, auth pages
 │       ├── hooks/             # a campaign with live totals, its pledges, joining and leaving,
 │       │                      # filters in the URL, the visitor's place
@@ -222,7 +223,8 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Goods donations | `/goods-donations` | `POST /campaigns/:slug` · `GET /my` · `GET /campaigns/:slug` · `GET /:id` · `PATCH /:id` · `PATCH /:id/cancel` · `PATCH /:id/collect` · `PATCH /:id/release` |
 | Notifications | `/notifications` | `GET /` · `GET /unread-count` · `PATCH /read-all` · `PATCH /:id/read` · `DELETE /` (all, or with `?until=` those up to that time) · `DELETE /:id` (always only your own) |
 | Uploads | `/upload` | `POST /` (multipart field `image`) |
-| AI | `/ai` | `GET /status` (is it available?) · `POST /suggest-tags` (`title`, `description`) |
+| AI | `/ai` | `GET /status` (public: is it available?) · `POST /suggest-tags` (`title`, `description`) |
+| Offers | `/offers` | `POST /read` (public) · `POST /matches` (public) |
 | Statistics | `/stats` | `GET /` (public, at most five minutes old) |
 | Admin: statistics | `/admin/stats` | `GET /` (admin, moderator) |
 | Admin: campaigns | `/admin/campaigns` | `GET /` `/counts` `/pending` `/active` `/flagged` `/rejected` `/closed` `/deleted` `/:id` · `PATCH /:id/approve` `/reject` `/flag` `/reinstate` `/close` `/soft-delete` `/restore` · `DELETE /:id` (admin only) |
@@ -244,6 +246,10 @@ The campaign lists accept `type`, `category`, `tags` (one tag), `status`, `sort`
 
 `/ai/suggest-tags` returns `{ category, tags }`. The category is `null` when the answer was not usable. It answers `429` after 20 questions by one person in a day (Indian time), and `503` when Gemini can't be asked.
 
+`/offers/read` needs `text` (3 to 300 characters), `lng` and `lat`. It returns the `offer`: `items`, each with the `words` for it, a `quantity`, a `unit` and the names on campaigns' lists it is `wanted` as, then `money` (`{ amount }` or `null`) and `time`. A quantity, unit or amount is `null` when it isn't clear. It answers `503` when Gemini can't be asked, and `429` after 5 questions in 15 minutes or 100 in a day by visitors without a login. People with a login have the same 20 a day as for `/ai/suggest-tags`, together.
+
+`/offers/matches` needs `lng` and `lat`, and accepts `radius`, `items` (each with `wanted`, and a `quantity` and `unit` if they are known), `money` and `time`. It returns up to 30 `goods` campaigns with what to pledge to each, `total` and `totalEverywhere` (within 200 km), up to six `fundraisers` and `events`, and everything `wanted` within 200 km. It never asks the AI.
+
 The user list accepts `search` (part of a name or email), `role`, `state` (`active` or `deactivated`), `sort`, `page` and `limit`.
 
 Each entry in the `items` of a goods campaign has a `name`, a whole number `needed` and optionally a `unit`: `pieces`, `kg`, `litres`, `packets`, `sets` or `pairs`. A pledge gets the unit of the campaign, whatever the request says.
@@ -258,7 +264,7 @@ Each entry in the `items` of a goods campaign has a `name`, a whole number `need
 - A MongoDB database. Atlas works out of the box; a local MongoDB must run as a **replica set**, because payments, pledges, joining and managing users use transactions
 - Razorpay **test-mode** API keys (the key ID is needed by both backend and frontend)
 - A Mailtrap sandbox inbox for password-reset emails
-- Optional: a [Google Gemini API key](https://aistudio.google.com/apikey) for the AI suggestions
+- Optional: a [Google Gemini API key](https://aistudio.google.com/apikey) for the AI features
 
 ### 1. Clone
 
@@ -314,15 +320,20 @@ RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
 
-# Google Gemini (optional). Without a key, the Suggest button is hidden
+# Google Gemini (optional). Without a key, the Suggest button is hidden, and
+# people choose what they can give from a list
 GEMINI_API_KEY=
 # gemini-3.5-flash-lite when empty
 GEMINI_MODEL=
-# Suggestions each person can ask for in a day (20 when empty)
+# Questions each person can ask the AI in a day (20 when empty)
 AI_DAILY_LIMIT=
+# The same for all visitors together who aren't logged in (100 when empty)
+AI_VISITOR_LIMIT=
+# And for one of these visitors, every 15 minutes (5 when empty)
+AI_RATE_LIMIT_MAX=
 ```
 
-> Google doesn't offer Gemini's free plan to every project. If yours is refused, the log says so, and the key needs billing. On the free plan, Google may use what is sent to improve its products, and people may read it. Campaign texts are written to be published, and the form says where they go. Anything private needs the paid plan.
+> Google doesn't offer Gemini's free plan to every project. If yours is refused, the log says so, and the key needs billing. On the free plan, Google may use what is sent to improve its products, and people may read it. Campaign texts are written to be published, and the forms say where a text goes and ask people to leave out names, phone numbers and addresses. Anything private needs the paid plan.
 
 ### 3. Frontend
 
@@ -357,7 +368,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they never contact Google or Razorpay. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Sixty-four browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Seventy browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -382,6 +393,8 @@ Run these in `backend/`. They use the database in `config.env`.
 
 `node scripts/checkSuggestions.js` asks Gemini about 20 made-up campaigns and counts how many categories are right. It needs your `GEMINI_API_KEY`, but no database. Run it after changing the model or the instructions.
 
+`node scripts/checkOffers.js` does the same for "What can you give?": 30 sentences in Hindi, English and a mix, and three that try to give the AI orders.
+
 `node scripts/testVerification.js` checks how campaigns get their addresses (slugs). It is the same as `npm test -- slugs`, so it uses a temporary database and never yours.
 
 ## Project status
@@ -405,8 +418,8 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Nearby / within-radius discovery endpoint
 - [x] Stored notifications, deleted by their owner or after 90 days
 - [x] Live progress and notifications with Socket.IO
-- [ ] Gemini Vision trust scorer
 - [x] Tags, and suggestions by Gemini with a daily limit
+- [x] "What can you give?": reading an offer with Gemini, and finding who needs it nearby
 - [ ] Personalized feed
 - [x] Statistics for the home page and the admin panel
 - [ ] API documentation
@@ -438,6 +451,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Nearby-campaign map discovery
 - [x] Live stats on the landing page and in the admin panel
 - [x] Tags with a filter, and a Suggest button in the campaign form
+- [x] "What can you give?" page, with links that fill in the pledge form
 
 ### Deployment
 
@@ -447,7 +461,7 @@ Run these in `backend/`. They use the database in `config.env`.
 
 ## Roadmap
 
-1. Add the remaining AI features in this order: trust scorer, personalized feed.
+1. Add a personalized feed.
 2. Deploy, and publish API documentation.
 
 ## Contributing

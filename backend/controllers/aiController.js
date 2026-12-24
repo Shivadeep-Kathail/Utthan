@@ -16,6 +16,7 @@ exports.getStatus = (req, res) => {
     status: 'success',
     data: {
       suggestTags: gemini.isConfigured(),
+      readOffers: gemini.isConfigured(),
     },
   });
 };

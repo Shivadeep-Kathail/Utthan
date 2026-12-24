@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Heart, LogOut, Package, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getMyPledges } from '@/api/goodsDonations.api';
 import { useParticipation } from '@/hooks/useParticipation';
 import { getAvailable } from '@/utils/campaigns';
 import { getAmountRemaining } from '@/utils/donations';
+import { describeRows, readGive } from '@/utils/give';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { DonateDialog } from '@/components/campaigns/DonateDialog';
@@ -26,6 +27,9 @@ const ACTIONS = {
  *   goods-donation  PledgeDialog, with the visitor's own pledges below
  *
  * Visitors who aren't logged in go to the login page and come back.
+ *
+ * A link with ?give= (see utils/give.js) opens the PledgeDialog by itself, with
+ * these items filled in. Without a login, that happens after it.
  */
 function CampaignAction({ campaign, setCampaign, onChange }) {
   const navigate = useNavigate();
@@ -34,6 +38,8 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAsking, setIsAsking] = useState(false); // whether to leave for good
   const [pledges, setPledges] = useState([]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [initialItems, setInitialItems] = useState([]);
   const participation = useParticipation({ campaign, setCampaign, onChange });
   const { hasJoined } = participation;
 
@@ -59,6 +65,7 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
   }, [loadPledges]);
 
   const handlePledgeChange = () => {
+    setInitialItems([]);
     onChange();
     loadPledges();
   };
@@ -131,6 +138,24 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
   const Icon = button.icon;
   const isBusy = participation.isSaving || participation.isChecking;
 
+  const hasGive = searchParams.has('give');
+  const canPledge = isGoods && !button.disabled;
+  const given = useMemo(
+    () => (hasGive && canPledge ? readGive(searchParams, campaign) : []),
+    [hasGive, canPledge, searchParams, campaign],
+  );
+  useEffect(() => {
+    if (!hasGive || authLoading || !isAuthenticated) return;
+    if (given.length > 0) {
+      setInitialItems(given);
+      setIsDialogOpen(true);
+    }
+    // Used up, so that a reload or Back doesn't open it again
+    const others = new URLSearchParams(searchParams);
+    others.delete('give');
+    setSearchParams(others, { replace: true, preventScrollReset: true });
+  }, [hasGive, given, authLoading, isAuthenticated, searchParams, setSearchParams]);
+
   return (
     <>
       <Button
@@ -148,6 +173,12 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
           <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
           {button.reason}
         </div>
+      )}
+
+      {given.length > 0 && !authLoading && !isAuthenticated && (
+        <p className="detail-cta-disabled-reason">
+          Log in to pledge {describeRows(given)}. You will come back here.
+        </p>
       )}
 
       {isGoods && isAuthenticated && (
@@ -181,6 +212,7 @@ function CampaignAction({ campaign, setCampaign, onChange }) {
       {isGoods && (
         <PledgeDialog
           campaign={campaign}
+          initialItems={initialItems}
           open={isDialogOpen}
           onOpenChange={setIsDialogOpen}
           onChange={handlePledgeChange}

@@ -59,14 +59,19 @@ describe('suggesting a category and tags', () => {
     for (const role of ['user', 'moderator', 'admin']) {
       const person = await t.makeUser(role);
       assert.equal((await suggest(TEXT, person)).status, 200, role);
-      assert.deepEqual((await getStatus(person)).data, { suggestTags: true });
     }
     gemini.questions.length = 0;
     assert.equal((await suggest(TEXT, null)).status, 401);
-    assert.equal((await getStatus(null)).status, 401);
     const former = await t.makeUser('user', { isDeleted: true });
     assert.equal((await suggest(TEXT, former)).status, 401);
     assert.equal(gemini.questions.length, 0);
+  });
+
+  test('visitors may know what is offered, too', async () => {
+    for (const person of [user, null]) {
+      const res = await getStatus(person);
+      assert.deepEqual(res.data, { suggestTags: true, readOffers: true });
+    }
   });
 
   test('sends Google only these two texts, and asks it not to keep them', async () => {
@@ -384,7 +389,10 @@ describe('when Google cannot be asked', () => {
     for (const key of ['', '   ', undefined]) {
       if (key === undefined) delete process.env.GEMINI_API_KEY;
       else process.env.GEMINI_API_KEY = key;
-      assert.deepEqual((await getStatus()).data, { suggestTags: false });
+      assert.deepEqual((await getStatus()).data, {
+        suggestTags: false,
+        readOffers: false,
+      });
       const res = await suggest();
       assert.equal(res.status, 503);
       assert.match(res.json.message, UNAVAILABLE);

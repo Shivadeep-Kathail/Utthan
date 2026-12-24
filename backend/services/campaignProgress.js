@@ -8,27 +8,47 @@ const GoodsDonation = require('../models/GoodsDonationModel');
 const toKey = (name) => name.trim().toLowerCase();
 exports.toKey = toKey;
 
-/** Open pledges per item, as a Map: lower-case name → quantity. */
-const countPledged = async (campaignId, { except, session = null } = {}) => {
+/**
+ * Open pledges per item for each of these campaigns, as a Map: campaign id →
+ * Map: lower-case name → quantity. `except` is a pledge that doesn't count.
+ */
+const countPledgedFor = async (
+  campaignIds,
+  { except, session = null } = {},
+) => {
   const rows = await GoodsDonation.aggregate([
     {
       $match: {
-        campaign: campaignId,
+        campaign: { $in: campaignIds },
         status: 'pledged',
         ...(except && { _id: { $ne: except } }),
       },
     },
     { $unwind: '$items' },
-    { $group: { _id: '$items.item', quantity: { $sum: '$items.quantity' } } },
+    {
+      $group: {
+        _id: { campaign: '$campaign', item: '$items.item' },
+        quantity: { $sum: '$items.quantity' },
+      },
+    },
   ]).session(session);
 
   // Not lower-cased by MongoDB, which only knows the letters A to Z
-  const totals = new Map();
+  const campaigns = new Map(
+    campaignIds.map((id) => [id.toString(), new Map()]),
+  );
   for (const { _id, quantity } of rows) {
-    totals.set(toKey(_id), quantity + (totals.get(toKey(_id)) ?? 0));
+    const totals = campaigns.get(_id.campaign.toString());
+    const key = toKey(_id.item);
+    totals.set(key, quantity + (totals.get(key) ?? 0));
   }
-  return totals;
+  return campaigns;
 };
+exports.countPledgedFor = countPledgedFor;
+
+/** The same for one campaign: a Map from lower-case name → quantity. */
+const countPledged = async (campaignId, options) =>
+  (await countPledgedFor([campaignId], options)).get(campaignId.toString());
 exports.countPledged = countPledged;
 
 /**

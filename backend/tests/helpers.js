@@ -34,6 +34,9 @@ Object.assign(process.env, {
   GEMINI_API_KEY: 'test-gemini-key',
   GEMINI_MODEL: '',
   AI_DAILY_LIMIT: '',
+  AI_VISITOR_LIMIT: '',
+  // rateLimit.test.js sets its own, lower limit
+  AI_RATE_LIMIT_MAX: process.env.AI_RATE_LIMIT_MAX || '100000',
 });
 
 const bcrypt = require('bcryptjs');

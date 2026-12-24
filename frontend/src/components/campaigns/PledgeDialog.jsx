@@ -18,13 +18,14 @@ import {
 } from '@/components/ui/dialog';
 
 /**
- * Pledge one or more items to a goods campaign.
+ * Pledge one or more items to a goods campaign. `initialItems` are the rows it
+ * opens with, as { item, quantity }.
  *
  * `onChange` is called when the campaign and the pledges should be loaded
  * again: after a pledge, and after one was refused because someone else was
  * faster.
  */
-function PledgeDialog({ campaign, open, onOpenChange, onChange }) {
+function PledgeDialog({ campaign, initialItems = [], open, onOpenChange, onChange }) {
   const [isSending, setIsSending] = useState(false);
 
   return (
@@ -36,9 +37,10 @@ function PledgeDialog({ campaign, open, onOpenChange, onChange }) {
             Pledge items for <strong>{campaign.title}</strong>. You will be contacted for collection.
           </DialogDescription>
         </DialogHeader>
-        {/* Removed when the dialog closes, so it always opens empty */}
+        {/* Removed when the dialog closes, so it always starts afresh */}
         <PledgeForm
           campaign={campaign}
+          initialItems={initialItems}
           isSending={isSending}
           setIsSending={setIsSending}
           onClose={() => onOpenChange(false)}
@@ -49,8 +51,10 @@ function PledgeDialog({ campaign, open, onOpenChange, onChange }) {
   );
 }
 
-function PledgeForm({ campaign, isSending, setIsSending, onClose, onChange }) {
-  const [rows, setRows] = useState([{ item: '', quantity: '' }]);
+function PledgeForm({ campaign, initialItems, isSending, setIsSending, onClose, onChange }) {
+  const [rows, setRows] = useState(
+    initialItems.length > 0 ? initialItems : [{ item: '', quantity: '' }],
+  );
   const [address, setAddress] = useState('');
   const [date, setDate] = useState('');
   const [error, setError] = useState('');

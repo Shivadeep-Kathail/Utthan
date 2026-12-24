@@ -1,25 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { List, LocateFixed, Map as MapIcon, MapPin } from 'lucide-react';
+import { List, Map as MapIcon } from 'lucide-react';
 import { getNearbyCampaigns } from '@/api/campaigns.api';
-import { AddressSearch } from '@/components/campaigns/AddressSearch';
 import { CampaignCard } from '@/components/campaigns/CampaignCard';
 import { NoCampaigns } from '@/components/campaigns/NoCampaigns';
+import { ChosenPlace, PlacePicker, RadiusSelect } from '@/components/campaigns/PlacePicker';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import { PageError } from '@/components/feedback/PageError';
 import { Button } from '@/components/ui/button';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Spinner } from '@/components/ui/spinner';
 import { readOption } from '@/hooks/useUrlFilters';
-
-const DEFAULT_RADIUS = '25';
-const RADIUS_OPTIONS = ['5', '10', '25', '50', '100', '200'].map((value) => ({
-  value,
-  label: `Within ${value} km`,
-}));
-const LARGEST_RADIUS = RADIUS_OPTIONS.at(-1).value;
+import { DEFAULT_RADIUS, LARGEST_RADIUS, RADIUS_OPTIONS } from '@/utils/radius';
 
 const VIEWS = [
   { value: 'list', label: 'List', icon: List },
@@ -61,31 +51,10 @@ function NearbyCampaigns({
   return (
     <>
       <div className="nearby-bar">
-        <p className="nearby-place">
-          <MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />
-          <span className="truncate" title={place.name}>
-            Near <strong>{place.name}</strong>
-          </span>
-          <Button variant="link" size="sm" onClick={() => choose(null)}>
-            Change<span className="sr-only"> place</span>
-          </Button>
-        </p>
+        <ChosenPlace place={place} onChange={() => choose(null)} />
 
         <div className="nearby-options">
-          <Select
-            items={RADIUS_OPTIONS}
-            value={radius}
-            onValueChange={(value) => onChange({ radius: value })}
-          >
-            <SelectTrigger className="campaigns-select-trigger" aria-label="Distance">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {RADIUS_OPTIONS.map(({ value, label }) => (
-                <SelectItem key={value} value={value}>{label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <RadiusSelect value={radius} onChange={(value) => onChange({ radius: value })} />
 
           <div className="flex gap-1" role="group" aria-label="View">
             {VIEWS.map(({ value, label, icon: Icon }) => (
@@ -114,40 +83,6 @@ function NearbyCampaigns({
         onClearFilters={onClearFilters}
       />
     </>
-  );
-}
-
-const STATUS_TEXT = {
-  idle: 'Use your location, or search for a place.',
-  locating: 'Finding your location… Your browser may ask you to allow it.',
-  refused: 'Your location is not shared with this site. Search for a place instead.',
-  unavailable: 'Your location could not be found. Search for a place instead.',
-};
-
-/** Asks where to search. The address field is there from the start. */
-function PlacePicker({ status, onLocate, onChoose }) {
-  const isLocating = status === 'locating';
-
-  return (
-    <div className="nearby-picker">
-      <h2 className="campaigns-empty-title">Where do you want to help?</h2>
-      <p className="nearby-picker-status" role="status">
-        {isLocating && <Spinner size="sm" />}
-        {STATUS_TEXT[status]}
-      </p>
-      <Button disabled={isLocating} onClick={onLocate}>
-        <LocateFixed className="size-4" aria-hidden="true" />
-        Use my location
-      </Button>
-      <AddressSearch
-        id="nearby-search"
-        label="Search for a place"
-        onSelect={({ address, lng, lat }) => onChoose({ name: address, lng, lat })}
-      />
-      <p className="text-xs text-muted-foreground">
-        We only use your location to find campaigns. It is not saved.
-      </p>
-    </div>
   );
 }
 

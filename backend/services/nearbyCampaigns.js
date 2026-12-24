@@ -9,16 +9,21 @@ const AppError = require('../utils/appError');
 
 const MIN_RADIUS = 1;
 const MAX_RADIUS = 200;
+exports.MAX_RADIUS = MAX_RADIUS;
 const DEFAULT_RADIUS = 25;
 const MAX_RESULTS = 100;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
-/** A number from the address, or NaN. Number('') would be 0, a real place. */
-const readNumber = (value) => (isText(value) ? Number(value) : NaN);
+/**
+ * A number from the address, where it is text, or from the body. Otherwise
+ * NaN: Number('') would be 0, a real place.
+ */
+const readNumber = (value) =>
+  isText(value) || typeof value === 'number' ? Number(value) : NaN;
 const isBetween = (number, min, max) => number >= min && number <= max;
 
-/** Check ?lng=&lat=&radius=. The radius is in km and can be left out. */
+/** Check { lng, lat, radius }. The radius is in km and can be left out. */
 exports.readPlace = (query) => {
   const lng = readNumber(query.lng);
   const lat = readNumber(query.lat);
