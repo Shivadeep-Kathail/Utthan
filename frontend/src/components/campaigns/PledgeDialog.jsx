@@ -1,11 +1,8 @@
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { AlertCircle, Package, Plus, Trash2 } from 'lucide-react';
-import { pledgeGoods } from '@/api/goodsDonations.api';
+import { usePledge } from '@/hooks/usePledge';
 import { getAvailable } from '@/utils/campaigns';
-import { getCollectionDays, listItems } from '@/utils/donations';
-import { formatDate } from '@/utils/format';
-import { describeTotal, getCommonUnit, withUnit } from '@/utils/units';
+import { describeTotal, withUnit } from '@/utils/units';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -18,8 +15,8 @@ import {
 } from '@/components/ui/dialog';
 
 /**
- * Pledge one or more items to a goods campaign. `initialItems` are the rows it
- * opens with, as { item, quantity }.
+ * Pledge one or more items to a campaign. The checks and sending are in
+ * usePledge. `initialItems` are the rows it opens with, as { item, quantity }.
  *
  * `onChange` is called when the campaign and the pledges should be loaded
  * again: after a pledge, and after one was refused because someone else was
@@ -52,157 +49,13 @@ function PledgeDialog({ campaign, initialItems = [], open, onOpenChange, onChang
 }
 
 function PledgeForm({ campaign, initialItems, isSending, setIsSending, onClose, onChange }) {
-  const [rows, setRows] = useState(
-    initialItems.length > 0 ? initialItems : [{ item: '', quantity: '' }],
-  );
-  const [address, setAddress] = useState('');
-  const [date, setDate] = useState('');
-  const [error, setError] = useState('');
-  const { first, last } = getCollectionDays();
-
-  const handleItemChange = (index, value) => {
-    setRows((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, item: value, quantity: '' } : row)),
-    );
-    setError('');
-  };
-
-  const handleQuantityChange = (index, value) => {
-    setRows((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, quantity: value } : row)),
-    );
-    setError('');
-  };
-
-  const handleAddRow = () => {
-    setRows((prev) => [...prev, { item: '', quantity: '' }]);
-    setError('');
-  };
-
-  const handleRemoveRow = (index) => {
-    if (rows.length <= 1) return;
-    setRows((prev) => prev.filter((_, i) => i !== index));
-    setError('');
-  };
-
-  const getRowValidationError = (row) => {
-    if (!row.item) return '';
-    const selectedCampaignItem = campaign.items?.find((i) => i.name === row.item);
-    if (!selectedCampaignItem) return 'Invalid item selected.';
-    const remaining = getAvailable(selectedCampaignItem);
-    if (remaining <= 0) return `${selectedCampaignItem.name} is already fully pledged.`;
-
-    if (row.quantity !== '' && row.quantity !== undefined) {
-      const qty = Number(row.quantity);
-      if (!Number.isInteger(qty) || qty <= 0) {
-        return 'Quantity must be a whole number, at least 1.';
-      }
-      if (qty > remaining) {
-        return `Only ${withUnit(remaining, selectedCampaignItem.unit)} ${selectedCampaignItem.name} still needed.`;
-      }
-    }
-    return '';
-  };
-
-  const handleSubmit = async () => {
-    // Validate each row
-    const validatedItems = [];
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      if (!row.item) {
-        setError(`Please select an item for row ${i + 1}.`);
-        return;
-      }
-      const selectedCampaignItem = campaign.items?.find((item) => item.name === row.item);
-      if (!selectedCampaignItem) {
-        setError(`Item "${row.item}" is not valid for this campaign.`);
-        return;
-      }
-      const qty = Number(row.quantity);
-      const remaining = getAvailable(selectedCampaignItem);
-
-      if (!Number.isInteger(qty) || qty <= 0) {
-        setError(`Please enter a valid quantity for ${selectedCampaignItem.name}.`);
-        return;
-      }
-      if (qty > remaining) {
-        setError(`Only ${withUnit(remaining, selectedCampaignItem.unit)} ${selectedCampaignItem.name} still needed.`);
-        return;
-      }
-      validatedItems.push({ item: row.item, quantity: qty, unit: selectedCampaignItem.unit });
-    }
-
-    // Check for duplicate items
-    const names = validatedItems.map((v) => v.item);
-    if (new Set(names).size !== names.length) {
-      setError('Please ensure each item type is only selected once.');
-      return;
-    }
-
-    if (!address.trim()) {
-      setError('Please enter a pickup address.');
-      return;
-    }
-    if (!date) {
-      setError('Please select a preferred collection date.');
-      return;
-    }
-    // Typed dates can be outside of what the calendar offers
-    if (date < first || date > last || date.length !== last.length) {
-      setError(`Please choose a collection date from ${formatDate(first)} to ${formatDate(last)}.`);
-      return;
-    }
-
-    setError('');
-    setIsSending(true);
-
-    try {
-      await pledgeGoods(campaign.slug, {
-        address: address.trim(),
-        items: validatedItems.map(({ item, quantity }) => ({ item, quantity })),
-        // Noon, so that it is the same day for people in other time zones
-        preferredCollectionDate: new Date(`${date}T12:00`).toISOString(),
-      });
-
-      toast.success(`Pledged ${listItems(validatedItems)} — thank you!`);
-      onClose();
-      onChange();
-    } catch (err) {
-      setError(err?.message ?? 'Failed to submit pledge. Please try again.');
-      // Someone else may have pledged the last items in the meantime
-      onChange();
-    } finally {
-      setIsSending(false);
-    }
-  };
-
-  const totalQuantity = rows.reduce(
-    (sum, row) => sum + (Number(row.quantity) > 0 ? Number(row.quantity) : 0),
-    0,
-  );
-
-  // 5 kg and 2 pairs can't be added up, so then it only says how many items
-  const chosenItems = (campaign.items ?? []).filter((item) =>
-    rows.some((row) => row.item === item.name && Number(row.quantity) > 0),
-  );
-  const total = getCommonUnit(chosenItems) ? totalQuantity : chosenItems.length;
-
-  const availableCampaignItems = (campaign.items ?? []).filter(
-    (item) => getAvailable(item) > 0,
-  );
-  const canAddMoreItems = rows.length < availableCampaignItems.length;
-
-  const hasRowErrors = rows.some((row) => {
-    if (!row.item || !row.quantity) return true;
-    const q = Number(row.quantity);
-    if (!Number.isInteger(q) || q <= 0) return true;
-    const item = campaign.items?.find((i) => i.name === row.item);
-    if (!item) return true;
-    return q > getAvailable(item);
+  const {
+    rows, changeItem, changeQuantity, addRow, removeRow, getRowError,
+    canAddMoreItems, address, changeAddress, date, changeDate, first, last,
+    chosenItems, total, error, isSubmitDisabled, pledge,
+  } = usePledge({
+    campaign, initialItems, isSending, setIsSending, onClose, onChange,
   });
-
-  const isSubmitDisabled =
-    isSending || hasRowErrors || !address.trim() || !date;
 
   return (
     <>
@@ -218,7 +71,7 @@ function PledgeForm({ campaign, initialItems, isSending, setIsSending, onClose, 
 
           <div className="pledge-items-list">
             {rows.map((row, index) => {
-              const rowError = getRowValidationError(row);
+              const rowError = getRowError(row);
               const selectedCampaignItem = campaign.items?.find((i) => i.name === row.item);
               const remaining = selectedCampaignItem
                 ? getAvailable(selectedCampaignItem)
@@ -237,7 +90,7 @@ function PledgeForm({ campaign, initialItems, isSending, setIsSending, onClose, 
                         id={`pledge-item-${index}`}
                         className="pledge-dialog-select"
                         value={row.item}
-                        onChange={(e) => handleItemChange(index, e.target.value)}
+                        onChange={(e) => changeItem(index, e.target.value)}
                         disabled={isSending}
                         aria-label={`Select item for row ${index + 1}`}
                       >
@@ -276,7 +129,7 @@ function PledgeForm({ campaign, initialItems, isSending, setIsSending, onClose, 
                         step="1"
                         placeholder={withUnit('Qty', selectedCampaignItem?.unit)}
                         value={row.quantity}
-                        onChange={(e) => handleQuantityChange(index, e.target.value)}
+                        onChange={(e) => changeQuantity(index, e.target.value)}
                         disabled={isSending || !row.item}
                         className="pledge-dialog-input"
                         aria-label={`Quantity for row ${index + 1}`}
@@ -287,7 +140,7 @@ function PledgeForm({ campaign, initialItems, isSending, setIsSending, onClose, 
                     <button
                       type="button"
                       className="pledge-item-row-remove"
-                      onClick={() => handleRemoveRow(index)}
+                      onClick={() => removeRow(index)}
                       disabled={isSending || rows.length <= 1}
                       title={rows.length <= 1 ? 'At least one item required' : 'Remove item'}
                       aria-label={`Remove row ${index + 1}`}
@@ -336,7 +189,7 @@ function PledgeForm({ campaign, initialItems, isSending, setIsSending, onClose, 
           <button
             type="button"
             className="pledge-add-row-btn"
-            onClick={handleAddRow}
+            onClick={addRow}
             disabled={isSending || !canAddMoreItems}
           >
             <Plus className="size-4" aria-hidden="true" />
@@ -359,10 +212,7 @@ function PledgeForm({ campaign, initialItems, isSending, setIsSending, onClose, 
             placeholder="Your address for collection"
             maxLength={500}
             value={address}
-            onChange={(e) => {
-              setAddress(e.target.value);
-              setError('');
-            }}
+            onChange={(e) => changeAddress(e.target.value)}
             disabled={isSending}
           />
         </div>
@@ -378,10 +228,7 @@ function PledgeForm({ campaign, initialItems, isSending, setIsSending, onClose, 
             min={first}
             max={last}
             value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
-              setError('');
-            }}
+            onChange={(e) => changeDate(e.target.value)}
             disabled={isSending}
           />
         </div>
@@ -409,7 +256,7 @@ function PledgeForm({ campaign, initialItems, isSending, setIsSending, onClose, 
           Cancel
         </Button>
         <Button
-          onClick={handleSubmit}
+          onClick={pledge}
           loading={isSending}
           disabled={isSubmitDisabled}
           className="pledge-dialog-submit-btn"

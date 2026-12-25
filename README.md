@@ -211,8 +211,8 @@ Utthan/
 │       ├── context/           # logged-in user, live connection, unread notifications
 │       ├── pages/             # home, campaigns, campaign detail, give, create, edit,
 │       │                      # dashboard, profile, admin, auth pages
-│       ├── hooks/             # a campaign with live totals, its pledges, joining and leaving,
-│       │                      # filters in the URL, the visitor's place
+│       ├── hooks/             # a campaign with live totals, its pledges, donating, pledging,
+│       │                      # joining and leaving, filters in the URL, the visitor's place
 │       ├── lib/               # scripts of Razorpay and Google, loaded when needed
 │       ├── utils/             # formatting, images, tags, theme, API errors
 │       └── router.jsx
