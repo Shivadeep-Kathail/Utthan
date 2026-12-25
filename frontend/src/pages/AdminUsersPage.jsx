@@ -10,6 +10,7 @@ import { readOption, readPage, useUrlFilters } from '@/hooks/useUrlFilters';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { StatusTag } from '@/components/ui/status-tag';
 import { Input } from '@/components/ui/input';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -222,7 +223,7 @@ function AdminUsersPage() {
             name: `${confirming.user.name} (${confirming.user.email})`,
           }}
           confirmLabel={action.label}
-          destructive={action.destructive}
+          look={action.look}
           typeToConfirm={action.typeToConfirm}
           disabled={confirming.name === 'role' && !newRole}
           loading={actionLoading}
@@ -383,9 +384,9 @@ function UserRow({ user, isMe, onAction, onDetails }) {
         <Badge variant={role.variant}>{role.label}</Badge>
       </TableCell>
       <TableCell>
-        <Badge variant={user.isDeleted ? 'destructive' : 'success'}>
+        <StatusTag tone={user.isDeleted ? 'error' : 'success'}>
           {user.isDeleted ? 'Deactivated' : 'Active'}
-        </Badge>
+        </StatusTag>
       </TableCell>
       <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
         {formatDate(user.createdAt)}
@@ -396,7 +397,7 @@ function UserRow({ user, isMe, onAction, onDetails }) {
           <div className="flex justify-end gap-1">
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon-xs"
               onClick={onDetails}
               title="Details"
               aria-label={`Details of ${user.name}`}
@@ -404,13 +405,13 @@ function UserRow({ user, isMe, onAction, onDetails }) {
               <Eye className="size-4" />
             </Button>
             {getUserActions(user).map(({ name, blocker }) => {
-              const { icon: Icon, label, destructive } = USER_ACTIONS[name];
+              const { icon: Icon, label } = USER_ACTIONS[name];
               return (
                 // A disabled button shows no tooltip, so the wrapper has it
                 <span key={name} title={blocker ?? label}>
                   <Button
-                    variant={destructive ? 'destructive' : 'ghost'}
-                    size="icon-sm"
+                    variant="ghost"
+                    size="icon-xs"
                     disabled={blocker !== null}
                     onClick={() => onAction(user, name)}
                     aria-label={`${label}: ${user.name}${blocker ? `. ${blocker}` : ''}`}

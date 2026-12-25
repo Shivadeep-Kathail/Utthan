@@ -26,7 +26,6 @@ const CAMPAIGNS = [
     to: '/campaigns?type=fundraising',
     image: communityImg,
     imageAlt: 'Community members joining hands in support',
-    tintClass: 'campaign-panel--amber',
   },
   {
     id: 'participation',
@@ -37,7 +36,6 @@ const CAMPAIGNS = [
     to: '/campaigns?type=participation',
     image: volunteersImg,
     imageAlt: 'Volunteers with cleaning equipment smiling outdoors',
-    tintClass: 'campaign-panel--burgundy',
   },
   {
     id: 'goods-donation',
@@ -48,7 +46,6 @@ const CAMPAIGNS = [
     to: '/campaigns?type=goods-donation',
     image: foodBoxesImg,
     imageAlt: 'Volunteers assembling food boxes at a community drive',
-    tintClass: 'campaign-panel--sage',
   },
   {
     id: 'community-drive',
@@ -59,7 +56,6 @@ const CAMPAIGNS = [
     to: '/campaigns?type=community-drive',
     image: driveImg,
     imageAlt: 'Neighbours handing out food and supplies together in a park',
-    tintClass: 'campaign-panel--plum',
   },
 ];
 
@@ -81,7 +77,7 @@ function CampaignTypes() {
         {CAMPAIGNS.map((campaign) => (
           <article
             key={campaign.id}
-            className={`campaign-panel ${campaign.tintClass}`}
+            className="campaign-panel"
           >
             <img
               src={campaign.image}

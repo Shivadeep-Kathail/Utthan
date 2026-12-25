@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import * as authApi from '@/api/auth.api';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/feedback/FieldError';
 import { newPasswordSchema } from '@/utils/passwords';
 
 const changePasswordSchema = z
@@ -89,7 +90,7 @@ function ChangePasswordForm() {
               {...register('passwordCurrent')}
             />
             {errors.passwordCurrent && (
-              <p className="form-error" role="alert">{errors.passwordCurrent.message}</p>
+              <FieldError>{errors.passwordCurrent.message}</FieldError>
             )}
           </div>
 
@@ -104,7 +105,7 @@ function ChangePasswordForm() {
               {...register('password')}
             />
             {errors.password && (
-              <p className="form-error" role="alert">{errors.password.message}</p>
+              <FieldError>{errors.password.message}</FieldError>
             )}
           </div>
 
@@ -119,12 +120,12 @@ function ChangePasswordForm() {
               {...register('passwordConfirm')}
             />
             {errors.passwordConfirm && (
-              <p className="form-error" role="alert">{errors.passwordConfirm.message}</p>
+              <FieldError>{errors.passwordConfirm.message}</FieldError>
             )}
           </div>
 
           {errors.root && (
-            <p className="form-error" role="alert">{errors.root.message}</p>
+            <FieldError>{errors.root.message}</FieldError>
           )}
 
           <div className="flex justify-end pt-1">

@@ -25,6 +25,7 @@ import { CampaignSuggestions } from '@/components/campaigns/CampaignSuggestions'
 import { GalleryUpload } from '@/components/campaigns/GalleryUpload';
 import { ImageUpload } from '@/components/campaigns/ImageUpload';
 import { TagInput } from '@/components/campaigns/TagInput';
+import { FieldError } from '@/components/feedback/FieldError';
 import { getTagsError, withTyped } from '@/utils/tags';
 import { DRIVE, getNeedsOfType, listNeeds, NEEDS } from '@/utils/needs';
 import { UNITS } from '@/utils/units';
@@ -462,9 +463,9 @@ function CampaignForm({
               {...register('title')}
             />
             {errors.title && (
-              <p className="form-error" role="alert">
+              <FieldError>
                 {errors.title.message}
-              </p>
+              </FieldError>
             )}
           </div>
 
@@ -484,9 +485,9 @@ function CampaignForm({
               {watch('description')?.length || 0} / 1000
             </div>
             {errors.description && (
-              <p className="form-error" role="alert">
+              <FieldError>
                 {errors.description.message}
-              </p>
+              </FieldError>
             )}
           </div>
 
@@ -531,9 +532,9 @@ function CampaignForm({
                 )}
               />
               {errors.category && (
-                <p className="form-error" role="alert">
+                <FieldError>
                   {errors.category.message}
-                </p>
+                </FieldError>
               )}
             </div>
 
@@ -576,9 +577,9 @@ function CampaignForm({
                 </p>
               )}
               {errors.type && (
-                <p className="form-error" role="alert">
+                <FieldError>
                   {errors.type.message}
-                </p>
+                </FieldError>
               )}
             </div>
           </div>
@@ -616,7 +617,7 @@ function CampaignForm({
       )}
 
       {needs.includes('money') && !payoutOnly && (
-        <fieldset className="create-campaign-section create-campaign-conditional">
+        <fieldset className="create-campaign-section">
           <legend className="create-campaign-section-title">
             <DollarSign className="inline size-4 mr-1" aria-hidden="true" />
             Fundraising Goal
@@ -641,9 +642,9 @@ function CampaignForm({
               </p>
             )}
             {errors.amountNeeded && (
-              <p className="form-error" role="alert">
+              <FieldError>
                 {errors.amountNeeded.message}
-              </p>
+              </FieldError>
             )}
           </div>
         </fieldset>
@@ -651,7 +652,7 @@ function CampaignForm({
 
       {/* ── Payout Details (only when money is raised) ───── */}
       {needs.includes('money') && (
-        <fieldset className="create-campaign-section create-campaign-conditional">
+        <fieldset className="create-campaign-section">
           <legend className="create-campaign-section-title">
             Payout Details
           </legend>
@@ -701,7 +702,7 @@ function CampaignForm({
                 {...register('payoutDetails.upiId')}
               />
               {errors.payoutDetails?.upiId && (
-                <p className="form-error" role="alert">{errors.payoutDetails.upiId.message}</p>
+                <FieldError>{errors.payoutDetails.upiId.message}</FieldError>
               )}
             </div>
           )}
@@ -718,7 +719,7 @@ function CampaignForm({
                   {...register('payoutDetails.accountHolderName')}
                 />
                 {errors.payoutDetails?.accountHolderName && (
-                  <p className="form-error" role="alert">{errors.payoutDetails.accountHolderName.message}</p>
+                  <FieldError>{errors.payoutDetails.accountHolderName.message}</FieldError>
                 )}
               </div>
               <div className="form-field">
@@ -730,7 +731,7 @@ function CampaignForm({
                   {...register('payoutDetails.accountNumber')}
                 />
                 {errors.payoutDetails?.accountNumber && (
-                  <p className="form-error" role="alert">{errors.payoutDetails.accountNumber.message}</p>
+                  <FieldError>{errors.payoutDetails.accountNumber.message}</FieldError>
                 )}
               </div>
               <div className="form-field">
@@ -742,7 +743,7 @@ function CampaignForm({
                   {...register('payoutDetails.ifsc')}
                 />
                 {errors.payoutDetails?.ifsc && (
-                  <p className="form-error" role="alert">{errors.payoutDetails.ifsc.message}</p>
+                  <FieldError>{errors.payoutDetails.ifsc.message}</FieldError>
                 )}
               </div>
             </>
@@ -750,13 +751,13 @@ function CampaignForm({
 
           {/* Root payoutDetails error */}
           {errors.payoutDetails?.message && (
-            <p className="form-error" role="alert">{errors.payoutDetails.message}</p>
+            <FieldError>{errors.payoutDetails.message}</FieldError>
           )}
         </fieldset>
       )}
 
       {needs.includes('people') && !payoutOnly && (
-        <fieldset className="create-campaign-section create-campaign-conditional">
+        <fieldset className="create-campaign-section">
           <legend className="create-campaign-section-title">
             <Users className="inline size-4 mr-1" aria-hidden="true" />
             Participation Goal
@@ -781,16 +782,16 @@ function CampaignForm({
               </p>
             )}
             {errors.participantGoal && (
-              <p className="form-error" role="alert">
+              <FieldError>
                 {errors.participantGoal.message}
-              </p>
+              </FieldError>
             )}
           </div>
         </fieldset>
       )}
 
       {needs.includes('goods') && !payoutOnly && (
-        <fieldset className="create-campaign-section create-campaign-conditional">
+        <fieldset className="create-campaign-section">
           <legend className="create-campaign-section-title">
             <Package className="inline size-4 mr-1" aria-hidden="true" />
             Items Needed
@@ -814,9 +815,9 @@ function CampaignForm({
                     {...register(`items.${index}.name`)}
                   />
                   {errors.items?.[index]?.name && (
-                    <p className="form-error" role="alert">
+                    <FieldError>
                       {errors.items[index].name.message}
-                    </p>
+                    </FieldError>
                   )}
                 </div>
 
@@ -838,9 +839,9 @@ function CampaignForm({
                     {...register(`items.${index}.needed`)}
                   />
                   {errors.items?.[index]?.needed && (
-                    <p className="form-error" role="alert">
+                    <FieldError>
                       {errors.items[index].needed.message}
-                    </p>
+                    </FieldError>
                   )}
                 </div>
 
@@ -874,7 +875,7 @@ function CampaignForm({
                 {!isEdit && (
                   <Button
                     type="button"
-                    variant="destructive"
+                    variant="outline"
                     size="icon"
                     className="create-campaign-item-remove"
                     onClick={() => remove(index)}
@@ -907,14 +908,14 @@ function CampaignForm({
           )}
 
           {errors.items?.root && (
-            <p className="form-error" role="alert">
+            <FieldError>
               {errors.items.root.message}
-            </p>
+            </FieldError>
           )}
           {typeof errors.items?.message === 'string' && (
-            <p className="form-error" role="alert">
+            <FieldError>
               {errors.items.message}
-            </p>
+            </FieldError>
           )}
         </fieldset>
       )}
@@ -1020,7 +1021,7 @@ function NeedsField({ value, onChange, inputRef, disabled, error }) {
     onChange(NEEDS.filter((one) => (one === need) !== value.includes(one)));
 
   return (
-    <fieldset className="create-campaign-section create-campaign-conditional">
+    <fieldset className="create-campaign-section">
       <legend className="create-campaign-section-title">
         <HeartHandshake className="inline size-4 mr-1" aria-hidden="true" />
         What do you need?
@@ -1053,7 +1054,7 @@ function NeedsField({ value, onChange, inputRef, disabled, error }) {
           );
         })}
       </div>
-      {error && <p id="needs-error" className="form-error" role="alert">{error}</p>}
+      {error && <FieldError id="needs-error">{error}</FieldError>}
     </fieldset>
   );
 }

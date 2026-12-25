@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { PasswordInput } from '@/components/ui/password-input';
+import { FieldError } from '@/components/feedback/FieldError';
 
 const FIELD = 'connect-password';
 
@@ -73,7 +74,7 @@ function ConnectGoogleDialog({ question, onConnect, onClose }) {
               {...register('password')}
             />
             {errors.password && (
-              <p className="form-error" role="alert">{errors.password.message}</p>
+              <FieldError>{errors.password.message}</FieldError>
             )}
           </div>
 

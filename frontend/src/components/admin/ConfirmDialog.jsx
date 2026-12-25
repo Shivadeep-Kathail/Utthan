@@ -21,7 +21,8 @@ const REASON_MAX = 500;
  *
  * - subject:       what the action applies to, as { label, name }
  * - children:      extra fields; use `disabled` while they are incomplete
- * - destructive:   shows a stronger warning
+ * - look:          'default', 'strong' for something serious, 'destructive' only
+ *                  for deleting something for good
  * - needsReason:   asks for a reason, which is passed to onConfirm
  * - typeToConfirm: a word that must be typed before confirming
  * - loading:       it is being done, so the dialog can't be closed
@@ -39,7 +40,7 @@ function ConfirmDialog({
   disabled = false,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
-  destructive = false,
+  look = 'default',
   needsReason = false,
   typeToConfirm = '',
   loading = false,
@@ -64,10 +65,8 @@ function ConfirmDialog({
       <DialogContent className="sm:max-w-md">
         <form onSubmit={handleSubmit} className="grid min-w-0 grid-cols-1 gap-4">
           <DialogHeader>
-            {destructive && (
-              <div className="mb-2 flex size-10 shrink-0 items-center justify-center rounded-full bg-destructive/10">
-                <TriangleAlert className="size-5 text-destructive" aria-hidden="true" />
-              </div>
+            {look === 'destructive' && (
+              <TriangleAlert className="mb-1 size-7 text-destructive" aria-hidden="true" />
             )}
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
@@ -129,7 +128,7 @@ function ConfirmDialog({
             </DialogClose>
             <Button
               type="submit"
-              variant={destructive ? 'destructive' : 'default'}
+              variant={look}
               disabled={!canConfirm}
               loading={loading}
             >

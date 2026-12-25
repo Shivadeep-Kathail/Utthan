@@ -12,12 +12,12 @@ function Pager({ page, totalPages, total, noun, onChange }) {
   };
 
   return (
-    <div className="flex items-center justify-between pt-2">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-2">
       <p className="text-sm text-muted-foreground">
         Page {page} of {totalPages} · {total} {noun}
         {total !== 1 ? 's' : ''}
       </p>
-      <div className="flex gap-1">
+      <div className="flex gap-2">
         <Button
           variant="outline"
           size="sm"

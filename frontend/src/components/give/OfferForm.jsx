@@ -1,6 +1,7 @@
 import { HandHeart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { FieldError } from '@/components/feedback/FieldError';
 
 const MAX_LENGTH = 300;
 const EXAMPLES = [
@@ -69,7 +70,7 @@ function OfferForm({ text, error, isReading, onText, onSubmit, children }) {
           names, phone numbers and addresses.
         </p>
       </div>
-      <p id="give-error" className="form-error" role="alert">{error}</p>
+      <FieldError id="give-error">{error}</FieldError>
     </form>
   );
 }

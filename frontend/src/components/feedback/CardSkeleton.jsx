@@ -10,12 +10,12 @@ function CardSkeleton({ className }) {
   return (
     <div
       className={cn(
-        'rounded-lg border border-border bg-card p-4 space-y-4',
+        'space-y-4 rounded-2xl border border-border bg-card p-4',
         className,
       )}
     >
       {/* Image placeholder */}
-      <Skeleton className="h-40 w-full rounded-md" />
+      <Skeleton className="h-40 w-full rounded-xl" />
       {/* Text line placeholders */}
       <div className="space-y-2">
         <Skeleton className="h-4 w-3/4" />

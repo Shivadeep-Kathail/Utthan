@@ -63,7 +63,7 @@ function DashboardPage() {
         }
       >
         {/* Scrolls sideways on phones, where the tabs don't fit */}
-        <div ref={tabRow} className="overflow-x-auto pb-1">
+        <div ref={tabRow} className="-mx-1 overflow-x-auto p-1">
           <TabsList>
             <TabsTrigger value="campaigns">
               <Megaphone className="size-4" data-icon="inline-start" aria-hidden="true" />

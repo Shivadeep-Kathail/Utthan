@@ -11,8 +11,8 @@ function PageSpinner({ message = 'Loading...' }) {
       role="status"
       aria-label={message}
     >
-      <Spinner size="lg" className="text-primary" />
-      <p className="text-sm text-muted-foreground animate-pulse">{message}</p>
+      <Spinner size="lg" className="text-foreground" />
+      <p className="text-sm text-muted-foreground">{message}</p>
     </div>
   );
 }

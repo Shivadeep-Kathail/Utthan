@@ -8,7 +8,7 @@ import * as adminApi from '@/api/admin.api';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { StatusTag } from '@/components/ui/status-tag';
 import {
   Table, TableHeader, TableBody, TableHead, TableRow, TableCell,
 } from '@/components/ui/table';
@@ -151,13 +151,13 @@ function AdminCampaignsPage() {
     <div className="space-y-4">
       <Tabs value={tab} onValueChange={handleTabChange}>
         {/* Seven tabs don't fit on a phone, so the row scrolls sideways */}
-        <div className="overflow-x-auto pb-1">
+        <div className="-mx-1 overflow-x-auto p-1">
           <TabsList>
             {TABS.map(({ value, label }) => (
               <TabsTrigger key={value} value={value} className="px-2.5">
                 {label}
                 {counts[value] > 0 && (
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/10 px-1.5 text-[10px] font-semibold text-primary">
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-xs font-semibold text-background">
                     {counts[value]}
                   </span>
                 )}
@@ -212,7 +212,7 @@ function AdminCampaignsPage() {
           description={action.description}
           subject={{ label: 'Campaign', name: confirming.campaign.title }}
           confirmLabel={action.confirmLabel ?? action.label}
-          destructive={action.destructive}
+          look={action.look}
           needsReason={action.needsReason}
           typeToConfirm={action.typeToConfirm}
           loading={actionLoading}
@@ -285,8 +285,8 @@ function CampaignRow({ campaign, user, onAction, onReview }) {
       </TableCell>
       <TableCell>
         <div className="flex gap-1">
-          <Badge variant={badge.variant}>{badge.label}</Badge>
-          {campaign.isDeleted && <Badge variant="destructive">Deleted</Badge>}
+          <StatusTag tone={badge.tone}>{badge.label}</StatusTag>
+          {campaign.isDeleted && <StatusTag tone="error">Deleted</StatusTag>}
         </div>
       </TableCell>
       <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
@@ -301,7 +301,7 @@ function CampaignRow({ campaign, user, onAction, onReview }) {
         <div className="flex justify-end gap-1">
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon-xs"
             onClick={onReview}
             title="Review"
             aria-label={`Review ${campaign.title}`}
@@ -309,12 +309,12 @@ function CampaignRow({ campaign, user, onAction, onReview }) {
             <Eye className="size-4" />
           </Button>
           {getValidActions(campaign, user).map((name) => {
-            const { icon: Icon, label, destructive } = ACTIONS[name];
+            const { icon: Icon, label } = ACTIONS[name];
             return (
               <Button
                 key={name}
-                variant={destructive ? 'destructive' : 'ghost'}
-                size="icon-sm"
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => onAction(campaign, name)}
                 title={label}
                 aria-label={`${label} ${campaign.title}`}

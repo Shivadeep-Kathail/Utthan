@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { StatusTag } from '@/components/ui/status-tag';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -91,9 +92,9 @@ function UserDetailsDialog({ userId, onClose, onAction }) {
                 <Badge variant={ROLES[user.role].variant}>
                   {ROLES[user.role].label}
                 </Badge>
-                <Badge variant={user.isDeleted ? 'destructive' : 'success'}>
+                <StatusTag tone={user.isDeleted ? 'error' : 'success'}>
                   {user.isDeleted ? 'Deactivated' : 'Active'}
-                </Badge>
+                </StatusTag>
               </div>
             </div>
 
@@ -120,11 +121,11 @@ function UserDetailsDialog({ userId, onClose, onAction }) {
           </div>
         )}
 
-        <DialogFooter className="sticky -bottom-4 flex-row flex-wrap justify-end bg-muted">
+        <DialogFooter className="sticky -bottom-5 flex-row flex-wrap justify-end bg-popover">
           {actions.map(({ name, blocker }) => (
             <Button
               key={name}
-              variant={USER_ACTIONS[name].destructive ? 'destructive' : 'default'}
+              variant={USER_ACTIONS[name].look ? 'outline' : 'default'}
               disabled={blocker !== null}
               onClick={() => onAction(user, name)}
             >

@@ -14,7 +14,7 @@ function AuthLayout({ children, image, imageAlt }) {
         <div className="auth-split-form-inner">
           <Link
             to="/"
-            className="mb-8 inline-flex items-center gap-2 text-xl font-bold tracking-tight text-primary transition-colors hover:text-primary/80"
+            className="mb-8 inline-flex items-center gap-2 font-wordmark text-2xl font-semibold text-foreground"
           >
             <span className="text-2xl" aria-hidden="true">✦</span>
             Utthan

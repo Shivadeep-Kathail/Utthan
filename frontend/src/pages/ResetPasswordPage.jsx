@@ -10,6 +10,8 @@ import { useAuth } from '@/context/AuthContext';
 import { AuthLayout } from '@/components/auth/AuthLayout';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/feedback/FieldError';
+import { Notice } from '@/components/feedback/Notice';
 import { newPasswordSchema } from '@/utils/passwords';
 
 import foodBoxesImg from '@/assets/Volunteers-assemblying-food-boxes-12-22-24.webp';
@@ -82,15 +84,14 @@ function ResetPasswordPage() {
       </div>
 
       {tokenError && (
-        <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-          <p className="text-sm text-destructive font-medium">{tokenError}</p>
+        <Notice look="error" title={tokenError} className="mb-4">
           <Link
             to="/forgot-password"
-            className="mt-2 inline-block text-sm font-medium text-primary hover:opacity-80 transition-opacity"
+            className="mt-1 inline-block font-medium underline underline-offset-4"
           >
             Request a new reset link
           </Link>
-        </div>
+        </Notice>
       )}
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
@@ -106,7 +107,7 @@ function ResetPasswordPage() {
               {...register('password')}
             />
             {errors.password && (
-              <p className="form-error" role="alert">{errors.password.message}</p>
+              <FieldError>{errors.password.message}</FieldError>
             )}
           </div>
 
@@ -121,7 +122,7 @@ function ResetPasswordPage() {
               {...register('passwordConfirm')}
             />
             {errors.passwordConfirm && (
-              <p className="form-error" role="alert">{errors.passwordConfirm.message}</p>
+              <FieldError>{errors.passwordConfirm.message}</FieldError>
             )}
           </div>
 

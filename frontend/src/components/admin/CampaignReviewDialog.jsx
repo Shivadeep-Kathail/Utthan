@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { ACTIONS, getValidActions, isOwn } from '@/components/admin/campaignActions';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
+import { StatusTag } from '@/components/ui/status-tag';
 import { CAMPAIGN_STATUS } from '@/utils/campaigns';
 import { formatCurrency, formatDateTime, formatLabel } from '@/utils/format';
 import { asksFor, listNeeds } from '@/utils/needs';
@@ -225,8 +226,8 @@ function CampaignReviewDialog({ campaignId, user, onClose, onAction }) {
             <div className="space-y-2">
               <h3 className="text-lg font-semibold break-words text-foreground">{campaign.title}</h3>
               <div className="flex flex-wrap gap-2">
-                <Badge variant={badge.variant}>{badge.label}</Badge>
-                {campaign.isDeleted && <Badge variant="destructive">Deleted</Badge>}
+                <StatusTag tone={badge.tone}>{badge.label}</StatusTag>
+                {campaign.isDeleted && <StatusTag tone="error">Deleted</StatusTag>}
                 <Badge variant="outline">{formatLabel(campaign.type)}</Badge>
                 <Badge variant="outline">{formatLabel(campaign.category)}</Badge>
                 {campaign.tags?.map((tag) => (
@@ -242,7 +243,7 @@ function CampaignReviewDialog({ campaignId, user, onClose, onAction }) {
                 value={`${campaign.creator?.name || '—'} (${campaign.creator?.email || '—'})`}
               />
               {campaign.creator?.isDeleted && (
-                <Badge variant="destructive">Account deactivated</Badge>
+                <StatusTag tone="error">Account deactivated</StatusTag>
               )}
               {campaign.creator?.isDeleted && ['pending', 'flagged'].includes(campaign.status) && (
                 <p className="text-sm text-muted-foreground">
@@ -365,12 +366,12 @@ function CampaignReviewDialog({ campaignId, user, onClose, onAction }) {
           </div>
         )}
 
-        <DialogFooter className="sticky -bottom-4 flex-row flex-wrap justify-end bg-muted">
+        <DialogFooter className="sticky -bottom-5 flex-row flex-wrap justify-end bg-popover">
           {campaign &&
             getValidActions(campaign, user).map((name) => (
               <Button
                 key={name}
-                variant={ACTIONS[name].destructive ? 'destructive' : 'default'}
+                variant={ACTIONS[name].look ? 'outline' : 'default'}
                 onClick={() => onAction(campaign, name)}
               >
                 {ACTIONS[name].label}

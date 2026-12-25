@@ -11,6 +11,7 @@ import { GoogleLogin } from '@/components/auth/GoogleLogin';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/feedback/FieldError';
 
 import volunteersImg from '@/assets/pexels-volunteers-team-6647026.jpg';
 
@@ -99,7 +100,7 @@ function LoginPage() {
               {...register('email')}
             />
             {errors.email && (
-              <p className="form-error" role="alert">{errors.email.message}</p>
+              <FieldError>{errors.email.message}</FieldError>
             )}
           </div>
 
@@ -122,12 +123,12 @@ function LoginPage() {
               {...register('password')}
             />
             {errors.password && (
-              <p className="form-error" role="alert">{errors.password.message}</p>
+              <FieldError>{errors.password.message}</FieldError>
             )}
           </div>
 
           {errors.root && (
-            <p className="form-error" role="alert">{errors.root.message}</p>
+            <FieldError>{errors.root.message}</FieldError>
           )}
 
           <div className="form-footer">

@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
+import { StatusTag } from '@/components/ui/status-tag';
 
 const SHOWN_FIRST = 10;
 const ORDER = { pledged: 0, collected: 1, released: 2, cancelled: 2 };
@@ -150,7 +151,7 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
           description={`Do this when the goods will not be handed over. Others can pledge the items then, and ${getDonorName(toRelease)} is told. You can't undo this.`}
           subject={{ label: 'Pledge', name: listItems(toRelease.items) }}
           confirmLabel="Release pledge"
-          destructive
+          look="strong"
           loading={isSaving}
           onConfirm={handleRelease}
         />
@@ -229,14 +230,14 @@ function Pledge({ pledge, chosenRef, onCollect, onRelease }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`donations-status ${status.className}`}>{status.label}</span>
+          <StatusTag tone={status.tone}>{status.label}</StatusTag>
           {pledge.status === 'pledged' && (
             <>
-              <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={onRelease}>
+              <Button variant="outline" size="sm" onClick={onRelease}>
                 <PackageOpen className="size-3.5 mr-1" aria-hidden="true" />
                 Release
               </Button>
-              <Button size="sm" className="h-7 px-2.5 text-xs" onClick={onCollect}>
+              <Button size="sm" onClick={onCollect}>
                 <CheckCircle2 className="size-3.5 mr-1" aria-hidden="true" />
                 Mark collected
               </Button>

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Tags, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { FieldError } from '@/components/feedback/FieldError';
 import { getTagsError, MAX_TAGS, withTyped } from '@/utils/tags';
 
 /**
@@ -106,9 +107,9 @@ export function TagInput({ value, onChange, inputRef, error }) {
         {list.length} of {MAX_TAGS} · People can find your campaign by them.
       </p>
       {message && (
-        <p id="campaign-tags-error" className="form-error" role="alert">
+        <FieldError id="campaign-tags-error">
           {message}
-        </p>
+        </FieldError>
       )}
     </div>
   );

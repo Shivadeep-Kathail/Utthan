@@ -10,6 +10,7 @@ import * as authApi from '@/api/auth.api';
 import { AuthLayout } from '@/components/auth/AuthLayout';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/feedback/FieldError';
 
 import communityImg from '@/assets/community-helping-hands-stockcake.jpg';
 
@@ -100,7 +101,7 @@ function ForgotPasswordPage() {
                 {...register('email')}
               />
               {errors.email && (
-                <p className="form-error" role="alert">{errors.email.message}</p>
+                <FieldError>{errors.email.message}</FieldError>
               )}
             </div>
 

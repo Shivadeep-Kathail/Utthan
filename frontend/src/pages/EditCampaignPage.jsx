@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { PenLine, AlertCircle } from 'lucide-react';
+import { PenLine } from 'lucide-react';
 
 import { useAuth } from '@/context/AuthContext';
 import { getCampaignBySlug, updateCampaign, getPayoutDetails } from '@/api/campaigns.api';
 import { CampaignForm } from '@/components/campaigns/CampaignForm';
 import { useNavigateWhileOpen } from '@/hooks/useNavigateWhileOpen';
 import { Button } from '@/components/ui/button';
+import { Notice } from '@/components/feedback/Notice';
 import {
   Dialog,
   DialogContent,
@@ -198,15 +199,15 @@ function EditCampaign({ slug }) {
 
       {/* Payout details load warning */}
       {isPayoutUnknown && (
-        <div className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 mb-4">
-          <AlertCircle className="size-4 shrink-0 text-amber-800 dark:text-amber-400 mt-0.5" aria-hidden="true" />
-          <p className="text-xs text-amber-700 dark:text-amber-300">
-            The saved payout details could not be loaded.{' '}
-            {isLocked
-              ? 'You can still enter new ones.'
-              : 'Leave the fields empty to keep them, or enter new ones.'}
-          </p>
-        </div>
+        <Notice
+          look="warning"
+          title="The saved payout details could not be loaded."
+          className="mb-4"
+        >
+          {isLocked
+            ? 'You can still enter new ones.'
+            : 'Leave the fields empty to keep them, or enter new ones.'}
+        </Notice>
       )}
 
       <CampaignForm

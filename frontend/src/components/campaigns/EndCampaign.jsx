@@ -53,7 +53,7 @@ function EndCampaign({ campaign, onEnded, className }) {
         subject={{ label: 'Campaign', name: campaign.title }}
         confirmLabel="End campaign"
         cancelLabel="Keep it open"
-        destructive
+        look="strong"
         loading={isEnding}
         onConfirm={end}
       />

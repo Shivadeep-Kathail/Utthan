@@ -1,34 +1,64 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+/* Each script is its own file, so Hindi is only downloaded when it is shown */
+@import "@fontsource/mukta/400.css";
+@import "@fontsource/mukta/600.css";
+@import "@fontsource/laila/latin-600.css";
 
 @custom-variant dark (&:is(.dark *));
 
 /* ================================================================
-   UTTHAN DESIGN SYSTEM
-   "Upliftment" — warm, hopeful, trustworthy.
-   Palette: amber-gold primary · terracotta accent · sage green success
-   All text/bg combos verified for WCAG AA contrast (≥4.5:1 normal text).
+   UTTHAN DESIGN SYSTEM: "Running stitch"
+
+   Neutrals carry the page. Berry (--primary) is only for the main action of
+   a page, your own stitches and the focus outline. Success, warning and
+   error are only for status messages, and error also for the last button
+   before something is deleted for good. Campaign types have no colour.
    ================================================================ */
 
 @theme inline {
-    /* Typography */
-    --font-heading: 'Geist Variable', system-ui, sans-serif;
-    --font-sans: 'Geist Variable', sans-serif;
+    /* Mukta for everything, Laila only for the name "Utthan" */
+    --font-sans: 'Mukta', system-ui, sans-serif;
+    --font-heading: var(--font-sans);
+    --font-wordmark: 'Laila', var(--font-sans);
 
-    /* Type scale */
-    --text-page-title: 2.25rem;
-    --text-section-heading: 1.5rem;
-    --text-card-heading: 1.125rem;
-    --text-body: 1rem;
-    --text-muted: 0.875rem;
-    --text-metadata: 0.75rem;
+    /* Two weights: normal and strong */
+    --font-weight-medium: 600;
+    --font-weight-semibold: 600;
+    --font-weight-bold: 600;
+    --font-weight-extrabold: 600;
 
-    /* Line heights */
-    --leading-page-title: 2.5rem;
-    --leading-section-heading: 2rem;
-    --leading-card-heading: 1.75rem;
+    /* Type scale. 14px is the smallest */
+    --text-xs: 0.875rem;
+    --text-xs--line-height: 1.25rem;
+    --text-sm: 1rem;
+    --text-sm--line-height: 1.4375rem;
+    --text-base: 1.0625rem;
+    --text-base--line-height: 1.5625rem;
+    --text-lg: 1.1875rem;
+    --text-lg--line-height: 1.5625rem;
+    --text-xl: 1.375rem;
+    --text-xl--line-height: 1.8125rem;
+    --text-2xl: 1.5625rem;
+    --text-2xl--line-height: 1.9375rem;
+    --text-3xl: 1.8125rem;
+    --text-3xl--line-height: 2.125rem;
+    --text-4xl: 2.375rem;
+    --text-4xl--line-height: 2.75rem;
+    --text-5xl: 2.875rem;
+    --text-5xl--line-height: 3.25rem;
+
+    /* The same scale by purpose */
+    --text-page-title: var(--page-title-size);
+    --text-section-heading: 1.5625rem;
+    --text-card-heading: 1.1875rem;
+    --text-body: 1.0625rem;
+    --text-muted: 1rem;
+    --text-metadata: 0.875rem;
+    --leading-page-title: var(--page-title-leading);
+    --leading-section-heading: 1.9375rem;
+    --leading-card-heading: 1.5625rem;
 
     /* Spacing scale */
     --spacing-page: 2rem;
@@ -37,251 +67,351 @@
     --spacing-element: 0.75rem;
     --spacing-tight: 0.5rem;
 
-    /* Radius — slightly warmer/rounder than Nova defaults */
+    /* Radius: 10px for controls, 12px for panels, 14px for photos and cards,
+       3px for stitches, 6px for small things inside a control */
+    --radius-xs: 0.1875rem;
     --radius-sm: 0.375rem;
-    --radius-md: 0.5rem;
-    --radius-lg: 0.75rem;
-    --radius-xl: 1rem;
-    --radius-2xl: 1.25rem;
-    --radius-3xl: 1.5rem;
-    --radius-4xl: 2rem;
+    --radius-md: 0.625rem;
+    --radius-lg: 0.625rem;
+    --radius-xl: 0.75rem;
+    --radius-2xl: 0.875rem;
 
-    /* Shadcn structural tokens (mapped from CSS variables) */
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
-    --color-destructive: var(--destructive);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
+    /* Colours */
     --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary-hover: var(--primary-hover);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-stitch: var(--stitch);
+    --color-stitch-selected: var(--stitch-selected);
 
-    /* Semantic tokens (mapped from CSS variables) */
+    /* Status messages */
     --color-success: var(--success);
     --color-success-foreground: var(--success-foreground);
+    --color-success-tint: var(--success-tint);
     --color-warning: var(--warning);
     --color-warning-foreground: var(--warning-foreground);
+    --color-warning-tint: var(--warning-tint);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-destructive-hover: var(--destructive-hover);
+    --color-destructive-tint: var(--destructive-tint);
 
-    /* Campaign status colors */
+    /* Campaign status */
     --color-status-pending: var(--status-pending);
     --color-status-active: var(--status-active);
     --color-status-closed: var(--status-closed);
     --color-status-flagged: var(--status-flagged);
     --color-status-rejected: var(--status-rejected);
 
-    /* Progress bar types */
+    /* Progress */
     --color-progress-fundraising: var(--progress-fundraising);
     --color-progress-participation: var(--progress-participation);
     --color-progress-goods: var(--progress-goods);
+
+    /* Motion: 150ms hover and press, 200ms panels, 250ms overlays */
+    --default-transition-duration: 150ms;
+    --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* ================================================================
-   LIGHT MODE
-   Contrast checks (normal text ≥4.5:1):
-   - foreground on background:  ~15:1 ✓
-   - primary on background:     ~5.0:1 ✓
-   - muted-fg on muted bg:     ~5.2:1 ✓
-   - primary-fg on primary:    ~5.0:1 ✓
-   - destructive on bg:        ~5.5:1 ✓
-   ================================================================ */
+/* Contrast is measured on --background / --card. Text needs 4.5, the outline
+   of a control 3. tests/tokens.spec.js checks these pairs */
 :root {
-    /* Core surfaces */
-    --background: oklch(0.985 0.004 85);
-    --foreground: oklch(0.16 0.02 55);
+    --background: #F6F5F7;
+    --card: #FFFFFF;
+    --popover: #FFFFFF;
 
-    /* Cards & popovers */
-    --card: oklch(0.99 0.003 85);
-    --card-foreground: oklch(0.16 0.02 55);
-    --popover: oklch(0.99 0.003 85);
-    --popover-foreground: oklch(0.16 0.02 55);
+    --foreground: #231A20;           /* 15.6 / 16.9 */
+    --card-foreground: #231A20;
+    --popover-foreground: #231A20;
+    --muted-foreground: #645760;     /* 6.3 / 6.8 */
 
-    /* Primary — warm amber-gold */
-    --primary: oklch(0.47 0.135 62);
-    --primary-foreground: oklch(0.985 0.004 85);
+    /* --border only divides. --input is the outline of anything you can use */
+    --border: #DAD2D7;
+    --input: #82757D;                /* 4.0 / 4.4 */
 
-    /* Secondary — soft warm cream */
-    --secondary: oklch(0.93 0.02 65);
-    --secondary-foreground: oklch(0.22 0.03 55);
+    /* Berry */
+    --primary: #93204F;              /* 7.6 / 8.2 */
+    --primary-foreground: #FFFFFF;   /* 8.2 on berry */
+    --primary-hover: #7A1841;
+    --ring: #93204F;
 
-    /* Muted — warm neutral */
-    --muted: oklch(0.94 0.01 80);
-    --muted-foreground: oklch(0.43 0.02 60);
+    /* Neutral fill: hover, chosen option, quiet areas. Not the berry accent */
+    --accent: #ECE7EA;
+    --accent-foreground: #231A20;    /* 13.9 on the fill */
+    --secondary: #ECE7EA;
+    --secondary-foreground: #231A20;
+    --muted: #ECE7EA;
 
-    /* Accent — warm burgundy/maroon (hover/expanded states) */
-    --accent: oklch(0.93 0.03 350);
-    --accent-foreground: oklch(0.22 0.06 350);
+    /* Stitches: given, and your own that aren't confirmed yet. Those that
+       are still needed use --input */
+    --stitch: #231A20;
+    --stitch-selected: #F6E6ED;
 
-    /* Destructive — warm red */
-    --destructive: oklch(0.50 0.22 27);
+    /* Status messages */
+    --success: #23713F;              /* 5.5 / 6.0 */
+    --success-foreground: #FFFFFF;
+    --success-tint: #E4F1E8;
+    --warning: #6B5A00;              /* 6.3 / 6.8 */
+    --warning-foreground: #FFFFFF;
+    --warning-tint: #F6F0D2;
+    --destructive: #B83A00;          /* 5.3 / 5.8 */
+    --destructive-foreground: #FFFFFF;
+    --destructive-hover: #9A3000;
+    --destructive-tint: #FDEEE6;
 
-    /* Borders & inputs */
-    --border: oklch(0.88 0.02 75);
-    --input: oklch(0.88 0.015 75);
-    --ring: oklch(0.47 0.135 62);
-
-    /* Semantic — success (sage/forest green) */
-    --success: oklch(0.48 0.14 152);
-    --success-foreground: oklch(0.985 0.005 150);
-
-    /* Semantic — warning (warm amber, lighter than primary) */
-    --warning: oklch(0.72 0.15 75);
-    --warning-foreground: oklch(0.20 0.03 55);
-
-    /* Campaign status */
-    --status-pending: oklch(0.47 0.10 75);
-    --status-active: oklch(0.44 0.12 152);
-    --status-closed: oklch(0.46 0.02 60);
-    --status-flagged: oklch(0.47 0.13 52);
-    --status-rejected: oklch(0.50 0.22 27);
-
-    /* Progress bar types */
-    --progress-fundraising: oklch(0.47 0.135 62);
-    --progress-participation: oklch(0.46 0.13 250);
-    --progress-goods: oklch(0.48 0.14 152);
-    /* Community drives, whose bars have the colours of their parts */
-    --color-drive: oklch(0.46 0.16 320);
-
-    /* Charts */
-    --chart-1: oklch(0.47 0.135 62);
-    --chart-2: oklch(0.55 0.12 52);
-    --chart-3: oklch(0.48 0.14 152);
-    --chart-4: oklch(0.52 0.14 250);
-    --chart-5: oklch(0.70 0.13 75);
+    --page-title-size: 1.8125rem;
+    --page-title-leading: 2.125rem;
 
     --radius: 0.625rem;
-
-    /* Sidebar */
-    --sidebar: oklch(0.975 0.005 80);
-    --sidebar-foreground: oklch(0.16 0.02 55);
-    --sidebar-primary: oklch(0.47 0.135 62);
-    --sidebar-primary-foreground: oklch(0.985 0.004 85);
-    --sidebar-accent: oklch(0.93 0.03 350);
-    --sidebar-accent-foreground: oklch(0.22 0.06 350);
-    --sidebar-border: oklch(0.88 0.02 75);
-    --sidebar-ring: oklch(0.47 0.135 62);
 }
 
-/* ================================================================
-   DARK MODE
-   Contrast checks (normal text ≥4.5:1):
-   - foreground on background:  ~13:1 ✓
-   - primary on background:     ~7.5:1 ✓
-   - muted-fg on muted bg:     ~4.8:1 ✓
-   - primary-fg on primary:    ~7.5:1 ✓
-   - destructive on bg:        ~6.0:1 ✓
-   ================================================================ */
 .dark {
-    /* Core surfaces — warm charcoal */
-    --background: oklch(0.16 0.015 55);
-    --foreground: oklch(0.93 0.01 80);
+    --background: #1C171A;
+    --card: #272024;
+    --popover: #272024;
 
-    /* Cards & popovers */
-    --card: oklch(0.21 0.018 55);
-    --card-foreground: oklch(0.93 0.01 80);
-    --popover: oklch(0.21 0.018 55);
-    --popover-foreground: oklch(0.93 0.01 80);
+    --foreground: #F3EDF0;           /* 15.3 / 13.8 */
+    --card-foreground: #F3EDF0;
+    --popover-foreground: #F3EDF0;
+    --muted-foreground: #BDB0B7;     /* 8.5 / 7.6 */
 
-    /* Primary — lighter warm amber for dark surfaces */
-    --primary: oklch(0.73 0.14 68);
-    --primary-foreground: oklch(0.16 0.015 55);
+    --border: #473C42;
+    --input: #95878F;                /* 5.2 / 4.7 */
 
-    /* Secondary */
-    --secondary: oklch(0.26 0.02 55);
-    --secondary-foreground: oklch(0.93 0.01 80);
+    /* White on this berry would only have 2.7, so its label is dark */
+    --primary: #E07FA3;              /* 6.5 / 5.9 */
+    --primary-foreground: #2B0716;   /* 6.8 on berry */
+    --primary-hover: #E897B4;
+    --ring: #E07FA3;
 
-    /* Muted */
-    --muted: oklch(0.26 0.015 55);
-    --muted-foreground: oklch(0.67 0.02 70);
+    --accent: #3A3036;
+    --accent-foreground: #F3EDF0;    /* 11.0 on the fill */
+    --secondary: #3A3036;
+    --secondary-foreground: #F3EDF0;
+    --muted: #3A3036;
 
-    /* Accent — warm burgundy/maroon */
-    --accent: oklch(0.26 0.04 350);
-    --accent-foreground: oklch(0.93 0.02 350);
+    --stitch: #E4DAE0;
+    --stitch-selected: #43222F;
 
-    /* Destructive */
-    --destructive: oklch(0.76 0.14 25);
+    --success: #7FCB97;              /* 9.2 / 8.3 */
+    --success-foreground: #1C171A;
+    --success-tint: #1F3226;
+    --warning: #DCC25A;              /* 10.0 / 9.0 */
+    --warning-foreground: #1C171A;
+    --warning-tint: #362F17;
+    --destructive: #FF9B70;          /* 8.6 / 7.7 */
+    --destructive-foreground: #2B0F00;
+    --destructive-hover: #FFB08D;
+    --destructive-tint: #3B251B;
+}
 
-    /* Borders & inputs */
-    --border: oklch(0.32 0.02 55);
-    --input: oklch(0.32 0.02 55);
-    --ring: oklch(0.73 0.14 68);
+/* The same in both themes, because they only point to the colours above */
+:root,
+.dark {
+    --status-pending: var(--warning);
+    --status-active: var(--success);
+    --status-closed: var(--muted-foreground);
+    --status-flagged: var(--destructive);
+    --status-rejected: var(--destructive);
 
-    /* Success */
-    --success: oklch(0.62 0.14 152);
-    --success-foreground: oklch(0.16 0.015 55);
+    /* Money, places, goods and drives look alike: their names and icons tell
+       them apart */
+    --progress-fundraising: var(--stitch);
+    --progress-participation: var(--stitch);
+    --progress-goods: var(--stitch);
+    --color-drive: var(--stitch);
+}
 
-    /* Warning */
-    --warning: oklch(0.75 0.14 75);
-    --warning-foreground: oklch(0.16 0.015 55);
-
-    /* Campaign status (lightened for dark bg) */
-    --status-pending: oklch(0.75 0.13 75);
-    --status-active: oklch(0.74 0.14 152);
-    --status-closed: oklch(0.72 0.02 60);
-    --status-flagged: oklch(0.70 0.17 52);
-    --status-rejected: oklch(0.74 0.15 25);
-
-    /* Progress bar types */
-    --progress-fundraising: oklch(0.73 0.14 68);
-    --progress-participation: oklch(0.71 0.12 250);
-    --progress-goods: oklch(0.70 0.14 152);
-    --color-drive: oklch(0.73 0.13 320);
-
-    /* Charts */
-    --chart-1: oklch(0.73 0.14 68);
-    --chart-2: oklch(0.65 0.12 52);
-    --chart-3: oklch(0.62 0.14 152);
-    --chart-4: oklch(0.62 0.14 250);
-    --chart-5: oklch(0.75 0.13 75);
-
-    /* Sidebar */
-    --sidebar: oklch(0.20 0.018 55);
-    --sidebar-foreground: oklch(0.93 0.01 80);
-    --sidebar-primary: oklch(0.73 0.14 68);
-    --sidebar-primary-foreground: oklch(0.16 0.015 55);
-    --sidebar-accent: oklch(0.26 0.04 350);
-    --sidebar-accent-foreground: oklch(0.93 0.02 350);
-    --sidebar-border: oklch(0.32 0.02 55);
-    --sidebar-ring: oklch(0.73 0.14 68);
+@media (min-width: 768px) {
+    :root {
+        --page-title-size: 2.375rem;
+        --page-title-leading: 2.75rem;
+    }
 }
 
 @layer base {
     * {
-        @apply border-border outline-ring/50;
+        @apply border-border;
+        /* Set here too, so it doesn't fade in from the text colour */
+        outline-color: var(--ring);
     }
-    body {
-        @apply bg-background text-foreground;
-        /* A word or link that is wider than its box continues on the next line */
-        overflow-wrap: break-word;
+    /* The gap keeps the outline visible around a berry button */
+    :focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
     }
     html {
         @apply font-sans;
     }
-    /* Smooth theme transitions */
-    html, body {
-        transition: background-color 0.3s ease, color 0.3s ease;
+    body {
+        @apply bg-background text-base text-foreground;
+        /* Figures of the same width, so numbers line up and don't jump */
+        font-variant-numeric: tabular-nums;
+        /* A word or link that is wider than its box continues on the next line */
+        overflow-wrap: break-word;
+    }
+}
+
+/* Everything changes at once. Loading signs fade instead of turning */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-delay: 0s !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-delay: 0s !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+    .animate-spin {
+        animation: pulse-fade 1.5s ease-in-out infinite !important;
+    }
+}
+
+/* ================================================================
+   STITCHES: components/campaigns/StitchTrack.jsx
+   ================================================================ */
+
+.stitch-box {
+    container-type: inline-size;
+}
+
+.stitch-track {
+    display: flex;
+    gap: 4px;
+}
+
+/* Space for "You", also before there is one, so nothing moves */
+.stitch-track[data-label] {
+    padding-top: 1.3125rem;
+}
+
+.stitch-row {
+    display: flex;
+    flex: var(--stitches) 1 0;
+    gap: 4px;
+    min-width: 0;
+}
+
+.stitch {
+    position: relative;
+    flex: var(--size, 1) 1 0;
+    min-width: 0;
+    height: 20px;
+}
+
+.stitch--sample {
+    display: block;
+    flex: none;
+    width: 16px;
+}
+
+.stitch-piece {
+    position: absolute;
+    left: calc(var(--from) * 100%);
+    width: calc(var(--length) * 100%);
+    border-radius: var(--radius-xs);
+    transform-origin: left;
+    animation: stitch-draw 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes stitch-draw {
+    from { transform: scaleX(0); }
+}
+
+.stitch-piece--given,
+.stitch-piece--promised {
+    top: 6px;
+    height: 8px;
+}
+
+.stitch-piece--given {
+    background: var(--stitch);
+}
+
+.stitch-piece--promised {
+    border: 1.5px solid var(--stitch);
+}
+
+.stitch-piece--needed {
+    top: 9px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--input);
+    animation: none;
+}
+
+/* Your own can always be seen: at least 6px, and never outside its stitch */
+.stitch-piece--mine,
+.stitch-piece--selected {
+    z-index: 1;
+    top: 0;
+    left: min(calc(var(--from) * 100%), calc(100% - 6px));
+    min-width: 6px;
+    height: 20px;
+    border: 1.5px solid var(--primary);
+    transition: background-color 200ms;
+}
+
+.stitch-piece--mine {
+    background: var(--primary);
+}
+
+.stitch-piece--selected {
+    background: var(--stitch-selected);
+}
+
+.stitch-label {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3125rem;
+    color: var(--primary);
+}
+
+/* At the end of a line there is only space on its left */
+.stitch-row > .stitch:nth-last-child(-n + 2):not(:first-child) .stitch-label {
+    right: 0;
+    left: auto;
+}
+
+@container (max-width: 520px) {
+    .stitch-track[data-rows='2'] {
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .stitch-track[data-rows='2'] .stitch-row {
+        flex: none;
+        width: calc(var(--share) * 100%);
+    }
+
+    /* Above the first row, and below the second */
+    .stitch-track[data-label='2'][data-rows='2'] {
+        padding-top: 0;
+        padding-bottom: 1.3125rem;
+    }
+
+    .stitch-track[data-label='2'][data-rows='2'] .stitch-label {
+        top: 100%;
+        bottom: auto;
     }
 }
 
@@ -294,7 +424,7 @@
 @keyframes hero-fade-up {
     from {
         opacity: 0;
-        transform: translateY(24px);
+        transform: translateY(8px);
     }
     to {
         opacity: 1;
@@ -305,7 +435,7 @@
 @keyframes hero-photo-reveal {
     from {
         opacity: 0;
-        transform: scale(1.04);
+        transform: none;
     }
     to {
         opacity: 1;
@@ -342,28 +472,25 @@
 }
 
 .hero-text {
-    animation: hero-fade-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: hero-fade-up 0.2s cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 .hero-eyebrow {
     display: inline-block;
     font-size: var(--text-metadata);
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--primary);
+        color: var(--primary);
     margin-bottom: 0.75rem;
     padding: 0.25rem 0.75rem;
-    border-radius: var(--radius-4xl);
+    border-radius: var(--radius-sm);
     background: color-mix(in oklch, var(--primary) 12%, transparent);
 }
 
 .hero-heading {
     font-family: var(--font-heading);
     font-size: clamp(2rem, 5vw, 3.25rem);
-    font-weight: 800;
+    font-weight: 600;
     line-height: 1.1;
-    letter-spacing: -0.02em;
     color: var(--foreground);
     margin-bottom: 1.25rem;
 }
@@ -371,7 +498,6 @@
 .hero-heading-accent {
     color: var(--primary);
     font-weight: 400;
-    font-style: italic;
 }
 
 .hero-subhead {
@@ -393,7 +519,7 @@
     padding-left: 1.75rem !important;
     padding-right: 1.75rem !important;
     height: 2.75rem !important;
-    font-size: 0.95rem !important;
+    font-size: var(--text-body) !important;
     border-radius: var(--radius-xl) !important;
 }
 
@@ -426,7 +552,7 @@
 /* Photo column */
 .hero-photo-wrapper {
     position: relative;
-    animation: hero-photo-reveal 0.9s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: hero-photo-reveal 0.2s cubic-bezier(0.2, 0, 0, 1) both;
     order: -1;
 }
 
@@ -442,10 +568,7 @@
     min-height: 280px;
     max-height: 480px;
     object-fit: cover;
-    border-radius: var(--radius-3xl) var(--radius-sm) var(--radius-3xl) var(--radius-sm);
-    box-shadow:
-        0 8px 32px color-mix(in oklch, var(--foreground) 8%, transparent),
-        0 2px 8px color-mix(in oklch, var(--foreground) 4%, transparent);
+    border-radius: var(--radius-2xl);
 }
 
 @media (min-width: 768px) {
@@ -477,13 +600,8 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    animation: stat-count-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: stat-count-in 0.2s cubic-bezier(0.2, 0, 0, 1) both;
 }
-
-.stat-item:nth-child(1) { animation-delay: 0.1s; }
-.stat-item:nth-child(2) { animation-delay: 0.2s; }
-.stat-item:nth-child(3) { animation-delay: 0.3s; }
-.stat-item:nth-child(4) { animation-delay: 0.4s; }
 
 @media (min-width: 640px) {
     .stat-item {
@@ -498,15 +616,14 @@
 .stat-value {
     font-family: var(--font-heading);
     font-size: clamp(1.5rem, 3vw, 2rem);
-    font-weight: 800;
-    letter-spacing: -0.02em;
+    font-weight: 600;
     color: var(--primary);
     line-height: 1.2;
 }
 
 .stat-label {
     font-size: var(--text-metadata);
-    font-weight: 500;
+    font-weight: 600;
     color: var(--muted-foreground);
     margin-top: 0.25rem;
 }
@@ -524,16 +641,14 @@
     display: inline-block;
     font-size: var(--text-metadata);
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--primary);
+        color: var(--primary);
     margin-bottom: 0.5rem;
 }
 
 .campaign-types-title {
     font-family: var(--font-heading);
     font-size: var(--text-section-heading);
-    font-weight: 700;
+    font-weight: 600;
     line-height: var(--leading-section-heading);
     color: var(--foreground);
 }
@@ -562,13 +677,12 @@
     display: flex;
     align-items: flex-end;
     border-top: 3px solid transparent;
-    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-                box-shadow 0.3s ease;
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1),
+                box-shadow 0.2s ease;
 }
 
 .campaign-panel:hover {
     transform: translateY(-3px);
-    box-shadow: 0 12px 40px color-mix(in oklch, var(--foreground) 10%, transparent);
 }
 
 /* First panel (Fundraising) spans 2 rows on desktop, the last one the width */
@@ -590,18 +704,14 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .campaign-panel:hover .campaign-panel-img {
     transform: scale(1.04);
 }
 
-/*
- * Gradient scrim for text legibility over photos.
- * Neutral dark gradient — no color, just contrast for white text.
- * Color identity is handled by the per-panel ::before wash (below).
- */
+/* Dark overlay, the same on every photo, so white text can be read */
 .campaign-panel-scrim {
     position: absolute;
     inset: 0;
@@ -609,66 +719,10 @@
     pointer-events: none;
     background: linear-gradient(
         to top,
-        oklch(0.08 0.005 60 / 0.88) 0%,
-        oklch(0.08 0.005 60 / 0.55) 40%,
-        oklch(0.08 0.005 60 / 0.08) 75%,
+        rgb(28 23 26 / 0.92) 0%,
+        rgb(28 23 26 / 0.62) 45%,
+        rgb(28 23 26 / 0.08) 80%,
         transparent 100%
-    );
-}
-
-/*
- * Per-panel color wash — sits between the photo and the dark scrim.
- * Uses mix-blend-mode: color to tint the photo's hue while preserving
- * its original contrast and luminance (faces, detail stay clear).
- * Concentrated at the bottom (where the scrim already darkens) and
- * fades to transparent toward the top.
- */
-.campaign-panel::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    mix-blend-mode: color;
-    pointer-events: none;
-}
-
-/* Amber-gold wash */
-.campaign-panel--amber::before {
-    background: linear-gradient(
-        to top,
-        oklch(0.60 0.20 62 / 0.30) 0%,
-        oklch(0.60 0.20 62 / 0.12) 45%,
-        transparent 75%
-    );
-}
-
-/* Burgundy/maroon wash */
-.campaign-panel--burgundy::before {
-    background: linear-gradient(
-        to top,
-        oklch(0.45 0.18 350 / 0.30) 0%,
-        oklch(0.45 0.18 350 / 0.12) 45%,
-        transparent 75%
-    );
-}
-
-/* Sage-green wash */
-.campaign-panel--sage::before {
-    background: linear-gradient(
-        to top,
-        oklch(0.55 0.16 152 / 0.30) 0%,
-        oklch(0.55 0.16 152 / 0.12) 45%,
-        transparent 75%
-    );
-}
-
-/* Plum wash */
-.campaign-panel--plum::before {
-    background: linear-gradient(
-        to top,
-        oklch(0.46 0.16 320 / 0.30) 0%,
-        oklch(0.46 0.16 320 / 0.12) 45%,
-        transparent 75%
     );
 }
 
@@ -689,8 +743,8 @@
 .campaign-panel-title {
     font-family: var(--font-heading);
     font-size: var(--text-card-heading);
-    font-weight: 700;
-    color: oklch(0.97 0.005 80);
+    font-weight: 600;
+    color: #FFFFFF;
     margin-bottom: 0.375rem;
 }
 
@@ -703,7 +757,7 @@
 .campaign-panel-desc {
     font-size: var(--text-muted);
     line-height: 1.5;
-    color: oklch(0.85 0.01 80);
+    color: #F3EDF0;
     max-width: 28rem;
     margin-bottom: 1rem;
 }
@@ -714,7 +768,7 @@
     gap: 0.375rem;
     font-size: var(--text-muted);
     font-weight: 600;
-    color: oklch(0.97 0.005 80);
+    color: #FFFFFF;
     text-decoration: none;
     transition: gap 0.2s ease, opacity 0.2s ease;
 }
@@ -724,37 +778,8 @@
     opacity: 0.85;
 }
 
-/* Per-panel color identity — solid top border + colored CTA link text.
-   These sit outside the photo so they're always unambiguous. */
-.campaign-panel--amber {
-    border-top-color: var(--primary);
-}
-.campaign-panel--amber .campaign-panel-link {
-    color: oklch(0.82 0.12 62);
-}
-
-.campaign-panel--burgundy {
-    border-top-color: oklch(0.40 0.18 350);
-}
-.campaign-panel--burgundy .campaign-panel-link {
-    color: oklch(0.78 0.12 350);
-}
-
-.campaign-panel--sage {
-    border-top-color: var(--success);
-}
-.campaign-panel--sage .campaign-panel-link {
-    color: oklch(0.78 0.12 152);
-}
-
-.campaign-panel--plum {
-    border-top-color: oklch(0.46 0.16 320);
-}
-.campaign-panel--plum .campaign-panel-link {
-    color: oklch(0.80 0.11 320);
-}
 /* A wide and low panel would cut off the heads */
-.campaign-panel--plum .campaign-panel-img {
+.campaign-panel:last-child .campaign-panel-img {
     object-position: center 38%;
 }
 
@@ -821,8 +846,8 @@
     inset: 0;
     background: linear-gradient(
         135deg,
-        oklch(0.08 0.005 60 / 0.5) 0%,
-        oklch(0.08 0.005 60 / 0.15) 60%,
+        rgb(28 23 26 / 0.5) 0%,
+        rgb(28 23 26 / 0.15) 60%,
         transparent 100%
     );
 }
@@ -839,7 +864,7 @@
     justify-content: center;
     min-height: 44px;
     text-align: center;
-    font-size: 0.8125rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
 }
 
@@ -859,7 +884,7 @@
     align-items: center;
     gap: 0.75rem;
     margin-top: 1rem;
-    font-size: 0.75rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
 }
 
@@ -881,27 +906,27 @@
 }
 
 .form-label {
-    font-size: 0.8125rem;
-    font-weight: 500;
+    font-size: var(--text-metadata);
+    font-weight: 600;
     color: var(--foreground);
 }
 
 .form-error {
-    font-size: 0.75rem;
+    font-size: var(--text-metadata);
     color: var(--destructive);
     min-height: 1rem; /* prevent layout shift */
 }
 
 .form-error-summary {
     padding: 0.75rem 1rem;
-    border-radius: 0.5rem;
-    background: color-mix(in oklch, var(--destructive) 8%, transparent);
-    border: 1px solid color-mix(in oklch, var(--destructive) 25%, transparent);
+    border-radius: var(--radius-md);
+    background: var(--destructive-tint);
+    border: 1px solid var(--destructive);
     width: 100%;
 }
 
 .form-error-summary-title {
-    font-size: 0.8125rem;
+    font-size: var(--text-metadata);
     font-weight: 600;
     color: var(--destructive);
     margin-bottom: 0.375rem;
@@ -916,7 +941,7 @@
 }
 
 .form-error-summary-list li {
-    font-size: 0.75rem;
+    font-size: var(--text-metadata);
     color: var(--destructive);
 }
 
@@ -935,13 +960,13 @@
 
 .form-footer-links {
     text-align: center;
-    font-size: 0.8125rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
 }
 
 .form-footer-links a {
     color: var(--primary);
-    font-weight: 500;
+    font-weight: 600;
     text-decoration: none;
     transition: opacity 0.15s ease;
 }
@@ -966,23 +991,23 @@
 }
 
 .settings-card-title {
-    font-size: 1rem;
+    font-size: var(--text-body);
     font-weight: 600;
     color: var(--foreground);
 }
 
 .settings-card-desc {
-    font-size: 0.8125rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
     margin-top: 0.25rem;
 }
 
 .danger-zone {
-    border-color: color-mix(in oklch, var(--destructive) 30%, var(--border));
+    border-color: var(--input);
 }
 
 .danger-zone .settings-card-title {
-    color: var(--destructive);
+    color: var(--foreground);
 }
 
 /* ================================================================
@@ -997,19 +1022,15 @@
     overflow: hidden;
     border-radius: var(--radius-xl);
     background: var(--card);
-    box-shadow:
-        0 1px 3px color-mix(in oklch, var(--foreground) 5%, transparent),
-        0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent);
+    box-shadow: 0 0 0 1px var(--border);
     transition:
-        transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-        box-shadow 0.3s ease;
+        transform 0.2s cubic-bezier(0.2, 0, 0, 1),
+        box-shadow 0.2s ease;
 }
 
 .campaign-card:hover {
     transform: translateY(-4px);
-    box-shadow:
-        0 12px 32px color-mix(in oklch, var(--foreground) 10%, transparent),
-        0 0 0 1px color-mix(in oklch, var(--foreground) 10%, transparent);
+    box-shadow: 0 0 0 1px var(--input);
 }
 
 .campaign-card-link {
@@ -1048,7 +1069,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .campaign-card:hover .campaign-card-img {
@@ -1061,43 +1082,21 @@
     top: 0.75rem;
     right: 0.75rem;
     padding: 0.25rem 0.625rem;
-    border-radius: var(--radius-4xl);
-    font-size: 0.6875rem;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-metadata);
     font-weight: 600;
-    letter-spacing: 0.02em;
     line-height: 1.4;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
 }
 
-.campaign-card-badge--fundraising {
-    background: color-mix(in oklch, var(--progress-fundraising) 85%, transparent);
-    color: white;
-}
-
-.campaign-card-badge--participation {
-    background: color-mix(in oklch, var(--progress-participation) 85%, transparent);
-    color: white;
-}
-
-.campaign-card-badge--goods {
-    background: color-mix(in oklch, var(--progress-goods) 85%, transparent);
-    color: white;
-}
-
+.campaign-card-badge--fundraising,
+.campaign-card-badge--participation,
+.campaign-card-badge--goods,
 .campaign-card-badge--drive {
-    background: color-mix(in oklch, var(--color-drive) 85%, transparent);
-    color: white;
+    background: var(--card);
+    color: var(--card-foreground);
 }
 
 /* Card body */
-.dark .campaign-card-badge--fundraising,
-.dark .campaign-card-badge--participation,
-.dark .campaign-card-badge--drive,
-.dark .campaign-card-badge--goods {
-    color: var(--background);
-}
-
 .campaign-card-body {
     display: flex;
     flex-direction: column;
@@ -1109,9 +1108,7 @@
 .campaign-card-category {
     font-size: var(--text-metadata);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--primary);
+        color: var(--primary);
 }
 
 .campaign-card-title {
@@ -1143,15 +1140,15 @@
 
 .campaign-card-progress-track {
     height: 6px;
-    border-radius: var(--radius-4xl);
+    border-radius: var(--radius-xs);
     background: var(--muted);
     overflow: hidden;
 }
 
 .campaign-card-progress-fill {
     height: 100%;
-    border-radius: var(--radius-4xl);
-    transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    border-radius: var(--radius-xs);
+    transition: width 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .campaign-card-progress-fill--fundraising {
@@ -1220,9 +1217,8 @@
 .campaigns-page-title {
     font-family: var(--font-heading);
     font-size: var(--text-page-title);
-    font-weight: 800;
+    font-weight: 600;
     line-height: var(--leading-page-title);
-    letter-spacing: -0.02em;
     color: var(--foreground);
 }
 
@@ -1265,7 +1261,7 @@
 
 .campaigns-clear-filters {
     font-size: var(--text-muted);
-    font-weight: 500;
+    font-weight: 600;
     color: var(--primary);
     background: none;
     border: none;
@@ -1372,16 +1368,16 @@
 }
 
 .nearby-map-circle {
-    stroke: oklch(0.47 0.135 62);
+    stroke: #231A20;
     stroke-width: 2;
-    fill: oklch(0.47 0.135 62);
+    fill: #231A20;
     fill-opacity: 0.08;
 }
 
 .nearby-map-center {
     stroke: white;
     stroke-width: 2;
-    fill: oklch(0.5 0.2 260);
+    fill: #231A20;
     fill-opacity: 1;
 }
 
@@ -1394,21 +1390,16 @@ span.nearby-marker,
     border: 2px solid white;
     border-radius: 50%;
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+    background: #231A20;
     color: white;
-    font-size: 0.8125rem;
-    font-weight: 700;
+    font-size: var(--text-metadata);
+    font-weight: 600;
 }
 
 .nearby-marker:focus-visible {
-    outline: 3px solid oklch(0.5 0.2 260);
-    outline-offset: 1px;
+    outline: 2px solid #93204F;
+    outline-offset: 2px;
 }
-
-.nearby-marker--fundraising { background: oklch(0.47 0.135 62); }
-.nearby-marker--participation { background: oklch(0.46 0.13 250); }
-.nearby-marker--goods-donation { background: oklch(0.48 0.14 152); }
-.nearby-marker--community-drive { background: oklch(0.46 0.16 320); }
-.nearby-marker--mixed { background: oklch(0.3 0 0); }
 
 .nearby-popup {
     display: flex;
@@ -1424,14 +1415,14 @@ span.nearby-marker,
 }
 
 .leaflet-container .nearby-popup a {
-    font-size: 0.875rem;
+    font-size: var(--text-muted);
     font-weight: 600;
-    color: oklch(0.47 0.135 62);
+    color: #231A20;
 }
 
 .nearby-popup span {
-    font-size: 0.75rem;
-    color: #555;
+    font-size: var(--text-metadata);
+    color: #645760;
 }
 
 .nearby-legend {
@@ -1467,7 +1458,7 @@ span.nearby-marker,
 
 .campaigns-pagination-info {
     font-size: var(--text-muted);
-    font-weight: 500;
+    font-weight: 600;
     color: var(--muted-foreground);
     min-width: 4rem;
     text-align: center;
@@ -1709,7 +1700,7 @@ span.nearby-marker,
     align-items: center;
     gap: 0.375rem;
     font-size: var(--text-muted);
-    font-weight: 500;
+    font-weight: 600;
     color: var(--muted-foreground);
     text-decoration: none;
     margin-bottom: 1.25rem;
@@ -1746,7 +1737,7 @@ span.nearby-marker,
     inset: 0;
     background: linear-gradient(
         to top,
-        oklch(0.08 0.005 60 / 0.35) 0%,
+        rgb(28 23 26 / 0.35) 0%,
         transparent 50%
     );
 }
@@ -1784,31 +1775,30 @@ span.nearby-marker,
     align-items: center;
     gap: 0.25rem;
     padding: 0.25rem 0.625rem;
-    border-radius: var(--radius-4xl);
-    font-size: 0.6875rem;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-metadata);
     font-weight: 600;
-    letter-spacing: 0.02em;
     line-height: 1.4;
 }
 
 .detail-badge--fundraising {
-    background: color-mix(in oklch, var(--progress-fundraising) 15%, transparent);
-    color: var(--progress-fundraising);
+    background: var(--muted);
+    color: var(--foreground);
 }
 
 .detail-badge--participation {
-    background: color-mix(in oklch, var(--progress-participation) 15%, transparent);
-    color: var(--progress-participation);
+    background: var(--muted);
+    color: var(--foreground);
 }
 
 .detail-badge--goods {
-    background: color-mix(in oklch, var(--progress-goods) 15%, transparent);
-    color: var(--progress-goods);
+    background: var(--muted);
+    color: var(--foreground);
 }
 
 .detail-badge--drive {
-    background: color-mix(in oklch, var(--color-drive) 15%, transparent);
-    color: var(--color-drive);
+    background: var(--muted);
+    color: var(--foreground);
 }
 
 .detail-badge--category {
@@ -1821,37 +1811,36 @@ span.nearby-marker,
 }
 
 .detail-badge--status-active {
-    background: color-mix(in oklch, var(--status-active) 15%, transparent);
-    color: var(--status-active);
+    background: var(--success-tint);
+    color: var(--success);
 }
 
 .detail-badge--status-closed {
-    background: color-mix(in oklch, var(--status-closed) 15%, transparent);
-    color: var(--status-closed);
+    background: var(--muted);
+    color: var(--foreground);
 }
 
 .detail-badge--status-pending {
-    background: color-mix(in oklch, var(--status-pending) 15%, transparent);
-    color: var(--status-pending);
+    background: var(--warning-tint);
+    color: var(--warning);
 }
 
 .detail-badge--status-flagged {
-    background: color-mix(in oklch, var(--status-flagged) 15%, transparent);
-    color: var(--status-flagged);
+    background: var(--destructive-tint);
+    color: var(--destructive);
 }
 
 .detail-badge--status-rejected {
-    background: color-mix(in oklch, var(--status-rejected) 15%, transparent);
-    color: var(--status-rejected);
+    background: var(--destructive-tint);
+    color: var(--destructive);
 }
 
 /* Title */
 .detail-title {
     font-family: var(--font-heading);
     font-size: clamp(1.5rem, 3.5vw, 2.25rem);
-    font-weight: 800;
+    font-weight: 600;
     line-height: 1.15;
-    letter-spacing: -0.02em;
     color: var(--foreground);
     margin-bottom: 0.75rem;
 }
@@ -1907,7 +1896,7 @@ span.nearby-marker,
 
 .detail-pledges-note {
     margin: -0.75rem 0 1rem;
-    font-size: 0.8125rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
 }
 
@@ -1917,7 +1906,7 @@ span.nearby-marker,
     padding: 1.5rem;
     border-radius: var(--radius-xl);
     background: var(--card);
-    box-shadow: 0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent);
+    box-shadow: 0 0 0 1px var(--border);
 }
 
 .detail-type-stats {
@@ -1927,14 +1916,14 @@ span.nearby-marker,
 }
 
 .detail-type-stats strong {
-    font-weight: 700;
+    font-weight: 600;
     color: var(--foreground);
 }
 
 /* Progress bars (shared across detail page) */
 .detail-progress-track {
     height: 8px;
-    border-radius: var(--radius-4xl);
+    border-radius: var(--radius-xs);
     background: var(--muted);
     overflow: hidden;
 }
@@ -1945,8 +1934,8 @@ span.nearby-marker,
 
 .detail-progress-fill {
     height: 100%;
-    border-radius: var(--radius-4xl);
-    transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    border-radius: var(--radius-xs);
+    transition: width 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .detail-progress-fill--fundraising {
@@ -1977,9 +1966,7 @@ span.nearby-marker,
     text-align: left;
     font-weight: 600;
     font-size: var(--text-metadata);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--muted-foreground);
+        color: var(--muted-foreground);
     padding: 0.625rem 0.75rem;
     border-bottom: 1px solid var(--border);
 }
@@ -1993,13 +1980,13 @@ span.nearby-marker,
 
 .detail-item-name {
     max-width: 10rem;
-    font-weight: 500;
+    font-weight: 600;
 }
 
 .detail-item-progress-track {
     height: 6px;
     min-width: 60px;
-    border-radius: var(--radius-4xl);
+    border-radius: var(--radius-xs);
     background: var(--muted);
     overflow: hidden;
 }
@@ -2026,7 +2013,7 @@ span.nearby-marker,
     aspect-ratio: 4 / 3;
     object-fit: cover;
     border-radius: var(--radius-lg);
-    transition: transform 0.3s ease;
+    transition: transform 0.2s ease;
     cursor: pointer;
 }
 
@@ -2074,9 +2061,7 @@ span.nearby-marker,
     padding: 1.5rem;
     border-radius: var(--radius-xl);
     background: var(--card);
-    box-shadow:
-        0 4px 16px color-mix(in oklch, var(--foreground) 6%, transparent),
-        0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent);
+    box-shadow: 0 0 0 1px var(--border);
 }
 
 .detail-cta-progress {
@@ -2106,7 +2091,7 @@ span.nearby-marker,
 .detail-cta-stat-value {
     font-family: var(--font-heading);
     font-size: var(--text-card-heading);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--foreground);
 }
 
@@ -2119,18 +2104,8 @@ span.nearby-marker,
 .detail-cta-button {
     width: 100%;
     height: 2.75rem !important;
-    font-size: 0.95rem !important;
+    font-size: var(--text-body) !important;
     border-radius: var(--radius-lg) !important;
-}
-
-.detail-cta-button--leave {
-    background-color: var(--destructive) !important;
-    color: var(--background) !important;
-    border-color: transparent !important;
-}
-
-.detail-cta-button--leave:hover:not(:disabled) {
-    background-color: color-mix(in oklch, var(--destructive), black 10%) !important;
 }
 
 /* With several parts it can be higher than the screen. If it stayed in place
@@ -2153,7 +2128,7 @@ span.nearby-marker,
 
 .detail-cta-part-title {
     font-size: var(--text-muted);
-    font-weight: 700;
+    font-weight: 600;
 }
 
 /* Creator card */
@@ -2174,7 +2149,7 @@ span.nearby-marker,
     border-radius: 50%;
     background: color-mix(in oklch, var(--primary) 15%, transparent);
     color: var(--primary);
-    font-weight: 700;
+    font-weight: 600;
     font-size: var(--text-muted);
     flex-shrink: 0;
 }
@@ -2221,8 +2196,8 @@ span.nearby-marker,
 
 .donate-dialog-input {
     padding-left: 2rem !important;
-    font-size: 1.125rem !important;
-    height: 2.5rem !important;
+    font-size: var(--text-card-heading) !important;
+    height: 2.875rem !important;
 }
 
 .donate-dialog-presets {
@@ -2233,19 +2208,19 @@ span.nearby-marker,
 
 .donate-dialog-preset {
     padding: 0.25rem 0.75rem;
-    border-radius: var(--radius-md, 0.5rem);
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: transparent;
     color: var(--foreground);
     font-size: var(--text-muted);
-    font-weight: 500;
+    font-weight: 600;
     cursor: pointer;
     transition: background 150ms ease, border-color 150ms ease;
 }
 
 .donate-dialog-preset:hover:not(:disabled) {
     background: var(--muted);
-    border-color: var(--ring);
+    border-color: var(--foreground);
 }
 
 .donate-dialog-preset:disabled {
@@ -2254,7 +2229,7 @@ span.nearby-marker,
 }
 
 .donate-dialog-hint {
-    font-size: 0.75rem;
+    font-size: var(--text-metadata);
     min-height: 1rem; /* same as .form-error, so nothing jumps */
     color: var(--muted-foreground);
 }
@@ -2264,7 +2239,7 @@ span.nearby-marker,
     display: flex;
     gap: 0.625rem;
     padding: 0.75rem;
-    border-radius: var(--radius-md, 0.5rem);
+    border-radius: var(--radius-md);
     background: var(--muted);
     color: var(--foreground);
     font-size: var(--text-muted);
@@ -2318,7 +2293,7 @@ span.nearby-marker,
     flex-direction: column;
     gap: 0.5rem;
     padding: 0.75rem;
-    border-radius: var(--radius-md, 0.5rem);
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: color-mix(in oklch, var(--muted) 25%, transparent);
     transition: border-color 150ms ease, background-color 150ms ease;
@@ -2350,7 +2325,7 @@ span.nearby-marker,
     justify-content: center;
     width: 2.5rem;
     height: 2.5rem;
-    border-radius: var(--radius-md, 0.5rem);
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: var(--background);
     color: var(--muted-foreground);
@@ -2360,9 +2335,9 @@ span.nearby-marker,
 }
 
 .pledge-item-row-remove:hover:not(:disabled) {
-    color: var(--destructive);
-    background: color-mix(in oklch, var(--destructive) 10%, transparent);
-    border-color: color-mix(in oklch, var(--destructive) 25%, transparent);
+    color: var(--foreground);
+    background: var(--accent);
+    border-color: var(--input);
 }
 
 .pledge-item-row-remove:disabled {
@@ -2377,7 +2352,7 @@ span.nearby-marker,
     display: flex;
     align-items: center;
     gap: 0.3rem;
-    font-weight: 500;
+    font-weight: 600;
 }
 
 .pledge-add-row-btn {
@@ -2387,20 +2362,20 @@ span.nearby-marker,
     gap: 0.375rem;
     width: 100%;
     padding: 0.625rem;
-    border-radius: var(--radius-md, 0.5rem);
+    border-radius: var(--radius-md);
     border: 1px dashed var(--border);
     background: transparent;
     color: var(--foreground);
     font-size: var(--text-muted);
-    font-weight: 500;
+    font-weight: 600;
     cursor: pointer;
     transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
 }
 
 .pledge-add-row-btn:hover:not(:disabled) {
-    border-color: var(--ring);
-    background: color-mix(in oklch, var(--ring) 6%, transparent);
-    color: var(--ring);
+    border-color: var(--foreground);
+    background: var(--accent);
+    color: var(--foreground);
 }
 
 .pledge-add-row-btn:disabled {
@@ -2428,13 +2403,13 @@ span.nearby-marker,
 
 .pledge-dialog-select {
     width: 100%;
-    height: 2.5rem;
+    height: 2.875rem;
     padding: 0 0.75rem;
-    border-radius: var(--radius-md, 0.5rem);
-    border: 1px solid var(--border);
-    background: var(--background);
+    border-radius: var(--radius-md);
+    border: 1.5px solid var(--input);
+    background: var(--card);
     color: var(--foreground);
-    font-size: var(--text-muted);
+    font-size: var(--text-body);
     appearance: none;
     cursor: pointer;
     transition: border-color 150ms ease;
@@ -2442,12 +2417,6 @@ span.nearby-marker,
     background-repeat: no-repeat;
     background-position: right 0.625rem center;
     padding-right: 2rem;
-}
-
-.pledge-dialog-select:focus {
-    outline: none;
-    border-color: var(--ring);
-    box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 25%, transparent);
 }
 
 .pledge-dialog-select:disabled {
@@ -2460,7 +2429,7 @@ span.nearby-marker,
     align-items: center;
     gap: 0.75rem;
     padding: 0.625rem 0.75rem;
-    border-radius: var(--radius-md, 0.5rem);
+    border-radius: var(--radius-md);
     background: color-mix(in oklch, var(--progress-goods) 8%, transparent);
     border: 1px solid color-mix(in oklch, var(--progress-goods) 20%, transparent);
 }
@@ -2483,7 +2452,7 @@ span.nearby-marker,
 
 .pledge-dialog-item-progress-track {
     height: 6px;
-    border-radius: var(--radius-4xl);
+    border-radius: var(--radius-xs);
     background: var(--muted);
     overflow: hidden;
 }
@@ -2492,7 +2461,7 @@ span.nearby-marker,
     height: 100%;
     border-radius: inherit;
     background: var(--progress-goods);
-    transition: width 300ms ease;
+    transition: width 200ms ease;
 }
 
 .pledge-dialog-item-remaining {
@@ -2517,20 +2486,13 @@ span.nearby-marker,
 
 .pledge-dialog-input {
     width: 100%;
-    height: 2.5rem !important;
+    height: 2.875rem !important;
     padding: 0 0.75rem;
-    border-radius: var(--radius-md, 0.5rem);
-    border: 1px solid var(--border);
-    background: var(--background);
+    border-radius: var(--radius-md);
+    border: 1.5px solid var(--input);
+    background: var(--card);
     color: var(--foreground);
-    font-size: 1rem !important;
-    outline: none;
-    transition: border-color 150ms ease, box-shadow 150ms ease;
-}
-
-.pledge-dialog-input:focus {
-    border-color: var(--ring);
-    box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 25%, transparent);
+    font-size: var(--text-body) !important;
 }
 
 .pledge-dialog-input:disabled {
@@ -2559,8 +2521,8 @@ span.nearby-marker,
     font-size: var(--text-metadata);
     color: var(--muted-foreground);
     padding: 0.375rem 0.625rem;
-    border-radius: var(--radius-md, 0.5rem);
-    background: color-mix(in oklch, var(--muted-foreground) 8%, transparent);
+    border-radius: var(--radius-md);
+    background: var(--muted);
     line-height: 1.4;
 }
 
@@ -2577,7 +2539,7 @@ span.nearby-marker,
     flex-direction: column;
     gap: 0.5rem;
     padding: 0.75rem;
-    border-radius: var(--radius-md, 0.5rem);
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: var(--card);
     transition: border-color 200ms ease;
@@ -2598,30 +2560,30 @@ span.nearby-marker,
     min-width: 0;
     font-size: var(--text-muted);
     color: var(--foreground);
-    font-weight: 500;
+    font-weight: 600;
 }
 
 .pledge-card-status {
     font-size: var(--text-metadata);
     font-weight: 600;
     padding: 0.125rem 0.5rem;
-    border-radius: var(--radius-4xl);
+    border-radius: var(--radius-sm);
     text-transform: capitalize;
 }
 
 .pledge-card-status--pledged {
-    background: color-mix(in oklch, var(--progress-goods) 15%, transparent);
-    color: var(--progress-goods);
+    background: var(--muted);
+    color: var(--foreground);
 }
 
 .pledge-card-status--collected {
-    background: color-mix(in oklch, var(--status-active) 15%, transparent);
-    color: var(--status-active);
+    background: var(--success-tint);
+    color: var(--success);
 }
 
 .pledge-card-status--released,
 .pledge-card-status--cancelled {
-    background: color-mix(in oklch, var(--muted-foreground) 15%, transparent);
+    background: var(--muted);
     color: var(--muted-foreground);
 }
 
@@ -2638,25 +2600,25 @@ span.nearby-marker,
 
 .pledge-card-action {
     padding: 0.25rem 0.625rem;
-    border-radius: var(--radius-md, 0.5rem);
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: transparent;
     color: var(--foreground);
     font-size: var(--text-metadata);
-    font-weight: 500;
+    font-weight: 600;
     cursor: pointer;
     transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
 .pledge-card-action:hover:not(:disabled) {
     background: var(--muted);
-    border-color: var(--ring);
+    border-color: var(--foreground);
 }
 
 .pledge-card-action--cancel:hover:not(:disabled) {
-    background: color-mix(in oklch, var(--destructive) 10%, transparent);
-    border-color: var(--destructive);
-    color: var(--destructive);
+    background: var(--accent);
+    border-color: var(--input);
+    color: var(--foreground);
 }
 
 .pledge-card-action--collect {
@@ -2706,16 +2668,14 @@ span.nearby-marker,
     display: inline-block;
     font-size: var(--text-metadata);
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--primary);
+        color: var(--primary);
     margin-bottom: 0.5rem;
 }
 
 .featured-campaigns-title {
     font-family: var(--font-heading);
     font-size: var(--text-section-heading);
-    font-weight: 700;
+    font-weight: 600;
     line-height: var(--leading-section-heading);
     color: var(--foreground);
 }
@@ -2788,18 +2748,8 @@ span.nearby-marker,
     gap: 1rem;
 }
 
-.create-campaign-conditional {
-    border-color: color-mix(in oklch, var(--primary) 30%, var(--border));
-    background:
-        linear-gradient(
-            135deg,
-            color-mix(in oklch, var(--primary) 4%, var(--card)) 0%,
-            var(--card) 100%
-        );
-}
-
 .create-campaign-section-title {
-    font-size: 0.9375rem;
+    font-size: var(--text-muted);
     font-weight: 600;
     color: var(--foreground);
     display: flex;
@@ -2826,15 +2776,13 @@ span.nearby-marker,
     width: 100%;
     min-height: 7rem;
     resize: vertical;
-    border: 1px solid var(--input);
+    border: 1.5px solid var(--input);
     border-radius: var(--radius-lg);
-    background: transparent;
+    background: var(--card);
     padding: 0.625rem 0.75rem;
-    font-size: 0.875rem;
+    font-size: var(--text-muted);
     line-height: 1.5;
     color: var(--foreground);
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
-    outline: none;
     font-family: inherit;
 }
 
@@ -2842,23 +2790,13 @@ span.nearby-marker,
     color: var(--muted-foreground);
 }
 
-.create-campaign-textarea:focus {
-    border-color: var(--ring);
-    box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
-}
-
 .create-campaign-textarea[aria-invalid='true'] {
     border-color: var(--destructive);
-    box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive) 20%, transparent);
-}
-
-.dark .create-campaign-textarea {
-    background: color-mix(in oklch, var(--input) 30%, transparent);
 }
 
 .create-campaign-char-count {
     text-align: right;
-    font-size: 0.75rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
 }
 
@@ -2876,11 +2814,11 @@ span.nearby-marker,
     max-width: 100%;
     min-height: 1.5rem;
     padding: 0.125rem 0.625rem;
-    border-radius: var(--radius-4xl);
+    border-radius: var(--radius-sm);
     overflow-wrap: anywhere;
     background: var(--muted);
     color: var(--foreground);
-    font-size: 0.8125rem;
+    font-size: var(--text-metadata);
     line-height: 1.4;
 }
 
@@ -2900,7 +2838,7 @@ span.nearby-marker,
     width: 1.5rem;
     height: 1.5rem;
     margin-right: -0.5rem;
-    border-radius: var(--radius-4xl);
+    border-radius: var(--radius-sm);
     color: var(--muted-foreground);
     cursor: pointer;
 }
@@ -2933,8 +2871,8 @@ span.nearby-marker,
 }
 
 .suggestions-label {
-    font-size: 0.8125rem;
-    font-weight: 500;
+    font-size: var(--text-metadata);
+    font-weight: 600;
     color: var(--muted-foreground);
 }
 
@@ -2989,12 +2927,12 @@ span.nearby-marker,
 }
 
 .needs-option:hover {
-    border-color: color-mix(in oklch, var(--primary) 50%, var(--border));
+    border-color: var(--input);
 }
 
 .needs-option:has(:checked) {
-    border-color: var(--primary);
-    background: color-mix(in oklch, var(--primary) 8%, transparent);
+    border-color: var(--foreground);
+    background: var(--accent);
 }
 
 .needs-option:has(:focus-visible) {
@@ -3155,7 +3093,7 @@ span.nearby-marker,
     border: none;
     background: transparent;
     text-align: left;
-    font-size: 0.8125rem;
+    font-size: var(--text-metadata);
     color: var(--foreground);
     cursor: pointer;
     border-radius: var(--radius-md);
@@ -3186,7 +3124,7 @@ span.nearby-marker,
 }
 
 .location-picker-hint {
-    font-size: 0.75rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
     font-style: italic;
 }
@@ -3213,8 +3151,8 @@ span.nearby-marker,
 }
 
 .image-upload-zone:hover {
-    border-color: var(--primary);
-    background: color-mix(in oklch, var(--primary) 4%, transparent);
+    border-color: var(--foreground);
+    background: var(--accent);
 }
 
 .image-upload-zone:focus-within,
@@ -3237,13 +3175,13 @@ span.nearby-marker,
 }
 
 .image-upload-placeholder-text {
-    font-size: 0.875rem;
-    font-weight: 500;
+    font-size: var(--text-muted);
+    font-weight: 600;
     color: var(--foreground);
 }
 
 .image-upload-placeholder-hint {
-    font-size: 0.75rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
 }
 
@@ -3253,7 +3191,7 @@ span.nearby-marker,
     align-items: center;
     gap: 0.5rem;
     color: var(--muted-foreground);
-    font-size: 0.875rem;
+    font-size: var(--text-muted);
 }
 
 .image-upload-preview-wrap {
@@ -3277,7 +3215,7 @@ span.nearby-marker,
     min-height: 12rem;
     padding: 1.5rem 3rem;
     text-align: center;
-    font-size: 0.875rem;
+    font-size: var(--text-muted);
     color: var(--muted-foreground);
 }
 
@@ -3296,11 +3234,10 @@ span.nearby-marker,
     color: var(--background);
     cursor: pointer;
     transition: background-color 0.15s ease, transform 0.15s ease;
-    backdrop-filter: blur(4px);
 }
 
 .image-upload-remove:hover {
-    background: var(--destructive);
+    background: var(--foreground);
     color: var(--background);
     transform: scale(1.1);
 }
@@ -3345,7 +3282,7 @@ span.nearby-marker,
     inset: 0 0 auto;
     z-index: 60;
     height: 3px;
-    background: var(--primary);
+    background: var(--foreground);
     transform-origin: left;
     animation: page-loading 8s 150ms cubic-bezier(0.1, 0.8, 0.2, 1) both;
 }
@@ -3377,7 +3314,7 @@ span.nearby-marker,
     align-items: center;
     gap: 1rem;
     padding: 0.75rem;
-    border-radius: var(--radius-lg, 0.75rem);
+    border-radius: var(--radius-lg);
     border: 1px solid var(--border);
     background: var(--card);
     transition: background-color 0.15s ease, box-shadow 0.15s ease;
@@ -3385,7 +3322,6 @@ span.nearby-marker,
 
 .my-campaigns-item:hover {
     background: color-mix(in oklch, var(--card), var(--muted) 40%);
-    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.04);
 }
 
 /* Cover image thumbnail */
@@ -3393,7 +3329,7 @@ span.nearby-marker,
     flex-shrink: 0;
     width: 4.5rem;
     height: 3.5rem;
-    border-radius: var(--radius-md, 0.5rem);
+    border-radius: var(--radius-md);
     overflow: hidden;
     background: var(--muted);
 }
@@ -3426,13 +3362,23 @@ span.nearby-marker,
 }
 
 .my-campaigns-item-title {
-    font-size: 0.875rem;
+    font-size: var(--text-muted);
     font-weight: 600;
     color: var(--foreground);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 24ch;
+}
+
+/* The title cuts off its link, so the outline goes around the title */
+.my-campaigns-item-title:has(a:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+.my-campaigns-item-title a:focus-visible {
+    outline: none;
 }
 
 .my-campaigns-item-title a {
@@ -3449,7 +3395,7 @@ span.nearby-marker,
     display: flex;
     align-items: center;
     gap: 0.25rem;
-    font-size: 0.75rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
     margin-top: 0.125rem;
 }
@@ -3464,8 +3410,8 @@ span.nearby-marker,
     align-items: center;
     gap: 0.375rem;
     margin-top: 0.375rem;
-    font-size: 0.75rem;
-    font-weight: 500;
+    font-size: var(--text-metadata);
+    font-weight: 600;
     color: var(--primary);
     text-decoration: underline;
     text-underline-offset: 2px;
@@ -3475,71 +3421,7 @@ span.nearby-marker,
 .my-campaigns-item-pledges:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
-    border-radius: 0.25rem;
-}
-
-/* Status badges */
-.my-campaigns-status {
-    display: inline-flex;
-    align-items: center;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    padding: 0.125rem 0.5rem;
-    border-radius: 9999px;
-    white-space: nowrap;
-    line-height: 1.4;
-}
-
-.my-campaigns-status--pending {
-    background: oklch(0.85 0.12 85 / 0.2);
-    color: oklch(0.47 0.10 85);
-}
-
-.dark .my-campaigns-status--pending {
-    background: oklch(0.55 0.12 85 / 0.2);
-    color: oklch(0.82 0.1 85);
-}
-
-.my-campaigns-status--active {
-    background: oklch(0.85 0.15 155 / 0.2);
-    color: oklch(0.45 0.15 155);
-}
-
-.dark .my-campaigns-status--active {
-    background: oklch(0.45 0.15 155 / 0.2);
-    color: oklch(0.78 0.12 155);
-}
-
-.my-campaigns-status--closed {
-    background: oklch(0.85 0.02 260 / 0.2);
-    color: oklch(0.5 0.02 260);
-}
-
-.dark .my-campaigns-status--closed {
-    background: oklch(0.5 0.02 260 / 0.2);
-    color: oklch(0.75 0.02 260);
-}
-
-.my-campaigns-status--flagged {
-    background: oklch(0.85 0.15 50 / 0.2);
-    color: oklch(0.5 0.15 50);
-}
-
-.dark .my-campaigns-status--flagged {
-    background: oklch(0.5 0.15 50 / 0.2);
-    color: oklch(0.8 0.12 50);
-}
-
-.my-campaigns-status--rejected {
-    background: oklch(0.85 0.15 25 / 0.2);
-    color: oklch(0.5 0.15 25);
-}
-
-.dark .my-campaigns-status--rejected {
-    background: oklch(0.5 0.15 25 / 0.2);
-    color: oklch(0.8 0.12 25);
+    border-radius: var(--radius-sm);
 }
 
 /* Action buttons */
@@ -3558,7 +3440,7 @@ span.nearby-marker,
     justify-content: center;
     gap: 1rem;
     min-height: 40vh;
-    border-radius: var(--radius-lg, 0.75rem);
+    border-radius: var(--radius-lg);
     border: 1px dashed var(--border);
     padding: 2rem;
 }
@@ -3600,7 +3482,6 @@ span.nearby-marker,
     }
 }
 
-
 /* ═══════════════════════════════════════════════════════════════════
    MY DONATIONS TAB + PARTICIPATION TAB — Phase 6a
    ═══════════════════════════════════════════════════════════════════ */
@@ -3629,13 +3510,13 @@ span.nearby-marker,
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.9375rem;
+    font-size: var(--text-muted);
     font-weight: 600;
     color: var(--foreground);
 }
 
 .donations-total {
-    font-size: 0.8125rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
 }
 
@@ -3648,7 +3529,7 @@ span.nearby-marker,
     display: flex;
     flex-direction: column;
     border: 1px solid var(--border);
-    border-radius: var(--radius-lg, 0.75rem);
+    border-radius: var(--radius-lg);
     overflow: hidden;
 }
 
@@ -3686,8 +3567,8 @@ span.nearby-marker,
 }
 
 .donations-campaign-link {
-    font-size: 0.875rem;
-    font-weight: 500;
+    font-size: var(--text-muted);
+    font-weight: 600;
     color: var(--primary);
     text-decoration: none;
     overflow: hidden;
@@ -3700,14 +3581,14 @@ span.nearby-marker,
 }
 
 .donations-unavailable {
-    font-size: 0.875rem;
-    font-weight: 500;
+    font-size: var(--text-muted);
+    font-weight: 600;
     color: var(--muted-foreground);
     font-style: italic;
 }
 
 .donations-amount {
-    font-size: 0.8125rem;
+    font-size: var(--text-metadata);
     font-weight: 600;
     color: var(--foreground);
 }
@@ -3722,90 +3603,19 @@ span.nearby-marker,
 .donations-item-chip {
     display: inline-flex;
     align-items: center;
-    font-size: 0.6875rem;
-    font-weight: 500;
+    font-size: var(--text-metadata);
+    font-weight: 600;
     padding: 0.0625rem 0.4375rem;
-    border-radius: 9999px;
+    border-radius: var(--radius-sm);
     background: var(--muted);
     color: var(--muted-foreground);
     white-space: nowrap;
 }
 
 .donations-date {
-    font-size: 0.75rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
     white-space: nowrap;
-}
-
-/* ── Donation status badges ── */
-.donations-status {
-    display: inline-flex;
-    align-items: center;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    padding: 0.125rem 0.5rem;
-    border-radius: 9999px;
-    white-space: nowrap;
-    line-height: 1.4;
-}
-
-/* Monetary donation statuses */
-.donations-status--pending {
-    background: oklch(0.85 0.12 85 / 0.2);
-    color: oklch(0.47 0.10 85);
-}
-
-.dark .donations-status--pending {
-    background: oklch(0.55 0.12 85 / 0.2);
-    color: oklch(0.82 0.1 85);
-}
-
-.donations-status--captured {
-    background: oklch(0.85 0.15 155 / 0.2);
-    color: oklch(0.45 0.15 155);
-}
-
-.dark .donations-status--captured {
-    background: oklch(0.45 0.15 155 / 0.2);
-    color: oklch(0.78 0.12 155);
-}
-
-.donations-status--failed {
-    background: oklch(0.85 0.15 25 / 0.2);
-    color: oklch(0.5 0.15 25);
-}
-
-.dark .donations-status--failed {
-    background: oklch(0.5 0.15 25 / 0.2);
-    color: oklch(0.8 0.12 25);
-}
-
-.donations-status--refunded {
-    background: oklch(0.85 0.02 260 / 0.2);
-    color: oklch(0.5 0.02 260);
-}
-
-.dark .donations-status--refunded {
-    background: oklch(0.5 0.02 260 / 0.2);
-    color: oklch(0.75 0.02 260);
-}
-
-/* Goods pledge statuses */
-.donations-status--pledged {
-    background: color-mix(in oklch, var(--progress-goods) 15%, transparent);
-    color: var(--progress-goods);
-}
-
-.donations-status--collected {
-    background: color-mix(in oklch, var(--status-active) 15%, transparent);
-    color: var(--status-active);
-}
-
-.donations-status--cancelled {
-    background: color-mix(in oklch, var(--muted-foreground) 15%, transparent);
-    color: var(--muted-foreground);
 }
 
 /* ── Responsive ── */
@@ -3829,22 +3639,23 @@ span.nearby-marker,
 /* On the bell */
 .notification-badge {
     position: absolute;
-    top: -0.125rem;
-    right: -0.25rem;
+    /* On the shoulder of the bell, in the middle of the button */
+    bottom: calc(50% + 0.125rem);
+    left: calc(50% + 0.125rem);
     min-width: 1.125rem;
     padding: 0 0.25rem;
     border-radius: 9999px;
-    background: var(--primary);
-    color: var(--primary-foreground);
-    font-size: 0.6875rem;
-    font-weight: 700;
+    background: var(--foreground);
+    color: var(--background);
+    font-size: var(--text-metadata);
+    font-weight: 600;
     line-height: 1.125rem;
     text-align: center;
 }
 
 .notifications {
     border: 1px solid var(--border);
-    border-radius: var(--radius-lg, 0.75rem);
+    border-radius: var(--radius-lg);
     overflow: hidden;
 }
 
@@ -3863,7 +3674,7 @@ span.nearby-marker,
 }
 
 .notification--unread {
-    background: color-mix(in oklch, var(--primary) 7%, var(--card));
+    background: color-mix(in oklch, var(--accent) 50%, var(--card));
 }
 
 .notification:has(.notification-link):hover {
@@ -3894,12 +3705,12 @@ span.nearby-marker,
 }
 
 .notification-title {
-    font-weight: 500;
+    font-weight: 600;
     color: var(--foreground);
 }
 
 .notification--unread .notification-title {
-    font-weight: 700;
+    font-weight: 600;
 }
 
 /* The link covers the whole row, except for the buttons */
@@ -3923,7 +3734,7 @@ span.nearby-marker,
 }
 
 .notification-time {
-    font-size: 0.75rem;
+    font-size: var(--text-metadata);
     color: var(--muted-foreground);
 }
 
@@ -3939,7 +3750,7 @@ span.nearby-marker,
 }
 
 .notification-delete:hover {
-    color: var(--destructive);
+    color: var(--foreground);
 }
 
 @media (max-width: 640px) {
@@ -3949,7 +3760,7 @@ span.nearby-marker,
 
     /* Icon, text and delete button in one row, "Mark as read" below them */
     .notification-body {
-        flex-basis: calc(100% - 6rem);
+        flex-basis: calc(100% - 7rem);
     }
 
     .notification-mark {
@@ -3970,7 +3781,7 @@ span.nearby-marker,
     text-align: center;
     gap: 0.75rem;
     min-height: 180px;
-    border-radius: var(--radius-lg, 0.75rem);
+    border-radius: var(--radius-lg);
     border: 1px dashed var(--border);
     padding: 2rem 1.5rem;
 }
@@ -3980,7 +3791,7 @@ span.nearby-marker,
 }
 
 .manage-card:hover {
-    border-color: color-mix(in oklch, var(--primary) 30%, var(--border));
+    border-color: var(--input);
 }
 
 /* The pledge that a notification was about */

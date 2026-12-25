@@ -12,7 +12,7 @@ export const ROLES = {
   },
   moderator: {
     label: 'Moderator',
-    variant: 'warning',
+    variant: 'outline',
     description: 'Can also review campaigns.',
   },
   admin: {
@@ -25,7 +25,7 @@ export const ROLES = {
 /**
  * What an admin can do to a user. The backend enforces the same rules
  * (backend/services/userLifecycle.js), so this only decides which buttons to
- * show and what they say.
+ * show and what they say. `look` is for the last button, see ConfirmDialog.
  */
 export const USER_ACTIONS = {
   role: {
@@ -38,7 +38,7 @@ export const USER_ACTIONS = {
   deactivate: {
     label: 'Deactivate',
     icon: UserX,
-    destructive: true,
+    look: 'strong',
     description:
       'They will be logged out and unable to log in. Their live campaigns will be flagged, their open pledges cancelled, and their places in campaigns freed. You can recover the account later, but not the pledges and places.',
     done: 'User deactivated.',
@@ -55,7 +55,7 @@ export const USER_ACTIONS = {
   purge: {
     label: 'Delete permanently',
     icon: Eraser,
-    destructive: true,
+    look: 'destructive',
     typeToConfirm: 'DELETE',
     description:
       'The account will be erased from the database. This cannot be undone.',

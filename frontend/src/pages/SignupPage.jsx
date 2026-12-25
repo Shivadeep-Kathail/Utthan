@@ -11,6 +11,7 @@ import { GoogleLogin } from '@/components/auth/GoogleLogin';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/feedback/FieldError';
 import { newPasswordSchema } from '@/utils/passwords';
 
 import communityImg from '@/assets/pexels-community-helping-6646917.jpg';
@@ -100,7 +101,7 @@ function SignupPage() {
               {...register('name')}
             />
             {errors.name && (
-              <p className="form-error" role="alert">{errors.name.message}</p>
+              <FieldError>{errors.name.message}</FieldError>
             )}
           </div>
 
@@ -116,7 +117,7 @@ function SignupPage() {
               {...register('email')}
             />
             {errors.email && (
-              <p className="form-error" role="alert">{errors.email.message}</p>
+              <FieldError>{errors.email.message}</FieldError>
             )}
           </div>
 
@@ -131,7 +132,7 @@ function SignupPage() {
               {...register('password')}
             />
             {errors.password && (
-              <p className="form-error" role="alert">{errors.password.message}</p>
+              <FieldError>{errors.password.message}</FieldError>
             )}
           </div>
 
@@ -146,12 +147,12 @@ function SignupPage() {
               {...register('passwordConfirm')}
             />
             {errors.passwordConfirm && (
-              <p className="form-error" role="alert">{errors.passwordConfirm.message}</p>
+              <FieldError>{errors.passwordConfirm.message}</FieldError>
             )}
           </div>
 
           {errors.root && (
-            <p className="form-error" role="alert">{errors.root.message}</p>
+            <FieldError>{errors.root.message}</FieldError>
           )}
 
           <div className="form-footer">

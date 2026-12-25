@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { StatusTag } from '@/components/ui/status-tag';
 
 /* ── Row skeleton ──────────────────────────────────────────────── */
 
@@ -184,18 +185,14 @@ function ParticipationTab() {
                 </div>
                 <div className="donations-row-end">
                   {statusCfg && (
-                    <span
-                      className={`my-campaigns-status ${statusCfg.className}`}
-                    >
-                      {statusCfg.label}
-                    </span>
+                    <StatusTag tone={statusCfg.tone}>{statusCfg.label}</StatusTag>
                   )}
                   <span className="donations-date">
                     Joined {formatDate(participation.createdAt)}
                   </span>
                   {hasValidCampaign && (
                     <Button
-                      variant="destructive"
+                      variant="outline"
                       size="sm"
                       onClick={() => setLeaveTarget(participation)}
                     >
@@ -241,7 +238,7 @@ function ParticipationTab() {
               Stay
             </Button>
             <Button
-              variant="destructive"
+              variant="strong"
               size="sm"
               onClick={handleLeaveConfirm}
               loading={isLeaving}

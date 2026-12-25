@@ -71,7 +71,7 @@ function MyPledges({ pledges, onChange }) {
           subject={{ label: 'Pledge', name: listItems(toCancel.items) }}
           confirmLabel="Cancel pledge"
           cancelLabel="Keep pledge"
-          destructive
+          look="strong"
           loading={isCancelling}
           onConfirm={handleCancel}
         />

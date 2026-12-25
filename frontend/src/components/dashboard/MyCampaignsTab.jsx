@@ -28,6 +28,7 @@ import { formatDate, formatLabel } from '@/utils/format';
 import { asksFor } from '@/utils/needs';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { ManageCampaignDialog } from '@/components/dashboard/ManageCampaignDialog';
+import { StatusTag } from '@/components/ui/status-tag';
 
 /**
  * While a campaign is flagged or closed, its creator can only change its
@@ -188,9 +189,7 @@ function MyCampaignsTab() {
                       {campaign.title}
                     </Link>
                   </h3>
-                  <span className={`my-campaigns-status ${statusCfg.className}`}>
-                    {statusCfg.label}
-                  </span>
+                  <StatusTag tone={statusCfg.tone}>{statusCfg.label}</StatusTag>
                 </div>
                 <div className="my-campaigns-item-meta">
                   <span>{formatLabel(campaign.category)}</span>
@@ -234,7 +233,7 @@ function MyCampaignsTab() {
 
                 {/* Payout details nudge, when it raises money */}
                 {campaign.hasPayoutDetails === false && (
-                  <div className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-400">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-xs text-warning">
                     <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                     <span>Payout details missing —</span>
                     <Link
@@ -276,7 +275,7 @@ function MyCampaignsTab() {
                   </Link>
                 )}
                 <Button
-                  variant="destructive"
+                  variant="ghost"
                   size="icon-sm"
                   aria-label={`Delete ${campaign.title}`}
                   onClick={() => setDeleteTarget(campaign)}

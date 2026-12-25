@@ -15,22 +15,21 @@ function PasswordInput({ className, ...props }) {
     <div className="relative">
       <Input
         type={visible ? 'text' : 'password'}
-        className={cn('pr-9', className)}
+        className={cn('pr-12', className)}
         {...props}
       />
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
-        className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+        className="absolute top-1/2 right-1.25 -translate-y-1/2 text-muted-foreground"
         onClick={() => setVisible((v) => !v)}
         aria-label={visible ? 'Hide password' : 'Show password'}
-        tabIndex={-1}
       >
         {visible ? (
-          <EyeOff className="size-3.5" />
+          <EyeOff aria-hidden="true" />
         ) : (
-          <Eye className="size-3.5" />
+          <Eye aria-hidden="true" />
         )}
       </Button>
     </div>

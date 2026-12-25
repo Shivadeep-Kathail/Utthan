@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { AddressSearch } from '@/components/campaigns/AddressSearch';
+import { FieldError } from '@/components/feedback/FieldError';
 
 /**
  * Fix Leaflet's default marker icon paths that break under bundlers.
@@ -175,9 +176,9 @@ export function LocationPicker({ value, onChange, error }) {
       </div>
 
       {error && (
-        <p id="location-error" className="form-error" role="alert">
+        <FieldError id="location-error">
           {error}
-        </p>
+        </FieldError>
       )}
     </div>
   );

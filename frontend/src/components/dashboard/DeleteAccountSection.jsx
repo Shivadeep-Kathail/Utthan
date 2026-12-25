@@ -42,7 +42,7 @@ function DeleteAccountSection() {
     <div className="settings-card danger-zone">
       <div className="settings-card-header">
         <div className="flex items-center gap-2">
-          <Trash2 className="size-4 text-destructive" aria-hidden="true" />
+          <Trash2 className="size-4" aria-hidden="true" />
           <h3 className="settings-card-title">Delete account</h3>
         </div>
         <p className="settings-card-desc">
@@ -52,7 +52,7 @@ function DeleteAccountSection() {
 
       <Dialog open={open} onOpenChange={setOpen} isBusy={isDeleting}>
         <DialogTrigger
-          render={<Button variant="destructive" size="sm" />}
+          render={<Button variant="outline" size="sm" />}
         >
           Delete my account
         </DialogTrigger>

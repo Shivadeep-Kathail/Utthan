@@ -6,7 +6,7 @@ import { moderateCampaign, permanentlyDeleteCampaign } from '@/api/admin.api';
 /**
  * What a moderator can do to a campaign. The backend enforces the same rules
  * (backend/services/campaignLifecycle.js), so this only decides which buttons
- * to show and what they say.
+ * to show and what they say. `look` is for the last button, see ConfirmDialog.
  */
 export const ACTIONS = {
   approve: {
@@ -22,7 +22,7 @@ export const ACTIONS = {
   reject: {
     label: 'Reject',
     icon: XCircle,
-    destructive: true,
+    look: 'strong',
     needsReason: true,
     description:
       'The campaign stays hidden. Its creator can fix it and submit it again.',
@@ -33,7 +33,7 @@ export const ACTIONS = {
   flag: {
     label: 'Flag',
     icon: Flag,
-    destructive: true,
+    look: 'strong',
     needsReason: true,
     description:
       'The campaign will be hidden from everyone until it is reinstated or rejected.',
@@ -55,6 +55,7 @@ export const ACTIONS = {
     label: 'Close',
     confirmLabel: 'Close campaign',
     icon: XSquare,
+    look: 'strong',
     description:
       'The campaign stays visible but stops accepting contributions. This cannot be undone.',
     done: 'Campaign closed.',
@@ -63,7 +64,7 @@ export const ACTIONS = {
   delete: {
     label: 'Delete',
     icon: Trash2,
-    destructive: true,
+    look: 'strong',
     description:
       'The campaign will be hidden from everyone. You can restore it from the Deleted tab.',
     done: 'Campaign deleted.',
@@ -79,7 +80,7 @@ export const ACTIONS = {
   purge: {
     label: 'Delete permanently',
     icon: Eraser,
-    destructive: true,
+    look: 'destructive',
     typeToConfirm: 'DELETE',
     description:
       'The campaign will be erased from the database. This cannot be undone.',

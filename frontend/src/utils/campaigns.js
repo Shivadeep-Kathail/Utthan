@@ -2,38 +2,30 @@
 
 import { listNeeds } from '@/utils/needs';
 
-/**
- * Each status with its label, its style on the dashboard (className) and its
- * badge on the admin pages (variant).
- */
+/** Each status with its label, and the tone of its <StatusTag>. */
 export const CAMPAIGN_STATUS = {
   pending: {
     label: 'Pending',
-    className: 'my-campaigns-status--pending',
-    variant: 'warning',
+    tone: 'warning',
   },
   active: {
     label: 'Active',
-    className: 'my-campaigns-status--active',
-    variant: 'success',
+    tone: 'success',
   },
   flagged: {
     label: 'Flagged',
-    className: 'my-campaigns-status--flagged',
-    variant: 'destructive',
+    tone: 'error',
   },
   rejected: {
     label: 'Rejected',
-    className: 'my-campaigns-status--rejected',
-    variant: 'destructive',
+    tone: 'error',
   },
   closed: {
     label: 'Closed',
-    className: 'my-campaigns-status--closed',
-    variant: 'secondary',
+    tone: 'neutral',
   },
   // Only in the list of campaigns somebody joined
-  deleted: { label: 'Removed', className: 'my-campaigns-status--closed' },
+  deleted: { label: 'Removed', tone: 'neutral' },
 };
 
 /** How many of an item can still be pledged. Open pledges are set aside. */

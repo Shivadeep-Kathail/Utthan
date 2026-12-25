@@ -327,7 +327,7 @@ function NotificationsTab() {
         description="They are deleted on all your devices, and you can't get them back. Your campaigns, donations and pledges stay as they are."
         subject={{ label: 'Notifications', name: question.total }}
         confirmLabel="Clear all"
-        destructive
+        look="destructive"
         loading={isClearing}
         onConfirm={handleClear}
       />

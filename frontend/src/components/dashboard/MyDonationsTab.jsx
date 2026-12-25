@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { StatusTag } from '@/components/ui/status-tag';
 
 /* ── Row skeleton (for loading state) ──────────────────────────── */
 
@@ -236,11 +237,7 @@ function MyDonationsTab() {
                       </span>
                     </div>
                     <div className="donations-row-end">
-                      <span
-                        className={`donations-status ${statusCfg.className}`}
-                      >
-                        {statusCfg.label}
-                      </span>
+                      <StatusTag tone={statusCfg.tone}>{statusCfg.label}</StatusTag>
                       <span className="donations-date">
                         {formatDate(donation.createdAt)}
                       </span>
@@ -284,17 +281,13 @@ function MyDonationsTab() {
                       </div>
                     </div>
                     <div className="donations-row-end">
-                      <span
-                        className={`donations-status ${statusCfg.className}`}
-                      >
-                        {statusCfg.label}
-                      </span>
+                      <StatusTag tone={statusCfg.tone}>{statusCfg.label}</StatusTag>
                       <span className="donations-date">
                         {formatDate(pledge.createdAt)}
                       </span>
                       {pledge.status === 'pledged' && (
                         <Button
-                          variant="destructive"
+                          variant="outline"
                           size="sm"
                           onClick={() => setCancelTarget(pledge)}
                         >
@@ -339,7 +332,7 @@ function MyDonationsTab() {
               Keep pledge
             </Button>
             <Button
-              variant="destructive"
+              variant="strong"
               size="sm"
               onClick={handleCancelConfirm}
               loading={isCancelling}

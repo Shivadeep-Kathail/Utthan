@@ -17,3 +17,5 @@ frontend/.env.local
 # Internal plan, kept on this computer only
 docs/MASTERPLAN.md
 docs/BUG_HUNT_PROMPT.md
+
+REDESIGN_PLAN.md

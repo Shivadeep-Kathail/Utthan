@@ -26,14 +26,14 @@ function PageError({ error, onRetry }) {
       className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center"
       role="alert"
     >
-      <div className="flex size-16 items-center justify-center rounded-full bg-destructive/10">
+      <div className="flex size-16 items-center justify-center rounded-full bg-destructive-tint">
         <Icon className="size-8 text-destructive" aria-hidden="true" />
       </div>
       <div className="max-w-md space-y-2">
-        <h2 className="text-lg font-semibold text-foreground">
+        <h2 className="text-2xl font-semibold text-foreground">
           Something went wrong
         </h2>
-        <p className="text-sm text-muted-foreground">{message}</p>
+        <p className="text-base text-muted-foreground">{message}</p>
       </div>
       {(onRetry && isRetryable) && (
         <Button variant="outline" onClick={onRetry}>

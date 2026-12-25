@@ -10,7 +10,8 @@ import { EndCampaign } from '@/components/campaigns/EndCampaign';
 import { getDonationStatus } from '@/utils/donations';
 import { formatCurrency, formatDate, formatLabel } from '@/utils/format';
 import { DRIVE, listNeeds } from '@/utils/needs';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Notice } from '@/components/feedback/Notice';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -21,6 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { StatusTag } from '@/components/ui/status-tag';
 
 /* ── Participation Management View ─────────────────────────────── */
 
@@ -105,7 +107,7 @@ function ManageParticipants({ campaign }) {
           return (
             <div
               key={item._id}
-              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-sm"
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-border bg-card p-3 text-sm"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -215,7 +217,7 @@ function ManageDonations({ campaign }) {
           return (
             <div
               key={donation._id}
-              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-sm"
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-border bg-card p-3 text-sm"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -235,9 +237,7 @@ function ManageDonations({ campaign }) {
                 <span className="font-semibold text-foreground">
                   {formatCurrency(donation.amount)}
                 </span>
-                <span className={`donations-status ${statusCfg.className}`}>
-                  {statusCfg.label}
-                </span>
+                <StatusTag tone={statusCfg.tone}>{statusCfg.label}</StatusTag>
               </div>
             </div>
           );
@@ -296,21 +296,21 @@ function ManageCampaignDialog({ campaign, firstNeed, open, onOpenChange, onChang
         <div className="py-2 flex-1 overflow-y-auto">
           {/* Payout details warning, when it raises money */}
           {campaign.hasPayoutDetails === false && (
-            <div className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 mb-3">
-              <AlertCircle className="size-4 shrink-0 text-amber-800 dark:text-amber-400 mt-0.5" aria-hidden="true" />
-              <div className="text-xs text-amber-700 dark:text-amber-300">
-                <p className="font-medium">Payout details not set</p>
-                <p className="mt-0.5">
-                  Add payout details so we can send you the funds raised.{' '}
-                  <Link
-                    to={`/campaigns/${campaign.slug}/edit`}
-                    className="font-medium underline underline-offset-2"
-                  >
-                    Edit campaign
-                  </Link>
-                </p>
-              </div>
-            </div>
+            <Notice
+              look="warning"
+              title="Payout details not set"
+              className="mb-3"
+              action={
+                <Link
+                  to={`/campaigns/${campaign.slug}/edit`}
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                >
+                  Edit campaign
+                </Link>
+              }
+            >
+              Add payout details so we can send you the funds raised.
+            </Notice>
           )}
 
           {needs.length === 1 ? (

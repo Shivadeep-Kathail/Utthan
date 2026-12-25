@@ -77,7 +77,7 @@ Every architectural decision in this project is deliberate and documented below,
 
 | Layer | Technologies |
 | --- | --- |
-| **Frontend** | React 19, Vite, JavaScript, Tailwind CSS v4, shadcn/ui (Base UI primitives, Nova preset, Geist font), React Router, Axios, Socket.IO client, react-hook-form + zod, Leaflet / react-leaflet, date-fns, Sonner, Oxlint, Playwright |
+| **Frontend** | React 19, Vite, JavaScript, Tailwind CSS v4, shadcn/ui (Base UI primitives, Nova preset, Mukta and Laila fonts), React Router, Axios, Socket.IO client, react-hook-form + zod, Leaflet / react-leaflet, date-fns, Sonner, Oxlint, Playwright |
 | **Backend** | Node.js, Express 5, Socket.IO, MongoDB with Mongoose 9, JWT in httpOnly cookies, bcryptjs, multer, Nodemailer (Mailtrap in development), ESLint, Prettier |
 | **Payments** | Razorpay (orders, HMAC verification, webhooks) |
 | **AI** | Google Gemini over its REST API (`gemini-3.5-flash-lite` by default) |
@@ -189,6 +189,8 @@ Utthan/
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
 ├── frontend/
 │   ├── index.html
+│   ├── dev/                   # all shared components on one page: /dev/components.html while
+│   │                          # npm run dev is running. Not part of the built website
 │   ├── tests/                 # browser tests (npm test)
 │   └── src/
 │       ├── api/               # Axios client and modules: auth, campaigns, donations,
@@ -392,7 +394,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they never contact Google or Razorpay. Logins from Google are signed by a stand-in with its own key, and the real code checks them. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Eighty-eight browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, community drives from the form to the last pledge, ending a campaign, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Ninety-two browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, community drives from the form to the last pledge, ending a campaign, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, and the colours and focus outline in the light and the dark theme. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend

@@ -69,21 +69,21 @@ function Navbar() {
         <Link
           to="/"
           onClick={closeMobileMenu}
-          className="flex items-center gap-2 text-xl font-bold tracking-tight text-primary transition-colors hover:text-primary/80"
+          className="flex items-center gap-2 font-wordmark text-2xl font-semibold text-foreground"
         >
           <span className="text-2xl" aria-hidden="true">✦</span>
           Utthan
         </Link>
 
         {/* Desktop nav links */}
-        <div className="hidden items-center gap-1 md:flex">
+        <div className="hidden items-center md:flex lg:gap-1">
           {navLinks.map((link) => (
             <NavLink
               key={link.to}
               to={link.to}
               className={({ isActive }) =>
                 cn(
-                  'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                  'rounded-md px-2 py-1.5 text-sm font-medium transition-colors lg:px-3',
                   isActive
                     ? 'bg-primary/10 text-primary'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground',

@@ -14,7 +14,7 @@ function NotAuthorizedPage() {
       className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center"
       role="alert"
     >
-      <div className="flex size-16 items-center justify-center rounded-full bg-destructive/10">
+      <div className="flex size-16 items-center justify-center rounded-full bg-destructive-tint">
         <ShieldX className="size-8 text-destructive" aria-hidden="true" />
       </div>
       <div className="max-w-md space-y-2">

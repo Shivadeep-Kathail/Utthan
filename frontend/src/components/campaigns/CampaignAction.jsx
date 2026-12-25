@@ -259,7 +259,7 @@ function CampaignAction({ campaign, need, block, isPart = false, setCampaign, on
           label={participation.isChecking ? 'Checking…' : button.label}
           icon={button.icon}
           reason={button.reason}
-          className={hasJoined ? 'detail-cta-button--leave' : ''}
+          variant={hasJoined ? 'outline' : 'default'}
           onClick={handleClick}
           disabled={button.disabled || isBusy}
           loading={isBusy}
@@ -285,7 +285,7 @@ function CampaignAction({ campaign, need, block, isPart = false, setCampaign, on
           subject={{ label: 'Campaign', name: campaign.title }}
           confirmLabel="Leave campaign"
           cancelLabel="Stay"
-          destructive
+          look="strong"
           onConfirm={() => {
             setIsAsking(false);
             participation.leave();

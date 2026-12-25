@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import * as authApi from '@/api/auth.api';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/feedback/FieldError';
 
 // Ten digits, written with or without spaces, dashes and the code of India
 const PHONE = /^(?:\+?91|0)?([1-9]\d{9})$/;
@@ -94,7 +95,7 @@ function UpdateProfileForm() {
               {...register('name')}
             />
             {errors.name && (
-              <p className="form-error" role="alert">{errors.name.message}</p>
+              <FieldError>{errors.name.message}</FieldError>
             )}
           </div>
 
@@ -127,7 +128,7 @@ function UpdateProfileForm() {
               {...register('phone')}
             />
             {errors.phone && (
-              <p className="form-error" role="alert">{errors.phone.message}</p>
+              <FieldError>{errors.phone.message}</FieldError>
             )}
           </div>
 

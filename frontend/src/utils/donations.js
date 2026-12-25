@@ -28,18 +28,18 @@ export function getAmountError(value, remaining) {
 }
 
 const STATUS = {
-  pending: { label: 'Pending', className: 'donations-status--pending' },
-  created: { label: 'Not completed', className: 'donations-status--cancelled' },
-  captured: { label: 'Captured', className: 'donations-status--captured' },
-  failed: { label: 'Failed', className: 'donations-status--failed' },
-  refunded: { label: 'Refunded', className: 'donations-status--refunded' },
+  pending: { label: 'Pending', tone: 'warning' },
+  created: { label: 'Not completed', tone: 'neutral' },
+  captured: { label: 'Captured', tone: 'success' },
+  failed: { label: 'Failed', tone: 'error' },
+  refunded: { label: 'Refunded', tone: 'neutral' },
 };
 
 // How long a payment may still be under way after checkout was opened
 const PENDING_MS = 30 * 60 * 1000;
 
 /**
- * Label and style for a donation. A donation starts as "created" when checkout
+ * Label and tone for a donation. A donation starts as "created" when checkout
  * opens, and stays that way when the donor closes it without paying.
  */
 export function getDonationStatus({ status, createdAt }) {
@@ -63,10 +63,10 @@ export function getCollectionDays() {
   return { first: inDays(1), last: inDays(MAX_DAYS_AHEAD) };
 }
 
-/** Label and style for each status of a goods pledge. */
+/** Label and tone for each status of a goods pledge. */
 export const PLEDGE_STATUS = {
-  pledged: { label: 'Pledged', className: 'donations-status--pledged' },
-  collected: { label: 'Collected', className: 'donations-status--collected' },
-  released: { label: 'Released', className: 'donations-status--cancelled' },
-  cancelled: { label: 'Cancelled', className: 'donations-status--cancelled' },
+  pledged: { label: 'Pledged', tone: 'neutral' },
+  collected: { label: 'Collected', tone: 'done' },
+  released: { label: 'Released', tone: 'neutral' },
+  cancelled: { label: 'Cancelled', tone: 'neutral' },
 };

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Images, Plus, X, AlertCircle } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
+import { FieldError } from '@/components/feedback/FieldError';
 import { uploadImage } from '@/api/campaigns.api';
 import {
   getFileError,
@@ -125,10 +126,10 @@ export function GalleryUpload({ value, onChange, onUploadingChange }) {
       </p>
 
       {error && (
-        <p id="gallery-error" className="form-error" role="alert">
+        <FieldError id="gallery-error">
           <AlertCircle className="inline size-3.5 mr-1" aria-hidden="true" />
           {error}
-        </p>
+        </FieldError>
       )}
     </div>
   );
