@@ -103,6 +103,13 @@ function AuthProvider({ children }) {
     return res.data.user;
   }, []);
 
+  const googleAction = useCallback(async (credentials) => {
+    const res = await authApi.loginWithGoogle(credentials);
+    setSessionEnded(false);
+    setUser(res.data.user);
+    return res.data.user;
+  }, []);
+
   const signupAction = useCallback(async (data) => {
     const res = await authApi.signup(data);
     setUser(res.data.user);
@@ -134,13 +141,14 @@ function AuthProvider({ children }) {
       retrySession,
       clearSession,
       login: loginAction,
+      loginWithGoogle: googleAction,
       signup: signupAction,
       logout: logoutAction,
       setUser,
     }),
     [
       user, isLoading, sessionEnded, sessionError, retrySession, clearSession,
-      loginAction, signupAction, logoutAction,
+      loginAction, googleAction, signupAction, logoutAction,
     ],
   );
 

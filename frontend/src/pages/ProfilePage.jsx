@@ -1,7 +1,9 @@
 import { UserCog } from 'lucide-react';
 
+import { useAuth } from '@/context/AuthContext';
 import { UpdateProfileForm } from '@/components/dashboard/UpdateProfileForm';
 import { ChangePasswordForm } from '@/components/dashboard/ChangePasswordForm';
+import { SetPasswordSection } from '@/components/dashboard/SetPasswordSection';
 import { DeleteAccountSection } from '@/components/dashboard/DeleteAccountSection';
 
 /**
@@ -12,6 +14,7 @@ import { DeleteAccountSection } from '@/components/dashboard/DeleteAccountSectio
  * dashboard restructure — no internal logic was changed.
  */
 function ProfilePage() {
+  const { user } = useAuth();
 
   return (
     <section className="space-y-6 py-8">
@@ -33,7 +36,7 @@ function ProfilePage() {
       {/* Account Settings — moved as-is from DashboardPage */}
       <div className="space-y-6 max-w-2xl">
         <UpdateProfileForm />
-        <ChangePasswordForm />
+        {user?.googleOnly ? <SetPasswordSection /> : <ChangePasswordForm />}
         <DeleteAccountSection />
       </div>
     </section>

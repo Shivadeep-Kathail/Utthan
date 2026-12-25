@@ -71,6 +71,7 @@ const authLimiter = (options) =>
   });
 
 app.post('/api/users/login', authLimiter({ skipSuccessfulRequests: true }));
+app.post('/api/users/google', authLimiter({ skipSuccessfulRequests: true }));
 app.post('/api/users/signup', authLimiter());
 app.post('/api/users/forgotPassword', authLimiter());
 

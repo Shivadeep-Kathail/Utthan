@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { expect, test as base } from 'playwright/test';
+import fakeGoogle from '../../backend/tests/fakeGoogle.js';
 
 // The accounts made by backend/tests/browserServer.js
 const PASSWORD = 'Password123';
@@ -23,6 +24,37 @@ const FAKE_RAZORPAY = `
       });
     };
   };`;
+
+/** Stands in for Google's button: whoever clicks it has chosen an account. */
+const FAKE_GOOGLE = `
+  let options;
+  window.google = { accounts: { id: {
+    initialize(given) {
+      if (options) console.error('Google was set up twice');
+      options = given;
+    },
+    renderButton(parent, { width, theme }) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Continue with Google';
+      button.dataset.theme = theme;
+      // Like Google's, it never gets smaller by itself
+      button.style.cssText = 'flex: none; height: 40px; width: ' + width + 'px';
+      button.onclick = async () => {
+        const credential = await window.chooseGoogleAccount(options.client_id);
+        options.callback({ credential });
+      };
+      parent.append(button);
+    },
+  } } };`;
+
+/**
+ * The account that this window chooses at Google. `fields` replace what Google
+ * says about it.
+ */
+export function chooseGoogleAccount(page, email, fields = {}) {
+  page.context().googleAccount = { sub: email, email, name: 'Gita', ...fields };
+}
 
 /** The address search of OpenStreetMap always finds Nagpur. */
 const ADDRESSES = [
@@ -51,6 +83,12 @@ export const test = base.extend({
               body: FAKE_RAZORPAY,
             });
           }
+          if (url === 'https://accounts.google.com/gsi/client') {
+            return route.fulfill({
+              contentType: 'text/javascript',
+              body: FAKE_GOOGLE,
+            });
+          }
           if (url.includes('nominatim')) {
             return route.fulfill({ json: ADDRESSES });
           }
@@ -58,6 +96,9 @@ export const test = base.extend({
         },
       );
       await context.exposeFunction('signPayment', sign);
+      await context.exposeFunction('chooseGoogleAccount', (aud) =>
+        fakeGoogle.signLogin({ aud, ...context.googleAccount }),
+      );
 
       const page = await context.newPage();
       page.on('pageerror', (error) => problems.push(error.message));

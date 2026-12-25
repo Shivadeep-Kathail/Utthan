@@ -3,6 +3,13 @@ const root = document.documentElement;
 
 export const isDarkTheme = () => root.classList.contains('dark');
 
+/** Run the callback whenever the theme is switched. Returns how to stop. */
+export function watchTheme(callback) {
+  const observer = new MutationObserver(callback);
+  observer.observe(root, { attributeFilter: ['class'] });
+  return () => observer.disconnect();
+}
+
 /** Switch the theme and remember the choice for the next visit. */
 export function setDarkTheme(isDark) {
   root.classList.toggle('dark', isDark);

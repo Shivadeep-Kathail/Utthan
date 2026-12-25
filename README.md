@@ -40,6 +40,7 @@ Every architectural decision in this project is deliberate and documented below,
 
 - **What can you give?** Somebody writes "mere paas 10 kambal aur 5 school bags hain", in Hindi, English or a mix, and sees the nearest campaigns that need these things. One click opens the pledge form with the items filled in. Money and time work too: they show fundraisers and events nearby. Google Gemini reads the sentence, and everything else is our own code: what was understood can be corrected, amounts never go above what is still needed, and 5 kg are never mistaken for 5 packets. Anyone can try it, and only pledging needs a login. Without the AI, people choose from the list of things campaigns need
 - **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use token), profile update, password change and account deletion. Changing the password logs out every other device, and a session that ends sends you to login and back to the same page. When the server can't say who is logged in, pages offer to try again instead of asking for a login. "Forgot password" answers the same, and just as fast, with and without an account
+- **Login with Google:** a button on the login and signup pages. Somebody new gets an account without choosing a password, and can set one later by email. Whoever already has an account with a password enters it once, and can then log in either way. Without a client ID the button is hidden, and when it is blocked the forms work as before
 - **Roles:** `user`, `moderator` and `admin`, enforced with composable middleware
 - **Community drives:** one campaign that asks for two or three of these: money, goods and volunteers. Each has its own progress bar and button, and stops by itself when it is full, while the others go on
 - **Ending a campaign:** creators can end their own campaign, on its page or from the dashboard. Pledged goods can still be collected, and people who joined are told
@@ -65,7 +66,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type, and a tab for each in a community drive. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected or release them in either place. The dashboard says how many are waiting
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
-- **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, signup and password reset), request size limits, centralized error handling, maximum lengths, and an input check that refuses database operators, repeated parameters and endlessly nested lists. Text is stored exactly as typed, and React escapes it when it is shown
+- **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, also with Google, signup and password reset), request size limits, centralized error handling, maximum lengths, and an input check that refuses database operators, repeated parameters and endlessly nested lists. Text is stored exactly as typed, and React escapes it when it is shown
 - **UI:** responsive, light and dark themes, keyboard use and readable contrast (WCAG AA), and an error screen instead of a blank page. Each page's code is downloaded only when it is opened
 
 **In progress and planned**
@@ -144,6 +145,7 @@ sequenceDiagram
 - **The parts of a community drive don't stop each other.** When its money goal is reached, donations stop, but people can still pledge and join. It closes by itself only when it asks for money and goods and has all of both. Each of these changes writes to the campaign in its transaction, so when the last payment and the last item arrive at the same moment, it closes exactly once.
 - **Idempotent, signature-verified payments.** Razorpay signatures are checked with HMAC on both confirmation paths, the webhook verifies the raw request body, and one atomic step per donation prevents double-counting.
 - **Cookie-based auth.** The JWT is issued as an httpOnly cookie (`Secure` in production). The React client never reads, stores or forwards the token, which removes the usual XSS token-theft path. Signup ignores any client-supplied role, and changing a password invalidates older tokens. The token is never part of a response body.
+- **Google says who someone is, not what they own here.** Google's button gives the browser a signed login, and [services/googleLogin.js](backend/services/googleLogin.js) checks on the server that Google made it, for this website, and that it isn't too old. People are recognised by Google's number for them, because their address can change. Signup doesn't check whose email address it is, so somebody could have made an account with the address of another person and be waiting for them. An account with a password is therefore never connected just because the address is the same: it takes the password, or a new one set by email, which ends all other sessions.
 - **Composable RBAC.** `protect` and `requireRole(...)` middleware compose per route, so permissions are declared where the route is defined instead of being scattered through controllers.
 - **Counters that match their records.** Payments, goods pledges, collections, joining and leaving each change the record and the campaign's total in one MongoDB transaction. Two people going for the last place or the last item conflict on the campaign, so MongoDB retries the second one and it is told that nothing is left.
 - **Guard rails on self-dealing.** Creators cannot donate to, pledge to or join their own campaigns, and participation is capped by `participantGoal` when one is set.
@@ -180,8 +182,9 @@ Utthan/
 │   │                          # data, delete unused images, check the AI
 │   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
 │   │                          # nearby campaigns, notifications, campaign progress, live updates,
-│   │                          # Gemini, suggestions, offers, daily AI limit
-│   ├── tests/                 # API tests (npm test), server for the browser tests
+│   │                          # Gemini, suggestions, offers, daily AI limit, login with Google
+│   ├── tests/                 # API tests (npm test), a stand-in for Google, server for the
+│   │                          # browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
 ├── frontend/
@@ -193,7 +196,7 @@ Utthan/
 │       │                      # and the live connection
 │       ├── components/
 │       │   ├── admin/         # statistics, campaign review, user details, confirmations, actions
-│       │   ├── auth/          # route guards, auth layout
+│       │   ├── auth/          # route guards, auth layout, login with Google
 │       │   ├── campaigns/     # card, form, tags, AI suggestions, image uploads, location picker, nearby
 │       │   │                  # list and map, progress, pledges, donate and pledge dialogs
 │       │   ├── dashboard/     # my campaigns, my donations, participation,
@@ -208,6 +211,7 @@ Utthan/
 │       │                      # dashboard, profile, admin, auth pages
 │       ├── hooks/             # a campaign with live totals, its pledges, joining and leaving,
 │       │                      # filters in the URL, the visitor's place
+│       ├── lib/               # scripts of Razorpay and Google, loaded when needed
 │       ├── utils/             # formatting, images, tags, theme, API errors
 │       └── router.jsx
 ├── LICENSE
@@ -220,7 +224,7 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 
 | Area | Base path | Endpoints |
 | --- | --- | --- |
-| Users | `/users` | `POST /signup` `/login` `/logout` `/forgotPassword` · `PATCH /resetPassword/:token` · `GET /me` · `PATCH /updateMe` `/updatePassword` · `DELETE /deleteMe` |
+| Users | `/users` | `POST /signup` `/login` `/google` `/logout` `/forgotPassword` · `GET /google` (public: the client ID, or `null`) · `PATCH /resetPassword/:token` · `GET /me` · `PATCH /updateMe` `/updatePassword` · `DELETE /deleteMe` |
 | Campaigns | `/campaign` | `GET /` (public) · `GET /nearby` (public) · `GET /tags` (public) · `POST /` · `GET /my-campaigns` · `GET /my-participations` · `GET /:slug` (public when active or closed) · `PATCH /:slug` · `PATCH /:slug/end` (creator) · `DELETE /:slug` |
 | Campaign sub-resources | `/campaign/:slug` | `POST /join` · `DELETE /leave` · `GET /participation` (am I joined?) · `GET /participants` (creator or admin) · `GET /donations` (creator or admin) · `GET /payout-details` (creator or admin) |
 | Donations | `/donations` | `GET /me` · `GET /:id` · `GET /admin` (admin, moderator) |
@@ -244,6 +248,8 @@ Live updates use Socket.IO on the same server, over WebSocket only (`/socket.io`
 | `progress` | to everyone watching that campaign | `{ slug, status }` with `amountRaised`, `participantCount` or `items`, depending on the type |
 | `notifications` | to that user only | `{ unread, total, newest }`: how many are unread, how many there are, and the ID of the newest one |
 
+`POST /users/google` needs the `credential` that Google's button returned. It answers `409` when there is already an account with this address and a password. Send the same `credential` again with the `password`, once. It answers `401` when the login isn't from Google, isn't for this website or is too old, `403` for a wrong password or a deactivated account, and `503` when Google can't be used.
+
 The campaign lists accept `type`, `category`, `tags` (one tag), `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. `type` finds campaigns by what they need: `goods-donation` also finds the community drives that collect goods, and so on. `community-drive` finds only drives. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
 
 `/campaign/nearby` needs `lng` and `lat`, and accepts `radius` in km (1 to 200, default 25), `type`, `category` and `tags`. It returns at most the 100 nearest active campaigns, each with its `distance` in km, and `total` counts all of them.
@@ -266,11 +272,12 @@ Each entry in the `items` of a goods campaign has a `name`, a whole number `need
 
 ### Prerequisites
 
-- Node.js 20.19 or newer (22.12+ also works), as required by Vite 8 and Mongoose 9
+- Node.js 22.12 or newer, as required by Vite 8 and Google's package
 - A MongoDB database. Atlas works out of the box; a local MongoDB must run as a **replica set**, because payments, pledges, joining and managing users use transactions
 - Razorpay **test-mode** API keys (the key ID is needed by both backend and frontend)
 - A Mailtrap sandbox inbox for password-reset emails
 - Optional: a [Google Gemini API key](https://aistudio.google.com/apikey) for the AI features
+- Optional: a Google client ID for "Continue with Google" (see [Login with Google](#5-login-with-google-optional))
 
 ### 1. Clone
 
@@ -314,6 +321,9 @@ DATABASE_PWD=<your-db-password>
 JWT_SECRET_KEY=<long-random-string>
 JWT_EXPIRY=90d
 JWT_COOKIE_EXPIRY=90
+
+# Login with Google (optional). Without a client ID, the button is hidden
+GOOGLE_CLIENT_ID=
 
 # Mailtrap sandbox
 EMAIL_HOST=
@@ -364,6 +374,14 @@ VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend;
 3. Sign in as that admin, open **Admin → Campaigns** and approve the campaign so it appears in the public listing. It has to belong to another account, because nobody can approve their own.
 4. Sign in with a **second account** to try the supporter side: creators cannot donate to, pledge to or join their own campaigns. Donate through Razorpay test mode, join a participation campaign, or pledge goods, then watch the activity appear on the dashboards of both accounts.
 
+### 5. Login with Google (optional)
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/auth/clients) and choose or create a project. The first time, Google asks for the name of the app and a contact address, and who can use it: choose **External**.
+2. Create a client of the type **Web application**. Under **Authorized JavaScript origins**, add both `http://localhost` and `http://localhost:8081`. Leave the redirect URIs empty.
+3. Copy the **client ID** into `GOOGLE_CLIENT_ID` in `backend/config.env`, and restart the backend. The client secret isn't needed.
+
+It can take a few minutes until Google knows a new address. The website asks the backend for the client ID, so the frontend needs no setting. A live website needs its own address added in step 2.
+
 ### Running the tests
 
 ```bash
@@ -372,9 +390,9 @@ npm test                             # or one file: npm test -- lifecycle
 npm run lint
 ```
 
-The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they never contact Google or Razorpay. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
+The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they never contact Google or Razorpay. Logins from Google are signed by a stand-in with its own key, and the real code checks them. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-Seventy-eight browser tests cover the main journeys: signing up and coming back to the page you wanted, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, community drives from the form to the last pledge, ending a campaign, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+Eighty-eight browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the numbers on the home page, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, community drives from the form to the last pledge, ending a campaign, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, and live updates with and without interruptions. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -408,6 +426,7 @@ Run these in `backend/`. They use the database in `config.env`.
 ### Backend
 
 - [x] Auth and account management (JWT cookies, password reset by email)
+- [x] Login with Google, connected to an older account by its password
 - [x] RBAC middleware (user, moderator, admin)
 - [x] Campaign CRUD with slugs, ownership checks and soft delete
 - [x] Admin moderation endpoints and admin user management
@@ -438,6 +457,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Router with guest-only and protected route guards
 - [x] Landing page
 - [x] Login, signup, forgot and reset password
+- [x] "Continue with Google", and setting a password later
 - [x] Profile and account settings
 - [x] Campaign discovery with URL-synced filters, sorting and pagination
 - [x] Type-specific campaign detail pages

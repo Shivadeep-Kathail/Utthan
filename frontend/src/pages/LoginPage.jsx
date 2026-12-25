@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { useAuth } from '@/context/AuthContext';
 import { AuthLayout } from '@/components/auth/AuthLayout';
+import { GoogleLogin } from '@/components/auth/GoogleLogin';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
@@ -81,6 +82,8 @@ function LoginPage() {
           Your session has ended. Log in again to go back to where you were.
         </p>
       )}
+
+      <GoogleLogin />
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <div className="form-group">

@@ -4,8 +4,8 @@ import axiosClient from '@/api/axiosClient';
  * Auth & user API calls.
  *
  * Convention: every function returns the parsed JSON body (response.data).
- * signup, login, updatePassword and resetPassword set the httpOnly login
- * cookie. The token is never in the response body, so nothing here handles it.
+ * signup, login, loginWithGoogle, updatePassword and resetPassword set the
+ * httpOnly login cookie. The token is never in the response body, so nothing here handles it.
  */
 
 // ── Public auth ────────────────────────────────────────────────
@@ -19,6 +19,27 @@ export function signup({ name, email, password, passwordConfirm }) {
 export function login({ email, password }) {
   return axiosClient
     .post('/users/login', { email, password })
+    .then((res) => res.data);
+}
+
+/**
+ * What Google's button needs. Response: { data: { clientId: string | null } }
+ * Null when the server isn't set up for it.
+ */
+export function getGoogle() {
+  return axiosClient.get('/users/google').then((res) => res.data);
+}
+
+/**
+ * `credential` is what Google's button returned. `password` is only needed
+ * once, to connect Google to an account that was made without it.
+ *
+ * Errors: 401 (login not accepted or too old), 403 (wrong password, or a
+ * deactivated account), 409 (needs the password), 503 (not available)
+ */
+export function loginWithGoogle({ credential, password }) {
+  return axiosClient
+    .post('/users/google', { credential, password })
     .then((res) => res.data);
 }
 

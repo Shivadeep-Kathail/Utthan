@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { defineConfig } from 'playwright/test';
 
 /**
@@ -10,6 +11,12 @@ import { defineConfig } from 'playwright/test';
 const API = 'http://localhost:8090';
 const WEBSITE = 'http://localhost:8091';
 const OUT_DIR = 'node_modules/.browser-tests';
+
+// The tests sign logins like Google does, and the backend checks them. Both get
+// this key, and so does every worker, which runs this file again.
+process.env.TEST_GOOGLE_KEY ??= generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+}).privateKey.export({ type: 'pkcs8', format: 'pem' });
 
 export default defineConfig({
   testDir: 'tests',

@@ -827,6 +827,49 @@
     );
 }
 
+/* "Continue with Google", above the login and signup forms */
+.google-login {
+    margin-bottom: 1.25rem;
+}
+
+/* As high as Google's button, so nothing moves when it appears */
+.google-login-space {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    text-align: center;
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
+}
+
+.google-login-button {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    height: 44px;
+}
+
+.google-login-button[hidden] {
+    display: none;
+}
+
+.google-login-divider {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+}
+
+.google-login-divider::before,
+.google-login-divider::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--border);
+}
+
 /* ================================================================
    FORM FIELDS — shared across auth pages & dashboard settings
    ================================================================ */

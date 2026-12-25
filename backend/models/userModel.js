@@ -15,6 +15,8 @@ const PRIVATE_FIELDS = [
   'passwordChangedAt',
   'passwordResetToken',
   'passwordResetTokenExpiry',
+  'googleId',
+  'isGoogleMailbox',
   'adminLock',
   'campaignLock',
 ];
@@ -37,7 +39,12 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [true, 'Please enter your password'],
+      required: [
+        function () {
+          return !this.googleId;
+        },
+        'Please enter your password',
+      ],
       minlength: [8, 'Minimum length of password is 8'],
       // bcrypt ignores everything after 72 bytes, so any ending would do
       validate: whenChanged(
@@ -51,7 +58,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: [
         function () {
-          return this.isNew || this.isModified('password');
+          return this.isNew ? !this.googleId : this.isModified('password');
         },
         'Please confirm your password',
       ],
@@ -97,6 +104,23 @@ const userSchema = new mongoose.Schema(
       type: Date,
       select: false,
     },
+    // Google's own number for this person, once they have logged in with Google
+    // (see services/googleLogin.js)
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true, // most accounts don't have one
+      select: false,
+    },
+    // Does Google run the mailbox of this address itself?
+    isGoogleMailbox: {
+      type: Boolean,
+      select: false,
+    },
+    // Has no password yet. Missing for everyone else
+    googleOnly: {
+      type: Boolean,
+    },
     isDeleted: {
       type: Boolean,
       default: false,
@@ -139,6 +163,7 @@ userSchema.pre('save', async function () {
 
   this.password = await bcrypt.hash(this.password, 12);
   this.passwordConfirm = undefined;
+  this.googleOnly = undefined;
 });
 
 userSchema.pre('save', async function () {
@@ -159,6 +184,8 @@ const asStoredBefore = (password) =>
     .replaceAll('>', '&gt;');
 
 userSchema.methods.correctPassword = async function (candidate, hash) {
+  if (!hash) return false; // they only log in with Google
+
   if (await bcrypt.compare(candidate, hash)) return true;
 
   // Older accounts must still be able to log in

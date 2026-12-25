@@ -30,9 +30,23 @@ test('login: only failed attempts count', async () => {
   assert.match(blocked.json.message, /Too many attempts/);
 });
 
+test('Google login: only failed attempts count', async () => {
+  const { email } = await t.signUp('Parul');
+  const credential = t.google.signLogin({ sub: 'parul', email });
+  const connect = (password) =>
+    t.request('POST', '/users/google', { body: { credential, password } });
+
+  assert.deepEqual(
+    await statuses(4, () => connect('wrong-password')),
+    [403, 403, 403, 429],
+  );
+  // Showing the button still works
+  assert.equal((await t.request('GET', '/users/google')).status, 200);
+});
+
 test('signup and forgot password count every attempt', async () => {
-  // The signup above was the first of three
-  const signUps = await statuses(3, (i) =>
+  // The signups above were the first two of three
+  const signUps = await statuses(2, (i) =>
     t.request('POST', '/users/signup', {
       body: {
         name: 'Many',
@@ -42,7 +56,7 @@ test('signup and forgot password count every attempt', async () => {
       },
     }),
   );
-  assert.deepEqual(signUps, [201, 201, 429]);
+  assert.deepEqual(signUps, [201, 429]);
 
   const resets = await statuses(4, () =>
     t.request('POST', '/users/forgotPassword', {

@@ -1,6 +1,7 @@
 const AppError = require('../utils/appError');
 const FRONTEND_URL = require('../config/frontendUrl');
 const User = require('../models/userModel');
+const googleLogin = require('../services/googleLogin');
 const live = require('../services/live');
 const { sendEmail } = require('../utils/email');
 const safely = require('../utils/safely');
@@ -62,6 +63,24 @@ exports.login = async (req, res, next) => {
   sendToken(user, 200, res);
 };
 
+/** What the button needs. Without a client ID, the website hides it. */
+exports.getGoogle = (req, res) => {
+  res.status(200).json({
+    status: 'success',
+    data: {
+      clientId: googleLogin.getClientId(),
+    },
+  });
+};
+
+exports.loginWithGoogle = async (req, res) => {
+  const { credential, password } = req.body ?? {};
+  const person = await googleLogin.readPerson(credential);
+  const { user, isNew } = await googleLogin.logIn(person, password);
+
+  sendToken(user, isNew ? 201 : 200, res);
+};
+
 exports.logout = (req, res) => {
   live.endSession(req.cookies.jwt);
   res.clearCookie('jwt', {
@@ -108,7 +127,7 @@ const sendResetLink = safely('Password reset email', async (user) => {
     `Hello ${user.name},`,
     'Open this link to choose a new Utthan password. It works once and expires in 10 minutes.',
     `${FRONTEND_URL}/reset-password/${resetToken}`,
-    "If you didn't ask for this, ignore this email. Your password stays the same.",
+    "If you didn't ask for this, ignore this email. Nothing changes then.",
   ].join('\n\n');
 
   await sendEmail({
@@ -150,7 +169,9 @@ exports.resetPassword = async (req, res, next) => {
     passwordResetToken: hashedToken,
     passwordResetTokenExpiry: { $gt: Date.now() },
     ...User.ACTIVE,
-  }).select('+passwordResetToken +passwordResetTokenExpiry');
+  }).select(
+    '+passwordResetToken +passwordResetTokenExpiry +googleId +isGoogleMailbox',
+  );
 
   const invalidLink = () =>
     new AppError('This reset link is invalid or has expired.', 400);
@@ -160,6 +181,12 @@ exports.resetPassword = async (req, res, next) => {
   user.passwordConfirm = passwordConfirm;
   user.passwordResetToken = undefined;
   user.passwordResetTokenExpiry = undefined;
+  // The email shows who has this address today. An address outside of Google can
+  // have had another owner, whose Google account must not open this one.
+  if (!user.isGoogleMailbox) {
+    user.googleId = undefined;
+    user.isGoogleMailbox = undefined;
+  }
 
   // Save only if the link is still unused, in case it was opened twice
   user.$where = { passwordResetToken: hashedToken, ...User.ACTIVE };

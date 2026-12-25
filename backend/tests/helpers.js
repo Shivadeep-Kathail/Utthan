@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const fakeGoogle = require('./fakeGoogle');
 
 if (!process.env.TEST_DB_PORT) {
   throw new Error('Run the tests with "npm test", not directly.');
@@ -31,6 +32,7 @@ Object.assign(process.env, {
   // The browser tests run the website somewhere real
   FRONTEND_URL: process.env.TEST_FRONTEND_URL || 'http://frontend.test',
   UPLOAD_DIR: uploadDir,
+  GOOGLE_CLIENT_ID: fakeGoogle.CLIENT_ID,
   GEMINI_API_KEY: 'test-gemini-key',
   GEMINI_MODEL: '',
   AI_DAILY_LIMIT: '',
@@ -83,6 +85,18 @@ globalThis.fetch = async (address, options) => {
   gemini.questions.push(question);
   return gemini.respond(question);
 };
+
+// Google's public keys are never downloaded. A test can replace
+// `google.sendKeys` to act like Google can't be reached.
+const google = {
+  signLogin: fakeGoogle.signLogin,
+  sendKeys: async () => ({ certs: fakeGoogle.certificates }),
+};
+const { OAuth2Client } = require('google-auth-library');
+if (!OAuth2Client.prototype.getFederatedSignonCertsAsync) {
+  throw new Error('google-auth-library gets its keys in another way now.');
+}
+OAuth2Client.prototype.getFederatedSignonCertsAsync = () => google.sendKeys();
 
 const app = require('../app');
 const live = require('../services/live');
@@ -362,6 +376,7 @@ module.exports = {
   paymentEvent,
   razorpay,
   gemini,
+  google,
   UPI,
   User,
   Campaign,

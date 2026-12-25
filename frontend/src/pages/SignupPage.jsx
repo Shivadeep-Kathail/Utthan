@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { useAuth } from '@/context/AuthContext';
 import { AuthLayout } from '@/components/auth/AuthLayout';
+import { GoogleLogin } from '@/components/auth/GoogleLogin';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
@@ -83,6 +84,8 @@ function SignupPage() {
           Join Utthan and start making an impact today.
         </p>
       </div>
+
+      <GoogleLogin />
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <div className="form-group">
