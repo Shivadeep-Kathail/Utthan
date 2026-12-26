@@ -1,5 +1,6 @@
 /** What a campaign's status and numbers mean, shared by all pages. */
 
+import { getAmountRemaining } from '@/utils/donations';
 import { listNeeds } from '@/utils/needs';
 
 /** Each status with its label, and the tone of its <StatusTag>. */
@@ -34,12 +35,42 @@ export function getAvailable(item) {
   return Math.max(Math.floor(available), 0);
 }
 
+/** Has the campaign received all it needs of this item? */
+export const isItemComplete = (item) => (item.received ?? 0) >= item.needed;
+
+const IS_COMPLETE = {
+  money: (campaign) => getAmountRemaining(campaign) === 0,
+  goods: ({ items }) => (items ?? []).every(isItemComplete),
+  people: ({ participantCount, participantGoal }) =>
+    participantGoal > 0 && (participantCount ?? 0) >= participantGoal,
+};
+
+/** Has everything arrived that it asks for of 'money', 'goods' or 'people'? */
+export const isNeedComplete = (campaign, need) => IS_COMPLETE[need](campaign);
+
+/**
+ * Can somebody still give this? Goods that are all promised can't be pledged,
+ * although they haven't arrived yet.
+ */
+export const canStillGive = (campaign, need) =>
+  campaign.status === 'active' &&
+  (need === 'goods'
+    ? (campaign.items ?? []).some((item) => getAvailable(item) > 0)
+    : !isNeedComplete(campaign, need));
+
 /** A percentage between 0 and 100, also when the goal is missing. */
 export function toPercentage(part, whole) {
   const percentage = whole > 0 ? (part / whole) * 100 : 0;
   return Number.isFinite(percentage)
     ? Math.min(Math.max(percentage, 0), 100)
     : 0;
+}
+
+/** "5% of the goal". A small gift is never "0%", and only all of it is 100. */
+export function describeShare(amount, goal) {
+  const percentage = Math.round(toPercentage(amount, goal));
+  if (percentage < 1) return 'less than 1% of the goal';
+  return `${amount < goal ? Math.min(percentage, 99) : 100}% of the goal`;
 }
 
 /** A percentage as people read it: a whole number, and 100 only at the goal. */

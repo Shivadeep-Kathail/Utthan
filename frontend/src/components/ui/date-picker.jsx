@@ -50,7 +50,8 @@ function DatePicker({
           {selected ? format(selected, "EEEE, d MMMM yyyy") : placeholder}
         </span>
       </PopoverTrigger>
-      <PopoverContent aria-label="Choose a day">
+      {/* 7 days of 44px also have to fit into 320px */}
+      <PopoverContent aria-label="Choose a day" className="max-[359px]:px-0">
         <Suspense
           fallback={
             <div className="flex h-89 w-77 items-center justify-center" role="status" aria-label="Loading">

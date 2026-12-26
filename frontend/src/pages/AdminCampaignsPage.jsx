@@ -5,6 +5,7 @@ import { Eye } from 'lucide-react';
 
 import { useAuth } from '@/context/AuthContext';
 import * as adminApi from '@/api/admin.api';
+import { useQuestion } from '@/hooks/useQuestion';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -66,7 +67,8 @@ function AdminCampaignsPage() {
   const [error, setError] = useState(null);
 
   // The action being confirmed: { name, campaign }
-  const [confirming, setConfirming] = useState(null);
+  const question = useQuestion();
+  const confirming = question.about;
   const [actionLoading, setActionLoading] = useState(false);
 
   const [reviewId, setReviewId] = useState(null);
@@ -121,7 +123,7 @@ function AdminCampaignsPage() {
 
   const askToConfirm = (campaign, name) => {
     setReviewId(null);
-    setConfirming({ campaign, name });
+    question.ask({ campaign, name });
   };
 
   const runAction = async (reason) => {
@@ -130,16 +132,18 @@ function AdminCampaignsPage() {
     try {
       await ACTIONS[name].run(campaign, reason);
       toast.success(ACTIONS[name].done);
-      setConfirming(null);
+      question.close();
       refresh();
+      return true;
     } catch (err) {
       toast.error(err.message || 'Action failed.');
       // Someone else changed or removed it, so the list is out of date.
       // After any other error the dialog stays open to try again.
       if (err.status === 409 || err.status === 404) {
-        setConfirming(null);
+        question.close();
         refresh();
       }
+      return false;
     } finally {
       setActionLoading(false);
     }
@@ -204,9 +208,9 @@ function AdminCampaignsPage() {
       {confirming && (
         <ConfirmDialog
           key={`${confirming.campaign._id}-${confirming.name}`}
-          open
+          open={question.isOpen}
           onOpenChange={(open) => {
-            if (!open && !actionLoading) setConfirming(null);
+            if (!open && !actionLoading) question.close();
           }}
           title={`${action.label} campaign`}
           description={action.description}

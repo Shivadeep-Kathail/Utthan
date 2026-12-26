@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Package } from 'lucide-react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
+import { MyDonations } from '@/components/campaigns/MyDonations';
 import { PledgeTrack } from '@/components/campaigns/PledgeTrack';
 import { StitchLegend, StitchTrack } from '@/components/campaigns/StitchTrack';
 import { EmptyState } from '@/components/feedback/EmptyState';
@@ -28,16 +29,16 @@ const inKg = (amount) => withUnit(amount, 'kg');
 
 function Section({ title, children }) {
   return (
-    <section className="border-t-2 border-dashed border-border py-8">
+    <section className="border-t border-border py-8">
       <h2 className="mb-5 text-2xl font-semibold">{title}</h2>
       {children}
     </section>
   );
 }
 
-function Case({ title, children }) {
+function Case({ title, isWide = false, children }) {
   return (
-    <div className="mb-6 max-w-2xl">
+    <div className={isWide ? 'mb-6' : 'mb-6 max-w-2xl'}>
       <h3 className="mb-1 text-sm text-muted-foreground">{title}</h3>
       {children}
     </div>
@@ -54,7 +55,7 @@ function Stitches() {
     <Section title="Stitches">
       <StitchLegend
         className="mb-6"
-        kinds={['given', 'promised', 'selected', 'mine', 'needed']}
+        kinds={['given', 'promised', 'mine', 'needed', 'selected']}
       />
       <Case title="Blankets: choose some, then pledge them">
         <p className="text-xl font-semibold">
@@ -286,6 +287,37 @@ function Pledges() {
   );
 }
 
+/** Donations of these amounts, one a day. A negative one was refunded. */
+const giveDaily = (...amounts) =>
+  amounts.map((amount, i) => ({
+    _id: String(i),
+    amount: Math.abs(amount),
+    status: amount < 0 ? 'refunded' : 'captured',
+    paidAt: new Date(2026, 11, i + 1).toISOString(),
+  }));
+
+function Donations() {
+  const open = { status: 'active', amountNeeded: 50000, amountRaised: 7500 };
+  return (
+    <Section title="Your donations">
+      {[
+        ['One donation', giveDaily(2500), open],
+        ['Three donations', giveDaily(500, 1000, 1000), open],
+        ['Six donations', giveDaily(200, 300, 300, 400, 500, 800), open],
+        ['One was refunded', giveDaily(500, -2000, 1000), open],
+        ['All were refunded', giveDaily(-2000), open],
+        ['Goal reached', giveDaily(500, 2000), { ...open, amountRaised: 50000 }],
+        ['Ended early', giveDaily(2500), { ...open, status: 'closed' }],
+        ['Without a goal, as on the dashboard', giveDaily(500, 2000), { title: 'Books' }],
+      ].map(([title, donations, campaign], i) => (
+        <Case key={title} title={title} isWide={i < 4}>
+          <MyDonations donations={donations} campaign={campaign} />
+        </Case>
+      ))}
+    </Section>
+  );
+}
+
 function Rest() {
   return (
     <Section title="Tabs and drawer">
@@ -334,6 +366,7 @@ function Components() {
       <Fields />
       <Messages />
       <Pledges />
+      <Donations />
       <Rest />
     </main>
   );

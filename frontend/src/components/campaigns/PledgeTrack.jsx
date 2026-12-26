@@ -1,4 +1,5 @@
 import { CalendarDays, Check, X } from 'lucide-react';
+import { PointCircle, PointText } from '@/components/campaigns/TrackPoint';
 import { PLEDGE_STATUS } from '@/utils/donations';
 import { formatDate } from '@/utils/format';
 import { cn } from '@/lib/utils';
@@ -20,21 +21,13 @@ const ENDINGS = {
   },
 };
 
-function Point({ icon: Icon, isReached, children, note }) {
+function Point({ icon, isReached, children, note }) {
   return (
-    <li className="relative z-10 flex w-24 shrink-0 flex-col items-center text-center">
-      <span
-        className={cn(
-          'mb-1.5 flex size-7.5 items-center justify-center rounded-full border-2',
-          isReached
-            ? 'border-foreground bg-foreground text-background'
-            : 'border-input bg-card',
-        )}
-      >
-        {isReached && <Icon className="size-4" strokeWidth={3} aria-hidden="true" />}
-      </span>
-      <span className={cn('text-sm', isReached && 'font-semibold')}>{children}</span>
-      {note && <span className="text-xs text-muted-foreground">{note}</span>}
+    <li className="relative z-10 flex w-24 shrink-0 flex-col items-center gap-1.5 text-center">
+      <PointCircle icon={icon} isReached={isReached} />
+      <div>
+        <PointText isReached={isReached} note={note}>{children}</PointText>
+      </div>
     </li>
   );
 }

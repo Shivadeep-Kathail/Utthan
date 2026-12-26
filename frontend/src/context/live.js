@@ -17,7 +17,9 @@ export function useLive() {
 
 /**
  * Get the current totals of a public campaign, now and whenever they change.
- * `onProgress` must stay the same function between renders.
+ * `onProgress` gets the totals, and whether they are the first ones after
+ * connecting: what they add may have been given long ago. It must stay the
+ * same function between renders.
  */
 export function useLiveProgress(slug, onProgress) {
   const { connection, openConnection } = useLive();
@@ -27,9 +29,15 @@ export function useLiveProgress(slug, onProgress) {
   useEffect(() => {
     if (!connection) return undefined;
 
-    const watch = () => connection.emit('watch', slug);
+    let isFirst = true;
+    const watch = () => {
+      isFirst = true;
+      connection.emit('watch', slug);
+    };
     const receive = (progress) => {
-      if (progress.slug === slug) onProgress(progress);
+      if (progress.slug !== slug) return;
+      onProgress(progress, isFirst);
+      isFirst = false;
     };
     connection.on('progress', receive);
     // Also after an interruption. The server answers with the current totals,

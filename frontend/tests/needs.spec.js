@@ -1,6 +1,6 @@
 import {
-  API, createCampaign, donate, expect, fillNewCampaign, moderate, openCreator, openNewcomer,
-  pledgeRice, test,
+  API, createCampaign, donate, expect, fillNewCampaign, fillPledge, itemRow, moderate,
+  openCreator, openNewcomer, pledgeRice, quantityOf, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -17,7 +17,6 @@ const EVERYTHING = { ...MONEY, ...GOODS, ...PEOPLE };
 
 const pageOf = ({ slug }) => `/campaigns/${slug}`;
 const part = (page, name) => page.getByRole('region', { name, exact: true });
-const tomorrow = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 const join = async (page, { slug }) =>
   expect((await page.request.post(`${API}/campaign/${slug}/join`)).status()).toBe(201);
 
@@ -70,7 +69,8 @@ test('a creator makes a drive, and a moderator approves it', async ({ openAs }) 
   await expect(part(page, 'Goods')).toBeVisible();
   await expect(part(page, 'Volunteers')).toBeVisible();
   await expect(part(page, 'Money')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Campaign not active' })).toHaveCount(1);
+  await expect(page.getByText('Waiting for review')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /pledge|join|donate/i })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'End campaign' })).toHaveCount(0);
 
   // It can be edited, but not what it asks for
@@ -101,20 +101,20 @@ test('a creator makes a drive, and a moderator approves it', async ({ openAs }) 
 test('one visitor donates, pledges and joins on the same page', async ({ openAs }) => {
   const { creator, campaign } = await openDrive(openAs, 'Shelter for the monsoon', {
     ...EVERYTHING,
-    // A long page, next to which the sidebar could stay in place
+    // A long list
     items: [...GOODS.items, ...Array.from({ length: 30 }, (_, i) => ({ name: `Thing ${i}`, needed: 5 }))],
   });
   const page = await openNewcomer(openAs, 'All-rounder');
   await page.goto(pageOf(campaign));
 
-  // On a phone, the title comes before the buttons
+  // On a phone, the title and the text come before the buttons
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
   const top = async (locator) => (await locator.boundingBox()).y;
-  expect(await top(page.getByRole('heading', { level: 1 })))
-    .toBeLessThan(await top(part(page, 'Money')));
-  expect(await top(part(page, 'Volunteers')))
-    .toBeLessThan(await top(page.getByRole('heading', { name: 'About this campaign' })));
+  const about = page.getByRole('heading', { name: 'About this campaign' });
+  expect(await top(page.getByRole('heading', { level: 1 }))).toBeLessThan(await top(about));
+  expect(await top(about)).toBeLessThan(await top(part(page, 'Money')));
+  expect(await top(part(page, 'Money'))).toBeLessThan(await top(part(page, 'Volunteers')));
 
   // On a small laptop the last button comes into view with the page, and
   // doesn't wait below the screen until the page ends
@@ -124,26 +124,25 @@ test('one visitor donates, pledges and joins on the same page', async ({ openAs 
   await page.evaluate((distance) => window.scrollBy(0, distance), y - 300);
   await expect(last).toBeInViewport({ ratio: 1 });
 
-  await part(page, 'Money').getByRole('button', { name: 'Donate now' }).click();
-  await page.getByRole('dialog').getByLabel(/amount/i).first().fill('400');
-  await page.getByRole('dialog').getByRole('button', { name: /^Donate/ }).click();
-  await expect(part(page, 'Money').getByText('₹400')).toBeVisible();
+  await part(page, 'Money').getByRole('button', { name: 'Donate money' }).click();
+  await part(page, 'Money').getByLabel('Amount in whole rupees').fill('400');
+  await part(page, 'Money').getByRole('button', { name: 'Donate ₹400' }).click();
+  await expect(part(page, 'Money').getByRole('heading', { name: 'You gave ₹400' })).toBeVisible();
 
-  await part(page, 'Goods').getByRole('button', { name: 'Pledge goods' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Pledge Goods' });
-  await dialog.getByLabel('Select item for row 1').selectOption('Rice');
-  await dialog.getByLabel('Quantity for row 1').fill('4');
-  await dialog.getByLabel('Pickup address').fill('12 Main Road, Nagpur');
-  await dialog.getByLabel('Preferred collection date').fill(tomorrow());
-  await dialog.getByRole('button', { name: 'Pledge 4 kg' }).click();
-  await expect(part(page, 'Goods').getByText('4 kg Rice')).toBeVisible();
+  const send = await fillPledge(page, { Rice: 4 });
+  await expect(send).toHaveAccessibleName('Pledge 4 kg Rice');
+  await send.click();
+  await expect(part(page, 'Goods').getByText('4 kg Rice', { exact: true })).toBeVisible();
 
   await part(page, 'Volunteers').getByRole('button', { name: 'Join campaign' }).click();
   await expect(part(page, 'Volunteers').getByRole('button', { name: 'Leave campaign' })).toBeVisible();
   await expect(part(page, 'Volunteers').getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-  // The main column has a bar for each as well
-  for (const heading of ['Fundraising Progress', 'Goods Collection Progress', 'Participation Progress']) {
-    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+  // Each has its heading and its own bars, once
+  for (const name of ['Money', 'Goods', 'Volunteers']) {
+    await expect(page.getByRole('heading', { level: 3, name, exact: true })).toHaveCount(1);
+  }
+  for (const name of ['Money raised', 'Rice received', 'Places taken']) {
+    await expect(page.getByRole('progressbar', { name })).toHaveCount(1);
   }
 
   // The creator sees all of it, and can end it only on their own page
@@ -168,19 +167,23 @@ test('a full part is done while the others go on, live', async ({ openAs }) => {
   const { creator, campaign } = await openDrive(openAs, 'Books and paint for the school');
   const visitor = await openAs();
   await visitor.goto(pageOf(campaign));
-  await expect(part(visitor, 'Money').getByRole('button', { name: 'Donate now' })).toBeVisible();
+  const donateMoney = part(visitor, 'Money').getByRole('button', { name: 'Donate money' });
+  await expect(donateMoney).toBeVisible();
 
   const donor = await openNewcomer(openAs, 'Big heart');
   await donate(donor, campaign, 1000);
-  await expect(part(visitor, 'Money').getByRole('button', { name: 'Goal reached' })).toBeDisabled();
-  await expect(part(visitor, 'Money').getByText('Enough money was raised. Thank you!')).toBeVisible();
-  await expect(part(visitor, 'Goods').getByRole('button', { name: 'Pledge goods' })).toBeEnabled();
+  await expect(donateMoney).toHaveCount(0);
+  await expect(part(visitor, 'Money').getByText('Complete')).toBeVisible();
+  await expect(part(visitor, 'Money').getByText('₹1,000 raised')).toBeVisible();
+  await expect(quantityOf(visitor, 'Rice')).toBeEnabled();
 
   await join(donor, campaign);
   await join(await openNewcomer(openAs, 'Second pair of hands'), campaign);
-  await expect(part(visitor, 'Volunteers').getByRole('button', { name: 'All places are taken' })).toBeDisabled();
+  await expect(part(visitor, 'Volunteers').getByText('All 2 places are taken')).toBeVisible();
+  await expect(part(visitor, 'Volunteers').getByRole('button')).toHaveCount(0);
   await pledgeRice(donor, campaign, 10);
-  await expect(part(visitor, 'Goods').getByRole('button', { name: 'Everything is pledged' })).toBeDisabled();
+  await expect(part(visitor, 'Goods').getByText('Nothing more to pledge right now.')).toBeVisible();
+  await expect(part(visitor, 'Goods').getByRole('button')).toHaveCount(0);
 
   await creator.goto('/dashboard?tab=notifications');
   await expect(creator.getByText(/raised its goal of ₹1,000\. It stays open/)).toBeVisible();
@@ -196,7 +199,7 @@ test('a creator ends a campaign', async ({ openAs }) => {
 
   await creator.goto(pageOf(campaign));
   // Said once, not for every part
-  await expect(creator.getByRole('button', { name: 'You created this campaign' })).toHaveCount(1);
+  await expect(creator.getByText('This is your campaign')).toHaveCount(1);
   await creator.getByRole('button', { name: 'End campaign' }).click();
   const question = creator.getByRole('dialog', { name: 'End this campaign?' });
   await expect(question).toContainText("you can't open it again");
@@ -211,8 +214,9 @@ test('a creator ends a campaign', async ({ openAs }) => {
   await expect(creator.getByRole('button', { name: 'End campaign' })).toHaveCount(0);
 
   // The helper sees it at once, can still leave, and was told
-  await expect(helper.getByRole('button', { name: 'Campaign closed' })).toHaveCount(1);
-  await expect(helper.getByRole('button', { name: 'Donate now' })).toHaveCount(0);
+  await expect(helper.getByText('This campaign has ended')).toHaveCount(1);
+  await expect(helper.getByRole('button', { name: 'Donate money' })).toHaveCount(0);
+  await expect(quantityOf(helper, 'Rice')).toHaveCount(0);
   await expect(helper.getByRole('button', { name: 'Leave campaign' })).toBeVisible();
   await helper.goto('/dashboard?tab=notifications');
   await expect(helper.getByText('The organizer ended "Clean-up at the old fort".')).toBeVisible();
@@ -220,7 +224,7 @@ test('a creator ends a campaign', async ({ openAs }) => {
   // The goods can still be collected
   await creator.getByRole('button', { name: 'Mark collected' }).click();
   await creator.getByRole('dialog').getByRole('button', { name: /collected/i }).click();
-  await expect(creator.getByRole('row', { name: /^Rice/ })).toContainText('2 kg');
+  await expect(itemRow(creator, 'Rice')).toContainText('2 of 10 kg received');
 });
 
 test('other types can be ended too, also from the dashboard', async ({ openAs }) => {
@@ -318,8 +322,7 @@ test('"What can you give?" shows a drive once, with all it can use', async ({ op
   await page.getByRole('combobox', { name: 'Unit of Rice' }).click();
   await page.getByRole('option', { name: 'kg' }).click();
   await card.getByRole('link', { name: 'Pledge 3 kg Rice' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Pledge Goods' });
-  await expect(dialog.getByLabel('Quantity for row 1')).toHaveValue('3');
+  await expect(quantityOf(page, 'Rice')).toHaveValue('3');
 });
 
 test('payout details of a drive', async ({ openAs }) => {

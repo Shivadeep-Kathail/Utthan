@@ -1,0 +1,307 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { IndianRupee } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { useDonation } from '@/hooks/useDonation';
+import { useGift } from '@/hooks/useGift';
+import { useHeld } from '@/hooks/useHeld';
+import { useLostFocus } from '@/hooks/useLostFocus';
+import {
+  canStillGive, describeShare, getProgress, isNeedComplete, roundPercentage,
+} from '@/utils/campaigns';
+import { getAmountRemaining } from '@/utils/donations';
+import { formatCurrency } from '@/utils/format';
+import { getTrackName } from '@/utils/ownGifts';
+import { DonateDialog } from '@/components/campaigns/DonateDialog';
+import { LiveNote } from '@/components/campaigns/LiveNote';
+import { MyDonations } from '@/components/campaigns/MyDonations';
+import { Complete, NeedRow, PANEL, PANEL_GRID, PANEL_OPENS } from '@/components/campaigns/NeedRow';
+import { StitchTrack } from '@/components/campaigns/StitchTrack';
+import { Thanks } from '@/components/campaigns/Thanks';
+import { FieldError } from '@/components/feedback/FieldError';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+
+const PRESETS = [100, 500, 1000, 5000];
+
+/**
+ * The money that a campaign needs. "Donate money" opens a panel to choose an
+ * amount, and then Razorpay's window. What happens in which order is in
+ * useDonation.
+ *
+ * - canTakePart:  whether this visitor may give at all. Their own campaign, or
+ *                 one that has ended, only shows how far it is
+ * - isOnly:       nothing else is asked for, so the panel is open from the start
+ * - myGifts:      from useMyGifts
+ * - onChoice:     told whether an amount is chosen, and not given yet
+ *
+ * The rest comes from useCampaign and the page, see useGift and useLiveNote.
+ */
+function MoneyNeed({
+  campaign: latest, canTakePart, isOnly, myGifts, refresh, holdStatus, liveStart, onChoice,
+}) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { isAuthenticated } = useAuth();
+  const titleId = useId();
+  const button = useRef(null);
+  const thanks = useRef(null);
+  const [isOpen, setIsOpen] = useState(false);
+
+  const gift = useGift({ campaign: latest, refresh, holdStatus });
+  const { campaign } = gift;
+  const donation = useDonation({
+    campaign: latest,
+    gift,
+    onDonated: myGifts.addDonation,
+    onDismissed: () => button.current?.focus(),
+  });
+
+  const raised = campaign.amountRaised ?? 0;
+  const goal = campaign.amountNeeded ?? 0;
+  const remaining = getAmountRemaining(campaign);
+  const isActive = campaign.status === 'active';
+  const isComplete = isNeedComplete(campaign, 'money') && !gift.isFilling;
+  const canGive = canTakePart && (canStillGive(campaign, 'money') || gift.isFilling);
+  const isAlwaysOpen = isOnly && isAuthenticated;
+  const isFormShown = canGive && (isAlwaysOpen || (isOpen && isAuthenticated));
+
+  const isValid = donation.amount !== '' && !donation.amountError;
+  const selected =
+    isFormShown && (isValid || gift.state === 'sending') ? Number(donation.amount) : 0;
+  useLostFocus(thanks, !isFormShown);
+  const isChosen = selected > 0;
+  useEffect(() => { onChoice(isChosen); }, [onChoice, isChosen]);
+
+  const toggle = (event) => {
+    // The second click of a double click would close it again
+    if (event.detail > 1) return;
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: location } });
+      return;
+    }
+    if (isOpen) donation.setAmount('');
+    setIsOpen(!isOpen);
+  };
+
+  const headline = () => {
+    if (isComplete) return <Complete />;
+    if (!isActive) return `${formatCurrency(raised)} raised of ${formatCurrency(goal)}`;
+    return `${formatCurrency(remaining)} to go`;
+  };
+  const percentage = `${roundPercentage(getProgress(campaign, 'money').percentage)}%`;
+  const facts = () => {
+    if (isComplete) return `${formatCurrency(raised)} raised`;
+    if (raised === 0) return 'No gifts yet';
+    if (!isActive) return percentage;
+    return `${formatCurrency(raised)} raised of ${formatCurrency(goal)}, ${percentage}`;
+  };
+
+  return (
+    <section ref={gift.box} aria-labelledby={titleId}>
+      <NeedRow
+        title="Money"
+        titleId={titleId}
+        facts={facts()}
+        headline={headline()}
+        after={
+          canGive
+            ? selected > 0 && `${formatCurrency(Math.max(remaining - selected, 0))} after your donation`
+            : undefined
+        }
+        track={
+          <StitchTrack
+            name={getTrackName(campaign, 'money')}
+            need="money"
+            goal={goal}
+            given={raised}
+            mine={canTakePart || myGifts.amount > 0 ? { given: myGifts.amount, selected } : undefined}
+            format={formatCurrency}
+            note={
+              <LiveNote
+                name={getTrackName(campaign, 'money')}
+                total={latest.amountRaised ?? 0}
+                start={liveStart}
+                describe={(amount) => `${formatCurrency(amount)} just arrived`}
+              />
+            }
+          />
+        }
+      >
+        {canGive && !isAlwaysOpen && (
+          <Button
+            variant={isFormShown ? 'outline' : 'default'}
+            aria-expanded={isAuthenticated ? isFormShown : undefined}
+            onClick={toggle}
+            disabled={gift.state !== 'idle'}
+          >
+            Donate money
+          </Button>
+        )}
+      </NeedRow>
+
+      {(isFormShown || gift.thanks) && (
+        <div className={cn(PANEL, '@container', !isAlwaysOpen && PANEL_OPENS)}>
+          {isFormShown ? (
+            <DonateForm
+              donation={donation}
+              remaining={remaining}
+              goal={goal}
+              givenSoFar={myGifts.amount}
+              gift={gift}
+              buttonRef={button}
+              thanksRef={thanks}
+            />
+          ) : (
+            <Thanks ref={thanks}>{gift.thanks}</Thanks>
+          )}
+        </div>
+      )}
+
+      <MyDonations donations={myGifts.donations} campaign={campaign} />
+
+      <DonateDialog donation={donation} returnTo={button} />
+    </section>
+  );
+}
+
+/**
+ * The amount to give, as one control: a field with the usual amounts behind it.
+ * It stands on the same two columns as the row above and "Your donations".
+ *
+ * The line under it is never empty, so nothing moves: what comes next, what the
+ * chosen amount means, what is wrong, or the thank-you.
+ *
+ * - remaining:  what the row above says, also while something is sent
+ * - givenSoFar: by this visitor
+ */
+function DonateForm({
+  donation, remaining, goal, givenSoFar, gift, buttonRef, thanksRef,
+}) {
+  const { amount, setAmount, amountError, error, prepare, donate } = donation;
+  const { state, thanks } = gift;
+  const id = useId();
+  const field = useRef(null);
+  const [isChecked, setIsChecked] = useState(false); // it was tried without one
+  const isBusy = state !== 'idle';
+  const problem = (amount !== '' || isChecked) && !isBusy ? amountError : '';
+  const label = useHeld(
+    amountError ? 'Donate' : `Donate ${formatCurrency(Number(amount))}`, isBusy,
+  );
+  const presets = PRESETS.filter((preset) => preset <= remaining);
+
+  const change = (value) => {
+    setAmount(value);
+    setIsChecked(false);
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    if (isBusy) return;
+    if (amountError) {
+      setIsChecked(true);
+      field.current.focus();
+    } else {
+      donate();
+    }
+  };
+
+  const hint = () => {
+    if (problem || error || thanks) return null;
+    if (!amountError) {
+      const total = givenSoFar + Number(amount);
+      return `You will have given ${formatCurrency(total)}, ${describeShare(total, goal)}.`;
+    }
+    return !isBusy && 'You pay in the Razorpay window that opens next.';
+  };
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className={PANEL_GRID}>
+      <div className="mb-2.5 flex flex-wrap items-baseline gap-x-2.5 @min-[880px]:mb-0 @min-[880px]:block">
+        <label htmlFor={id} className="block text-base font-semibold">
+          Amount in whole rupees
+        </label>
+        <p id={`${id}-range`} className="text-sm text-muted-foreground">Any amount from ₹1</p>
+      </div>
+
+      <div className="grid gap-x-4 gap-y-1.5 @min-[560px]:grid-cols-[minmax(0,1fr)_auto]">
+        <div
+          className={cn(
+            'flex flex-col rounded-lg border-[1.5px] border-input transition-colors @min-[560px]:flex-row',
+            problem && 'border-destructive',
+          )}
+        >
+          <div className="relative min-w-0 flex-1">
+            <IndianRupee
+              className="pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              ref={field}
+              id={id}
+              type="number"
+              inputMode="numeric"
+              min="1"
+              step="1"
+              // Without the browser's small arrows
+              className="h-11.25 [appearance:textfield] border-0 bg-transparent pl-9 text-lg font-semibold disabled:bg-transparent [&::-webkit-inner-spin-button]:appearance-none"
+              value={amount}
+              onFocus={prepare}
+              onChange={(event) => change(event.target.value)}
+              disabled={isBusy}
+              aria-invalid={problem ? true : undefined}
+              aria-describedby={`${id}-range ${id}-hint`}
+            />
+          </div>
+          {presets.length > 0 && (
+            <div
+              role="group"
+              aria-label="Usual amounts"
+              className="flex border-t border-border @min-[560px]:border-t-0"
+            >
+              {presets.map((preset) => (
+                <div
+                  key={preset}
+                  className="flex-1 border-l border-border first:border-l-0 @min-[560px]:first:border-l"
+                >
+                  <Button
+                    variant="ghost"
+                    aria-pressed={amount === String(preset)}
+                    className="h-11.25 w-full border-0 px-1 focus-visible:z-10 aria-pressed:bg-accent aria-pressed:shadow-[inset_0_0_0_2px_var(--foreground)] @min-[560px]:w-16 @min-[1000px]:w-20"
+                    disabled={isBusy}
+                    onClick={() => {
+                      prepare();
+                      change(String(preset));
+                    }}
+                  >
+                    {formatCurrency(preset)}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div id={`${id}-hint`} className="min-h-[2lh] text-sm @min-[560px]:col-span-2 @min-[560px]:row-start-2 @min-[560px]:min-h-[1lh]">
+          <FieldError>{problem || error}</FieldError>
+          {hint() && <p className="text-muted-foreground">{hint()}</p>}
+          <Thanks ref={thanksRef}>{thanks}</Thanks>
+        </div>
+
+        <Button
+          ref={buttonRef}
+          type="submit"
+          size="lg"
+          state={state}
+          sendingLabel="Opening payment…"
+          className="w-full @min-[560px]:col-start-2 @min-[560px]:row-start-1 @min-[560px]:w-auto"
+        >
+          {label}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export { MoneyNeed };

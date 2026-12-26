@@ -6,23 +6,31 @@ import {
   leaveCampaign,
 } from '@/api/campaigns.api';
 import { useAuth } from '@/context/AuthContext';
+import { getTrackName } from '@/utils/ownGifts';
 
 /**
- * Joining and leaving a campaign. Only `isAsked` when it looks for people.
+ * Joining and leaving a campaign that looks for people. Nothing changes on the
+ * screen until the server has confirmed it.
  *
- * The screen changes at once and is put back when the server refuses.
- * `setCampaign` changes the campaign on the screen, `onChange` loads it again.
+ *   hasJoined
+ *   isChecking   whether they have joined is still being asked
+ *   isJoining    joining is being sent
+ *   error        why it couldn't be done, or ''
+ *   join, leave
+ *
+ * `gift` comes from useGift.
  */
-export function useParticipation({ campaign, isAsked, setCampaign, onChange }) {
+export function useParticipation({ campaign, gift }) {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [hasJoined, setHasJoined] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isChecking, setIsChecking] = useState(false);
+  const [isJoining, setIsJoining] = useState(false);
+  const [isChecking, setIsChecking] = useState(isAuthenticated);
+  const [error, setError] = useState('');
 
   const { slug } = campaign;
 
   useEffect(() => {
-    if (!isAsked || !isAuthenticated || authLoading) return;
+    if (!isAuthenticated || authLoading) return undefined;
 
     let cancelled = false;
     setIsChecking(true);
@@ -39,75 +47,50 @@ export function useParticipation({ campaign, isAsked, setCampaign, onChange }) {
     return () => {
       cancelled = true;
     };
-  }, [slug, isAsked, isAuthenticated, authLoading]);
+  }, [slug, isAuthenticated, authLoading]);
 
-  const addToCount = (change) =>
-    setCampaign((prev) => ({
-      ...prev,
-      participantCount: Math.max((prev.participantCount ?? 0) + change, 0),
-    }));
-
-  // ── Join campaign (participation) ──────────────────────────────
   const join = async () => {
-    setIsSaving(true);
-
-    // Optimistic update
-    setHasJoined(true);
-    addToCount(1);
-
+    setError('');
+    setIsJoining(true);
+    gift.start({ [getTrackName(campaign, 'people')]: 1 });
     try {
-      await joinCampaign(campaign.slug);
-      toast.success('You have joined this campaign!');
-      // Quietly reconcile with the server in the background
-      onChange();
-    } catch (err) {
-      if (err?.status === 409) {
-        // Already joined — keep the flipped state, but not the raised count
-        toast.info('You have already joined this campaign.');
-        onChange();
-        return;
-      }
-      // Rollback optimistic update on any other error
-      setHasJoined(false);
-      addToCount(-1);
-      toast.error(err?.message ?? 'Failed to join campaign.');
-      // It may have filled up or closed in the meantime
-      onChange();
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  // ── Leave campaign (participation) ─────────────────────────────
-  const leave = async () => {
-    setIsSaving(true);
-
-    // Optimistic update
-    setHasJoined(false);
-    addToCount(-1);
-
-    try {
-      await leaveCampaign(campaign.slug);
-      toast.success('You have left this campaign.');
-      // Quietly reconcile with the server in the background
-      onChange();
-    } catch (err) {
-      if (err?.status === 409) {
-        // Already left — keep the flipped state, but not the lowered count
-        toast.info('You have already left this campaign.');
-        onChange();
-        return;
-      }
-      // Rollback optimistic update
+      await joinCampaign(slug);
+      await gift.confirm();
       setHasJoined(true);
-      addToCount(1);
-      toast.error(err?.message ?? 'Failed to leave campaign.');
-      // The count may have changed in the meantime
-      onChange();
+      gift.thank('You have joined this campaign!');
+    } catch (err) {
+      if (err?.status === 409) {
+        // In another tab. Their place has been counted already
+        toast.info('You have already joined this campaign.');
+        setHasJoined(true);
+      } else {
+        setError(err?.message ?? 'Failed to join campaign.');
+      }
+      gift.stop();
     } finally {
-      setIsSaving(false);
+      setIsJoining(false);
     }
   };
 
-  return { hasJoined, isSaving, isChecking, join, leave };
+  const leave = async () => {
+    setError('');
+    gift.start({});
+    try {
+      await leaveCampaign(slug);
+      await gift.confirm();
+      setHasJoined(false);
+      toast.success('You have left this campaign.');
+      gift.thank('');
+    } catch (err) {
+      if (err?.status === 409) {
+        toast.info('You have already left this campaign.');
+        setHasJoined(false);
+      } else {
+        setError(err?.message ?? 'Failed to leave campaign.');
+      }
+      gift.stop();
+    }
+  };
+
+  return { hasJoined, isChecking, isJoining, error, join, leave };
 }

@@ -26,13 +26,22 @@ const REASON_MAX = 500;
  * - needsReason:   asks for a reason, which is passed to onConfirm
  * - typeToConfirm: a word that must be typed before confirming
  * - loading:       it is being done, so the dialog can't be closed
+ * - onConfirm:     returns or resolves to true when the server has confirmed it.
+ *                  Its button then says "Done" while the dialog closes
  *
- * What was typed is kept in this component, so give it a new `key` for every
- * action to start empty.
+ * It starts empty every time it opens.
  */
-function ConfirmDialog({
-  open,
-  onOpenChange,
+function ConfirmDialog({ open, onOpenChange, loading = false, ...props }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} isBusy={loading}>
+      <DialogContent className="sm:max-w-md">
+        <Question loading={loading} {...props} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Question({
   title,
   description,
   subject,
@@ -43,11 +52,12 @@ function ConfirmDialog({
   look = 'default',
   needsReason = false,
   typeToConfirm = '',
-  loading = false,
+  loading,
   onConfirm,
 }) {
   const [reason, setReason] = useState('');
   const [typed, setTyped] = useState('');
+  const [isDone, setIsDone] = useState(false);
 
   const reasonLength = reason.trim().length;
   const canConfirm =
@@ -55,89 +65,91 @@ function ConfirmDialog({
     (!needsReason || reasonLength >= REASON_MIN) &&
     (!typeToConfirm || typed === typeToConfirm);
 
-  const handleSubmit = (event) => {
+  const getState = () => {
+    if (loading) return 'sending';
+    return isDone ? 'done' : 'idle';
+  };
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (canConfirm && !loading) onConfirm(reason.trim());
+    if (!canConfirm || loading || isDone) return;
+    setIsDone((await onConfirm(reason.trim())) === true);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} isBusy={loading}>
-      <DialogContent className="sm:max-w-md">
-        <form onSubmit={handleSubmit} className="grid min-w-0 grid-cols-1 gap-4">
-          <DialogHeader>
-            {look === 'destructive' && (
-              <TriangleAlert className="mb-1 size-7 text-destructive" aria-hidden="true" />
-            )}
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
-          </DialogHeader>
+    <form onSubmit={handleSubmit} className="grid min-w-0 grid-cols-1 gap-4">
+      <DialogHeader>
+        {look === 'destructive' && (
+          <TriangleAlert className="mb-1 size-7 text-destructive" aria-hidden="true" />
+        )}
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </DialogHeader>
 
-          <div className="rounded-md bg-muted px-3 py-2 text-sm break-words">
-            <span className="text-muted-foreground">{subject.label}: </span>
-            <span className="font-medium text-foreground">{subject.name}</span>
-          </div>
+      <div className="rounded-md bg-muted px-3 py-2 text-sm break-words">
+        <span className="text-muted-foreground">{subject.label}: </span>
+        <span className="font-medium text-foreground">{subject.name}</span>
+      </div>
 
-          {children}
+      {children}
 
-          {needsReason && (
-            <div className="space-y-1.5">
-              <label htmlFor="moderation-reason" className="block text-sm font-medium">
-                Reason
-              </label>
-              <Textarea
-                id="moderation-reason"
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                maxLength={REASON_MAX}
-                disabled={loading}
-                aria-describedby="moderation-reason-help"
-                placeholder="Explain what is wrong and how to fix it"
-              />
-              <p
-                id="moderation-reason-help"
-                className="flex justify-between gap-3 text-xs text-muted-foreground"
-              >
-                <span>
-                  The creator will see this. At least {REASON_MIN} characters.
-                </span>
-                <span className="shrink-0">{reasonLength}/{REASON_MAX}</span>
-              </p>
-            </div>
-          )}
+      {needsReason && (
+        <div className="space-y-1.5">
+          <label htmlFor="moderation-reason" className="block text-sm font-medium">
+            Reason
+          </label>
+          <Textarea
+            id="moderation-reason"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            maxLength={REASON_MAX}
+            disabled={loading}
+            aria-describedby="moderation-reason-help"
+            placeholder="Explain what is wrong and how to fix it"
+          />
+          <p
+            id="moderation-reason-help"
+            className="flex justify-between gap-3 text-xs text-muted-foreground"
+          >
+            <span>
+              The creator will see this. At least {REASON_MIN} characters.
+            </span>
+            <span className="shrink-0">{reasonLength}/{REASON_MAX}</span>
+          </p>
+        </div>
+      )}
 
-          {typeToConfirm && (
-            <div className="space-y-1.5">
-              <label htmlFor="confirm-word" className="block text-sm font-medium">
-                Type {typeToConfirm} to confirm
-              </label>
-              <Input
-                id="confirm-word"
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                disabled={loading}
-                autoComplete="off"
-              />
-            </div>
-          )}
+      {typeToConfirm && (
+        <div className="space-y-1.5">
+          <label htmlFor="confirm-word" className="block text-sm font-medium">
+            Type {typeToConfirm} to confirm
+          </label>
+          <Input
+            id="confirm-word"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            disabled={loading}
+            autoComplete="off"
+          />
+        </div>
+      )}
 
-          <DialogFooter>
-            <DialogClose
-              render={<Button type="button" variant="outline" disabled={loading} />}
-            >
-              {cancelLabel}
-            </DialogClose>
-            <Button
-              type="submit"
-              variant={look}
-              disabled={!canConfirm}
-              loading={loading}
-            >
-              {confirmLabel}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <DialogFooter>
+        <DialogClose
+          render={<Button type="button" variant="outline" disabled={loading} />}
+        >
+          {cancelLabel}
+        </DialogClose>
+        <Button
+          type="submit"
+          variant={look}
+          disabled={!canConfirm}
+          state={getState()}
+        >
+          {confirmLabel}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 

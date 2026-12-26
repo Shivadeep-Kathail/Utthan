@@ -220,13 +220,29 @@ export async function openCreator(
   return { page, campaign };
 }
 
-/** What a moderator does with a campaign: approve, close, … */
-export async function moderate(moderator, campaign, action) {
+/** What a moderator does with a campaign: approve, close, reject with a reason, … */
+export async function moderate(moderator, campaign, action, data) {
   const res = await moderator.request.patch(
-    `${API}/admin/campaigns/${campaign._id}/${action}`,
+    `${API}/admin/campaigns/${campaign._id}/${action}`, { data },
   );
   expect(res.status()).toBe(200);
 }
+
+/** A creator with an approved campaign, and the moderator who approved it. */
+export async function openApproved(openAs, name, title, type, fields) {
+  const { page: creator, campaign } = await openCreator(openAs, name, title, type, fields);
+  const moderator = await openAs('moderator');
+  await moderate(moderator, campaign, 'approve');
+  return { creator, campaign, moderator };
+}
+
+/** What a community drive needs that asks for everything. */
+export const DRIVE = {
+  amountNeeded: 1000,
+  payoutDetails: { method: 'upi', upiId: 'creator@testbank' },
+  items: [{ name: 'Rice', needed: 10, unit: 'kg' }],
+  participantGoal: 5,
+};
 
 /** Donate as the person logged in on this page, without using the page. */
 export async function donate(page, campaign, amount) {
@@ -259,6 +275,48 @@ export async function pledgeRice(page, campaign, quantity, address = 'Delhi') {
   );
   expect(pledged.status()).toBe(201);
   return (await pledged.json()).data.donation;
+}
+
+/** The field with how much of an item is pledged, on the campaign page. */
+export const quantityOf = (page, item) =>
+  page.getByRole('textbox', {
+    name: new RegExp(`^${item.replace(/[^\w ]/g, '\\$&')}(, in \\w+)?$`),
+  });
+
+/** The row of an item on the campaign page. */
+export const itemRow = (page, item) =>
+  page.getByRole('region', { name: 'Goods' }).getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: item, exact: true }) });
+
+/** Open the calendar and go to the month of a day: 2027-01-02. Returns the day. */
+export async function findDay(page, day) {
+  await page.getByRole('button', { name: /^Preferred collection date/ }).click();
+  const calendar = page.getByRole('dialog', { name: 'Choose a day' });
+  await expect(calendar.getByRole('grid')).toBeVisible();
+  const button = calendar
+    .locator(`[data-day="${day}"]:not([data-outside="true"])`).getByRole('button');
+  while ((await button.count()) === 0) {
+    await calendar.getByRole('button', { name: /next month/i }).click();
+  }
+  return button;
+}
+
+/** `days` from now, as findDay needs it. */
+export const inDays = (days) =>
+  new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+
+/**
+ * Pledge on the campaign page, up to the button that sends it: { Rice: 4 }.
+ * Returns that button.
+ */
+export async function fillPledge(page, quantities, day = inDays(3)) {
+  for (const [item, quantity] of Object.entries(quantities)) {
+    await quantityOf(page, item).fill(String(quantity));
+  }
+  await page.getByRole('button', { name: 'Choose pickup day' }).click();
+  await page.getByLabel('Pickup address').fill('12 Main Road, Nagpur');
+  await (await findDay(page, day)).click();
+  return page.getByRole('button', { name: /^Pledge / });
 }
 
 export { API, expect, PASSWORD };

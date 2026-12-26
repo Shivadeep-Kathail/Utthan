@@ -27,6 +27,39 @@ export function getAmountError(value, remaining) {
   return '';
 }
 
+/** What a donor gave in all. Only payments that were confirmed count. */
+export const getTotalGiven = (donations) =>
+  donations
+    .filter(({ status }) => status === 'captured')
+    .reduce((total, { amount }) => total + amount, 0);
+
+const MAX_POINTS = 3;
+const SHOWN_LAST = 2;
+
+/**
+ * A donor's donations as points on a line, with the oldest first. Those that
+ * were never paid are left out.
+ *
+ *   points   the donations that get their own point
+ *   earlier  what was before them when there are too many: how many counted,
+ *            their amount, and how many were refunded
+ */
+export function listGivenPoints(donations) {
+  const paid = donations
+    .filter(({ status }) => status === 'captured' || status === 'refunded')
+    .map((donation) => [new Date(donation.paidAt ?? donation.createdAt), donation])
+    .sort(([one], [other]) => one - other)
+    .map(([, donation]) => donation);
+  if (paid.length <= MAX_POINTS) return { points: paid };
+
+  const before = paid.slice(0, -SHOWN_LAST);
+  const refunds = before.filter(({ status }) => status === 'refunded').length;
+  return {
+    points: paid.slice(-SHOWN_LAST),
+    earlier: { count: before.length - refunds, amount: getTotalGiven(before), refunds },
+  };
+}
+
 const STATUS = {
   pending: { label: 'Pending', tone: 'warning' },
   created: { label: 'Not completed', tone: 'neutral' },

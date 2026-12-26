@@ -1,0 +1,29 @@
+import { LONGEST_SEWING_MS } from '@/utils/stitches';
+
+/** The visitor asked their device for less motion. */
+export const prefersLessMotion = () =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/** How long a dialog needs to fade out, so that what is behind it can be seen. */
+export const waitForDialog = () => wait(prefersLessMotion() ? 0 : 250);
+
+/**
+ * Wait until your own stitches inside `box` are filled. Call it right after
+ * changing what is on the screen. In a tab in the background nothing moves, so
+ * it never waits much longer than sewing can take.
+ */
+export async function waitForStitches(box) {
+  if (!box || prefersLessMotion()) return;
+  const isFilled = async () => {
+    await new Promise((resolve) => { requestAnimationFrame(resolve); });
+    await Promise.allSettled(
+      box
+        .getAnimations({ subtree: true })
+        .filter(({ animationName }) => animationName === 'stitch-fill')
+        .map(({ finished }) => finished),
+    );
+  };
+  await Promise.race([isFilled(), wait(LONGEST_SEWING_MS + 200)]);
+}

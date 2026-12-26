@@ -1,5 +1,6 @@
 import {
-  API, createCampaign, donate, expect, moderate, openCreator, openNewcomer, test,
+  API, createCampaign, donate, expect, itemRow, moderate, openCreator, openNewcomer,
+  quantityOf, test,
 } from './helpers.js';
 
 const scrollY = (page) => page.evaluate(() => Math.round(window.scrollY));
@@ -67,11 +68,15 @@ test('a long word or link stays inside the campaign page', async ({ openAs }) =>
     }
   }
 
-  // The table keeps room for its other columns, and short words in one piece
+  // A long name keeps room for the buttons next to it, and short words stay in
+  // one piece
   await donor.setViewportSize({ width: 375, height: 800 });
-  const { width } = await donor.getByRole('cell', { name: LONG_NAME }).boundingBox();
+  const { width } = await itemRow(donor, LONG_NAME).getByRole('heading').boundingBox();
   expect(width).toBeLessThan(200);
-  const lines = await donor.getByRole('cell', { name: 'Rice' }).evaluate((cell) => {
+  const more = donor.getByRole('button', { name: `Increase ${LONG_NAME}` });
+  await more.scrollIntoViewIfNeeded();
+  await expect(more).toBeInViewport({ ratio: 1 });
+  const lines = await itemRow(donor, 'Rice').getByRole('heading').evaluate((cell) => {
     const text = document.createRange();
     text.selectNodeContents(cell);
     return text.getClientRects().length;
@@ -128,12 +133,21 @@ test('a long word stays inside the dialogs', async ({ openAs }) => {
   await moderate(moderator, campaign, 'approve');
 
   const campaignPage = `/campaigns/${campaign.slug}`;
-  await check(donor, campaignPage, 'Pledge goods', async (dialog) => {
-    await dialog.getByLabel('Select item for row 1').selectOption(LONG_NAME);
-    await dialog.getByLabel('Quantity for row 1').fill('500'); // too many
-    await expect(dialog.getByRole('alert')).toContainText(LONG_NAME);
-    await dialog.getByLabel(/address/i).fill(LINK);
-  });
+  // Pledging is on the page itself
+  await donor.goto(campaignPage);
+  await quantityOf(donor, LONG_NAME).fill('500'); // too many
+  await expect(donor.getByRole('alert')).toContainText(LONG_NAME);
+  for (const width of WIDTHS) {
+    await donor.setViewportSize({ width, height: 800 });
+    await expectFits(donor);
+  }
+  await quantityOf(donor, LONG_NAME).fill('2');
+  await donor.getByRole('button', { name: 'Choose pickup day' }).click();
+  await donor.getByLabel(/address/i).fill(LINK);
+  for (const width of WIDTHS) {
+    await donor.setViewportSize({ width, height: 800 });
+    await expectFits(donor);
+  }
   await donor.request.post(`${API}/goods-donations/campaigns/${campaign.slug}`, {
     data: {
       items: [{ item: LONG_NAME, quantity: 2 }],
@@ -292,14 +306,16 @@ test('a campaign is only complete when it has everything', async ({ openAs }) =>
     await expect(bar).toHaveAttribute('aria-valuenow', '99');
   }
   await donor.goto(`/campaigns/${goods.slug}`);
-  await expect(donor.getByText('99% of needed items collected')).toBeVisible();
+  await expect(donor.getByText('996 of 1000 items received, 99%')).toBeVisible();
   await donor.goto(`/campaigns/${campaign.slug}`);
-  await expect(donor.getByText('99% complete')).toBeVisible();
+  await expect(donor.getByText('₹996 raised of ₹1,000, 99%')).toBeVisible();
+  await expect(donor.getByText('Complete')).toHaveCount(0);
   await expect(donor.getByRole('progressbar').first()).toHaveAttribute('aria-valuenow', '99');
 
   await donate(donor, campaign, 4);
   await donor.reload();
-  await expect(donor.getByText('100% complete')).toBeVisible();
+  await expect(donor.getByText('Complete')).toBeVisible();
+  await expect(donor.getByRole('progressbar').first()).toHaveAttribute('aria-valuenow', '100');
 });
 
 // ── The list of users ──────────────────────────────────────────

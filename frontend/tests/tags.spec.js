@@ -57,7 +57,7 @@ test('the AI suggests a category and tags, and the creator chooses', async ({ op
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Clean the river on Sunday');
   await expect(page.getByRole('list', { name: 'Tags' }).getByRole('listitem'))
     .toHaveText(['#river-clean-up', '#nag-river']);
-  await expect(page.getByText('Environment', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^[^,]+, Environment$/)).toBeVisible(); // after its type
 
   // A new category would send a live campaign back for review
   await page.goto(`${new URL(page.url()).pathname}/edit`);

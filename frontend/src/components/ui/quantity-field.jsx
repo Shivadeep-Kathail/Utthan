@@ -29,7 +29,7 @@ function QuantityField({
   const hint = value > 0 && value === max && "That is all that is still needed."
 
   return (
-    <div data-slot="quantity-field" className={cn("flex w-fit flex-col gap-1.5", className)}>
+    <div data-slot="quantity-field" className={cn("flex w-min flex-col gap-1.5 [overflow-wrap:anywhere]", className)}>
       <NumberField.Root
         value={value}
         onValueChange={(next) => onChange(next ?? 0)}
@@ -52,6 +52,12 @@ function QuantityField({
           <NumberField.Input
             className="h-11.5 w-14 rounded-none border-x border-border bg-transparent text-center text-lg font-semibold focus-visible:z-10 disabled:cursor-not-allowed"
             aria-label={unit && unit !== "pieces" ? `${name}, in ${unit}` : name}
+            // A number that is typed replaces the one that is there. By itself
+            // the field moves the cursor behind it, and 5 becomes 05
+            onFocus={(event) => {
+              event.preventBaseUIHandler()
+              event.currentTarget.select()
+            }}
             aria-invalid={problem ? true : undefined}
             aria-describedby={problem || hint ? id : undefined}
           />

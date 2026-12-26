@@ -1,7 +1,10 @@
+import { useEffect, useRef } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva } from "class-variance-authority";
+import { Check } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { announce } from "@/utils/announce"
 import { Spinner } from "@/components/ui/spinner"
 
 /**
@@ -53,24 +56,81 @@ const buttonVariants = cva(
 )
 
 /**
- * Button with loading state support.
- * When `loading` is true, a spinner is shown and the button is disabled.
- * Children are kept in the DOM (opacity-0) to preserve layout width.
+ * The three labels of a button that sends something, on top of each other. So
+ * it is as wide as the longest from the start, and nothing next to it moves.
+ *
+ * Screen readers always get what it does, with the state behind it: "Join
+ * campaign, sending".
+ */
+function Labels({ state, sendingLabel, doneLabel, children }) {
+  const label = "inline-flex items-center justify-center gap-1.5 [grid-area:1/1]"
+  const isIdle = state === "idle"
+  const now = state === "sending" ? sendingLabel : doneLabel
+
+  // Not when the button starts like this
+  const last = useRef(state)
+  useEffect(() => {
+    if (last.current === state) return
+    last.current = state
+    if (state !== "idle") announce(now)
+  }, [state, now])
+
+  return (
+    <span className="inline-grid">
+      <span className={cn(label, !isIdle && "opacity-0")}>{children}</span>
+      {!isIdle && (
+        <span className="sr-only">, {now.replace("…", "").toLowerCase()}</span>
+      )}
+      <span className={cn(label, state !== "sending" && "invisible")} aria-hidden="true">
+        <Spinner size="sm" />
+        {sendingLabel}
+      </span>
+      <span className={cn(label, state !== "done" && "invisible")} aria-hidden="true">
+        <Check strokeWidth={3} />
+        {doneLabel}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * A button that sends something to the server gets a `state`:
+ *
+ * - idle
+ * - sending: at once after pressing. More presses do nothing
+ * - done:    only after the server has confirmed it, and for a moment. See
+ *            useGift
+ *
+ * It keeps the focus in all three, and screen readers hear when it changes.
+ *
+ * `loading` is the older way, on pages that don't have `state` yet: a spinner
+ * instead of the label, and the button is disabled.
  */
 function Button({
   className,
   variant = "default",
   size = "default",
+  state,
+  sendingLabel = "Sending…",
+  doneLabel = "Done",
   loading = false,
   disabled,
   children,
   ...props
 }) {
+  const isAtWork = state === "sending" || state === "done"
+
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn("relative", buttonVariants({ variant, size, className }))}
-      disabled={disabled || loading}
+      data-state={state}
+      className={cn(
+        "relative",
+        buttonVariants({ variant, size, className }),
+        isAtWork && "cursor-default"
+      )}
+      disabled={disabled || loading || isAtWork}
+      focusableWhenDisabled={isAtWork}
       {...props}
     >
       {loading && (
@@ -78,9 +138,15 @@ function Button({
           <Spinner size="sm" />
         </span>
       )}
-      <span className={cn("inline-flex items-center gap-1.5", loading && "opacity-0")}>
-        {children}
-      </span>
+      {state ? (
+        <Labels state={state} sendingLabel={sendingLabel} doneLabel={doneLabel}>
+          {children}
+        </Labels>
+      ) : (
+        <span className={cn("inline-flex items-center gap-1.5", loading && "opacity-0")}>
+          {children}
+        </span>
+      )}
     </ButtonPrimitive>
   );
 }

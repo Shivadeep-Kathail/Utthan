@@ -4,6 +4,7 @@ import { CircleStop } from 'lucide-react';
 import { endCampaign } from '@/api/campaigns.api';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Button } from '@/components/ui/button';
+import { waitForDialog } from '@/utils/motion';
 import { asksFor } from '@/utils/needs';
 
 /** What happens to what was already promised, for what this campaign asks. */
@@ -31,18 +32,22 @@ function EndCampaign({ campaign, onEnded, className }) {
     try {
       await endCampaign(campaign.slug);
       toast.success(`"${campaign.title}" has ended. Thank you for organizing it!`);
+      return true;
     } catch (err) {
       toast.error(err.message);
+      return false;
+    } finally {
+      setIsEnding(false);
+      setIsAsking(false);
+      // The button goes with the campaign's status, and its dialog with it
+      waitForDialog().then(onEnded);
     }
-    setIsEnding(false);
-    setIsAsking(false);
-    onEnded();
   };
 
   return (
     <>
       <Button variant="outline" className={className} onClick={() => setIsAsking(true)}>
-        <CircleStop className="size-4" aria-hidden="true" />
+        <CircleStop aria-hidden="true" />
         End campaign
       </Button>
       <ConfirmDialog

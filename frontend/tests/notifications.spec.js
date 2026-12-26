@@ -102,7 +102,7 @@ test('a pledge notification opens that pledge', async ({ openAs }) => {
   const dialog = page.getByRole('dialog', { name: `Manage: ${title}` });
   await dialog.getByRole('button', { name: 'Mark collected' }).first().click();
   await page.getByRole('button', { name: 'Yes, mark collected' }).click();
-  await expect(dialog.getByText('Collected', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('You marked it as collected.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('button', { name: /^9 pledges to collect/ })).toBeVisible();
 });

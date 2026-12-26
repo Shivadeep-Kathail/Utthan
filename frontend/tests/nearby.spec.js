@@ -1,4 +1,4 @@
-import { expect, test } from './helpers.js';
+import { expect, OLDEST_FIRST, test } from './helpers.js';
 
 // 67 km from Nagpur, where the campaigns of every test are
 const WARDHA = { latitude: 20.745321, longitude: 78.602234 };
@@ -20,7 +20,7 @@ test('find campaigns near me, as a list and on the map', async ({ openAs }) => {
   const books = page.getByRole('link', { name: 'Books for the village' });
 
   // Nothing is asked before the button is pressed
-  await page.goto('/campaigns');
+  await page.goto(OLDEST_FIRST);
   await expect(books).toBeVisible();
   expect(searches).toHaveLength(0);
 
@@ -105,7 +105,7 @@ test('a slow answer never replaces a newer one', async ({ openAs }) => {
     await route.continue();
   });
 
-  await page.goto('/campaigns');
+  await page.goto(OLDEST_FIRST);
   await page.getByLabel('Filter by type').click();
   await page.getByRole('option', { name: 'Goods Donation' }).click();
   await expect(page.getByRole('link', { name: 'Rice for the kitchen' })).toBeVisible();

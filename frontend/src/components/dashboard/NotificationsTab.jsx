@@ -206,8 +206,10 @@ function NotificationsTab() {
       setDeleted((ids) => new Set([...ids, ...cleared.map(({ _id }) => _id)]));
       setPage(1);
       reload();
+      return true;
     } catch (err) {
       toast.error(err.message);
+      return false;
     } finally {
       setIsClearing(false);
       closeQuestion();

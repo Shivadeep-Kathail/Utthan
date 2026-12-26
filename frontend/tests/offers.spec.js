@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
-  API, createCampaign, expect, moderate, openNewcomer, PASSWORD, submitLogin, test,
+  API, createCampaign, expect, findDay, inDays, moderate, openNewcomer, PASSWORD, quantityOf,
+  submitLogin, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -41,7 +42,6 @@ const locate = async (page) => {
   await expect(page.getByText('Near your location')).toBeVisible();
 };
 const card = (page, title) => page.getByRole('article').filter({ hasText: title });
-const tomorrow = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 
 test('a visitor says what they have, logs in and pledges it', async ({ openAs }) => {
   const PLACE = [92.7, 11.6];
@@ -96,33 +96,34 @@ test('a visitor says what they have, logs in and pledges it', async ({ openAs })
   await card(page, 'island').getByRole('link', { name: 'Pledge 6 × Blankets, 3 kg Rice' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Winter on the island');
   await expect(page.getByText('Log in to pledge 6 × Blankets, 3 kg Rice.')).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Pledge goods' }).click();
+  await page.getByRole('button', { name: 'Log in to pledge' }).click();
   await submitLogin(page, email);
 
-  const dialog = page.getByRole('dialog', { name: 'Pledge Goods' });
-  await expect(dialog.getByLabel('Select item for row 1')).toHaveValue('Blankets');
-  await expect(dialog.getByLabel('Quantity for row 1')).toHaveValue('6');
-  await expect(dialog.getByLabel('Select item for row 2')).toHaveValue('Rice');
-  await expect(dialog.getByLabel('Quantity for row 2')).toHaveValue('3');
+  await expect(quantityOf(page, 'Blankets')).toHaveValue('6');
+  await expect(quantityOf(page, 'Rice')).toHaveValue('3');
   await expect(page).toHaveURL(/\/campaigns\/winter-on-the-island$/);
+  const goods = page.getByRole('heading', { name: 'Goods' });
+  await expect(goods).toBeInViewport();
+  await expect(goods).toBeFocused();
 
-  // Closing it by mistake loses nothing
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await page.getByRole('button', { name: 'Pledge goods' }).click();
-  await expect(dialog.getByLabel('Quantity for row 1')).toHaveValue('6');
-  await dialog.getByLabel('Pickup address').fill('Harbour Road 1');
-  await dialog.getByLabel('Preferred collection date').fill(tomorrow());
-  await dialog.getByRole('button', { name: 'Pledge 2 items' }).click();
+  // Going back by mistake loses nothing
+  const next = page.getByRole('button', { name: 'Choose pickup day' });
+  await next.click();
+  await page.getByLabel('Pickup address').fill('Harbour Road 1');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(quantityOf(page, 'Blankets')).toHaveValue('6');
+  await next.click();
+  await expect(page.getByLabel('Pickup address')).toHaveValue('Harbour Road 1');
+  await (await findDay(page, inDays(1))).click();
+  await page.getByRole('button', { name: 'Pledge 6 × Blankets, 3 kg Rice' }).click();
   await expect(page.getByText('Pledged 6 × Blankets, 3 kg Rice — thank you!')).toBeVisible();
 
-  // Afterwards it starts empty, and a reload doesn't open it
-  await page.getByRole('button', { name: 'Pledge goods' }).click();
-  await expect(dialog.getByLabel('Select item for row 1')).toHaveValue('');
+  // Afterwards it starts empty. No more blankets are needed
+  await expect(quantityOf(page, 'Rice')).toHaveValue('0');
+  await expect(quantityOf(page, 'Blankets')).toHaveCount(0);
   await page.reload();
   await expect(page.getByText('6 × Blankets, 3 kg Rice')).toBeVisible();
-  await expect(dialog).toHaveCount(0);
+  await expect(quantityOf(page, 'Rice')).toHaveValue('0');
 });
 
 test('what was understood can be corrected without asking again', async ({ openAs }) => {
@@ -262,27 +263,25 @@ test('a link can only fill in what the campaign still needs', async ({ openAs })
     { title: 'Shoes: for the school', km: 1, items: [{ name: 'Shoes: size 5', needed: 4, unit: 'pairs' }, { name: 'Socks', needed: 9 }] },
   ]);
   const donor = await openNewcomer(openAs, 'Link opener');
-  const dialog = donor.getByRole('dialog');
+  const [shoes, socks] = ['Shoes: size 5', 'Socks'].map((item) => quantityOf(donor, item));
   const open = async (give) => {
     const params = new URLSearchParams(give.map((one) => ['give', one]));
     await donor.goto(`/campaigns/${campaign.slug}?${params}`);
-    await expect(donor.getByRole('button', { name: 'Pledge goods', includeHidden: true })).toBeVisible();
+    await expect(shoes).toBeVisible();
     await expect(donor).toHaveURL(new RegExp(`/campaigns/${campaign.slug}$`));
   };
 
   await open(['shoes: size 5:9999', 'Shoes: size 5:1', 'Gold:3', 'Socks:-2']);
-  await expect(dialog.getByLabel(/Select item for row/)).toHaveCount(2);
-  await expect(dialog.getByLabel('Select item for row 1')).toHaveValue('Shoes: size 5');
-  await expect(dialog.getByLabel('Quantity for row 1')).toHaveValue('4');
-  await expect(dialog.getByLabel('Quantity for row 2')).toHaveValue('');
+  await expect(shoes).toHaveValue('4');
+  await expect(socks).toHaveValue('0');
 
   await open(['Gold:3', '', '<b>x</b>:1']);
-  await expect(dialog).toHaveCount(0);
+  for (const field of [shoes, socks]) await expect(field).toHaveValue('0');
 
   // The creator can't pledge to themselves
   await creator.goto(`/campaigns/${campaign.slug}?give=Socks:2`);
-  await expect(creator.getByRole('button', { name: 'You created this campaign' })).toBeDisabled();
-  await expect(creator.getByRole('dialog')).toHaveCount(0);
+  await expect(creator.getByText('This is your campaign')).toBeVisible();
+  await expect(quantityOf(creator, 'Socks')).toHaveCount(0);
 });
 
 test('an answer that comes too late is ignored', async ({ openAs }) => {

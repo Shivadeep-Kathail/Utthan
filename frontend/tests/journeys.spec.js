@@ -1,6 +1,6 @@
 import {
-  API, createCampaign, expect, fillNewCampaign, logIn, moderate, openCampaign, openCreator,
-  PASSWORD, PHOTO, test,
+  API, createCampaign, expect, fillNewCampaign, fillPledge, logIn, moderate, openCampaign,
+  openCreator, PASSWORD, PHOTO, test,
 } from './helpers.js';
 
 test('sign up, log out and log in', async ({ openAs }) => {
@@ -100,11 +100,11 @@ test('donate to a campaign', async ({ openAs }) => {
   const page = await openAs('user');
   await openCampaign(page, 'Books for the village');
 
-  await page.getByRole('button', { name: 'Donate now' }).click();
+  // It only needs money, so this is open from the start
   await page.getByRole('button', { name: '₹500', exact: true }).click();
   await page.getByRole('button', { name: 'Donate ₹500' }).click();
   await expect(page.getByText('Your donation of ₹500 has been verified')).toBeVisible();
-  await expect(page.getByText('50% complete')).toBeVisible();
+  await expect(page.getByText('₹500 raised of ₹1,000, 50%')).toBeVisible();
 
   await page.goto('/dashboard');
   await page.getByRole('tab', { name: /donations/i }).click();
@@ -131,25 +131,20 @@ test('pledge goods and have them collected', async ({ openAs }) => {
   const [donor, creator] = await Promise.all(['user', 'creator'].map(openAs));
   await openCampaign(donor, 'Rice for the kitchen');
 
-  await donor.getByRole('button', { name: 'Pledge goods' }).click();
-  await donor.getByLabel('Select item for row 1').selectOption('Rice');
-  await donor.getByLabel('Quantity for row 1').fill('4');
-  await donor.getByLabel('Pickup address').fill('12 Main Road, Nagpur');
-  const soon = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-  await donor
-    .getByLabel('Preferred collection date')
-    .fill(soon.toISOString().slice(0, 10));
-  await donor.getByRole('button', { name: 'Pledge 4 items' }).click();
+  const send = await fillPledge(donor, { Rice: 4 });
+  await expect(send).toHaveAccessibleName('Pledge 4 × Rice');
+  await send.click();
   await expect(donor.getByText('Pledged 4 × Rice')).toBeVisible();
 
   await creator.goto('/dashboard');
   await creator.getByRole('button', { name: /^Manage Rice for the kitchen/ }).click();
   await creator.getByRole('button', { name: 'Mark collected' }).click();
   await creator.getByRole('button', { name: 'Yes, mark collected' }).click();
-  await expect(creator.getByText('Collected', { exact: true })).toBeVisible();
+  await expect(creator.getByText('You marked it as collected.')).toBeVisible();
 
   await donor.reload();
-  await expect(donor.getByText('40% complete')).toBeVisible();
+  await expect(donor.getByText('4 of 10 items received, 40%')).toBeVisible();
+  await expect(donor.getByText('The organiser marked it as collected.')).toBeVisible();
 });
 
 test('only the right people can open the admin pages', async ({ openAs }) => {
@@ -171,6 +166,8 @@ test('only the right people can open the admin pages', async ({ openAs }) => {
 
   await admin.goto('/admin');
   await admin.getByRole('link', { name: 'Users' }).click();
+  // Other tests add more users than there are on a page
+  await admin.getByRole('searchbox').fill('moderator@example.com');
   await expect(admin.getByRole('row', { name: /moderator@example.com/ })).toBeVisible();
 });
 

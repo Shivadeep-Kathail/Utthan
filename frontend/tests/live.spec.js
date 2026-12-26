@@ -1,5 +1,5 @@
 import {
-  API, donate, expect, moderate, OLDEST_FIRST, openCampaign, openCreator, pledgeRice,
+  API, donate, expect, itemRow, moderate, OLDEST_FIRST, openCampaign, openCreator, pledgeRice,
   submitLogin, test,
 } from './helpers.js';
 
@@ -34,21 +34,25 @@ test('a donation in one browser moves the bar in another', async ({ openAs }) =>
     await expect(progress(page)).toHaveAttribute('aria-valuenow', '0');
   }
 
-  await donor.getByRole('button', { name: 'Donate now' }).click();
+  // It only needs money, so this is open from the start
   await donor.getByRole('button', { name: '₹500', exact: true }).click();
   await donor.getByRole('button', { name: 'Donate ₹500' }).click();
   await expect(donor.getByText('Your donation of ₹500 has been verified')).toBeVisible();
   await expect(progress(visitor)).toHaveAttribute('aria-valuenow', '50', SOON);
-  await expect(visitor.getByText('₹500 raised of ₹1,000 · ₹500 still needed')).toBeVisible();
+  await expect(visitor.getByText('₹500 raised of ₹1,000, 50%')).toBeVisible();
+  await expect(visitor.getByText('₹500 to go')).toBeVisible();
 
   // Someone else is faster, while the form is open
-  await donor.getByRole('button', { name: 'Donate now' }).click();
-  await donor.getByLabel('Amount').fill('400');
+  const amount = donor.getByLabel('Amount in whole rupees');
+  await amount.fill('400');
   await donate(moderator, campaign, 300);
   await expect(donor.getByText('This campaign only needs ₹200 more.')).toBeVisible(SOON);
   await donate(moderator, campaign, 200);
-  await expect(donor.getByText('This campaign has reached its goal.')).toBeVisible(SOON);
-  await expect(visitor.getByRole('button', { name: 'Campaign closed' })).toBeVisible(SOON);
+  for (const page of [donor, visitor]) {
+    // The donor also reads it on the card with their donations
+    await expect(page.getByText('Goal reached')).toHaveCount(page === donor ? 2 : 1, SOON);
+  }
+  await expect(amount).toHaveCount(0);
 });
 
 test('joining and leaving move it too', async ({ openAs }) => {
@@ -89,10 +93,11 @@ test('collected goods move it too', async ({ openAs }) => {
   await expect(pledge).toContainText('4 × Rice', { timeout: 12_000 });
   await pledge.getByRole('button', { name: 'Mark collected' }).click();
   await goods.creator.getByRole('button', { name: 'Yes, mark collected' }).click();
-  await expect(pledge.getByText('Collected', { exact: true })).toBeVisible();
+  await expect(pledge.getByText('You marked it as collected.')).toBeVisible();
   await expect(progress(visitor)).toHaveAttribute('aria-valuenow', '40', SOON);
-  await expect(visitor.getByRole('row', { name: 'Rice 4 10' })).toBeVisible();
-  await expect(goods.creator.getByRole('row', { name: 'Rice 4 10' })).toBeVisible();
+  for (const page of [visitor, goods.creator]) {
+    await expect(itemRow(page, 'Rice')).toContainText('4 of 10 received');
+  }
 
   // Only the creator sees who pledged, and where to collect it
   for (const page of [visitor, user]) {

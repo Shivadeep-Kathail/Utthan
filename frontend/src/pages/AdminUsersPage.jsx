@@ -5,6 +5,7 @@ import { Eye, Search } from 'lucide-react';
 
 import { useAuth } from '@/context/AuthContext';
 import * as adminApi from '@/api/admin.api';
+import { useQuestion } from '@/hooks/useQuestion';
 import { readOption, readPage, useUrlFilters } from '@/hooks/useUrlFilters';
 
 import { cn } from '@/lib/utils';
@@ -67,7 +68,8 @@ function AdminUsersPage() {
   const [error, setError] = useState(null);
 
   // The action being confirmed: { name, user }
-  const [confirming, setConfirming] = useState(null);
+  const question = useQuestion();
+  const confirming = question.about;
   const [newRole, setNewRole] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -116,7 +118,7 @@ function AdminUsersPage() {
   const askToConfirm = (user, name) => {
     setDetailsId(null);
     setNewRole('');
-    setConfirming({ user, name });
+    question.ask({ user, name });
   };
 
   const runAction = async () => {
@@ -125,16 +127,18 @@ function AdminUsersPage() {
     try {
       await USER_ACTIONS[name].run(user, newRole);
       toast.success(USER_ACTIONS[name].done);
-      setConfirming(null);
+      question.close();
       refresh();
+      return true;
     } catch (err) {
       toast.error(err.message || 'Action failed.');
       // Someone else changed or removed them, so the list is out of date.
       // After any other error the dialog stays open to try again.
       if (err.status === 409 || err.status === 404) {
-        setConfirming(null);
+        question.close();
         refresh();
       }
+      return false;
     } finally {
       setActionLoading(false);
     }
@@ -212,9 +216,9 @@ function AdminUsersPage() {
       {confirming && (
         <ConfirmDialog
           key={`${confirming.user._id}-${confirming.name}`}
-          open
+          open={question.isOpen}
           onOpenChange={(open) => {
-            if (!open && !actionLoading) setConfirming(null);
+            if (!open && !actionLoading) question.close();
           }}
           title={action.label}
           description={action.description}

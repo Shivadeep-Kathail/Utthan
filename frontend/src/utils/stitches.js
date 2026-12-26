@@ -85,6 +85,97 @@ export function layStitches({ goal, given = 0, promised = 0, mine = {} }) {
   return { unit, stitches, labelAt };
 }
 
+const OWN = ['mine', 'selected'];
+const isOwn = ({ kind }) => OWN.includes(kind);
+
+// One stitch takes SEWING_MS. The last one starts at most SPREAD_MS after the
+// first, so a whole line never takes more than 600ms
+const SEWING_MS = 200;
+const SPREAD_MS = 400;
+const LONGEST_PAUSE_MS = 80;
+
+const isSame = (one, other) =>
+  one.kind === other.kind && one.from === other.from && one.to === other.to;
+
+/** How much of a piece was there before, from its left: 0 to 1. */
+const getCovered = ({ from, to }, before, kinds) => {
+  let end = from;
+  for (const piece of before) {
+    if (kinds.includes(piece.kind) && piece.from <= end + NOTHING) {
+      end = Math.max(end, piece.to);
+    }
+  }
+  const covered = Math.min((end - from) / (to - from), 1);
+  return covered > 1 - NOTHING ? 1 : covered;
+};
+
+const getOwnLength = (stitches) =>
+  stitches.reduce(
+    (total, { size, pieces }) =>
+      pieces.filter(isOwn).reduce((sum, { from, to }) => sum + (to - from) * size, total),
+    0,
+  );
+
+/**
+ * What has to be sewn to get from the line `before` to the line `after`. Its
+ * pieces get
+ *
+ * - key:     a new one when they changed, so only these move
+ * - sewn:    how much of the piece was there before, 0 to 1. It is drawn from
+ *            there
+ * - filled:  the same for your own that was only an outline, and now counts
+ * - delay:   when it starts, in ms. From left to right, except for what you
+ *            are choosing, which is there at once
+ *
+ * Without `sewn` and `filled`, a piece doesn't move. `isFirstSight` sews the
+ * whole line, and with `isStill` nothing moves. `turn` is a new number for
+ * every change.
+ */
+export function sew(before, after, { turn = 0, isFirstSight = false, isStill = false }) {
+  // Somebody else's gift moves your stitches along, which isn't a new gift
+  const hasMoreOwn = getOwnLength(after) - getOwnLength(before) > NOTHING;
+  const inOrder = [];
+
+  const line = after.map(({ size, pieces }, i) => ({
+    size,
+    pieces: pieces.map((piece, j) => {
+      const old = before[i]?.pieces ?? [];
+      const same = !isFirstSight && old.find((one) => isSame(one, piece));
+      if (same) return same; // and it goes on when it is still moving
+
+      const marked = { ...piece, key: `${turn}-${i}-${j}` };
+      if (piece.kind === 'needed' || isStill) return marked;
+      if (isFirstSight) {
+        marked.sewn = 0;
+        inOrder.push(marked);
+      } else if (isOwn(piece)) {
+        const outlined = getCovered(piece, old, OWN);
+        const filled = getCovered(piece, old, ['mine']);
+        if (outlined < 1) {
+          if (hasMoreOwn) marked.sewn = outlined;
+        } else if (piece.kind === 'mine' && filled < 1) {
+          marked.filled = filled;
+          inOrder.push(marked);
+        }
+      } else {
+        const covered = getCovered(piece, old, [piece.kind]);
+        if (covered < 1) {
+          marked.sewn = covered;
+          inOrder.push(marked);
+        }
+      }
+      return marked;
+    }),
+  }));
+
+  const pause = Math.min(LONGEST_PAUSE_MS, SPREAD_MS / Math.max(inOrder.length - 1, 1));
+  inOrder.forEach((piece, i) => { piece.delay = Math.round(i * pause); });
+  return line;
+}
+
+/** The longest that sewing a line can take. */
+export const LONGEST_SEWING_MS = SEWING_MS + SPREAD_MS;
+
 /** The line in words: 22 received, 8 promised including 2 from you, 10 to go, of 40 */
 export function describeStitches({
   goal, given = 0, promised = 0, mine = {}, done, format = String,

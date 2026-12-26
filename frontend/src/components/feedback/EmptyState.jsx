@@ -8,7 +8,7 @@ function EmptyState({ icon: Icon, title, children, action, className }) {
   return (
     <div
       className={cn(
-        'flex flex-col items-center gap-3 rounded-xl border border-dashed border-input px-6 py-10 text-center',
+        'flex flex-col items-center gap-3 rounded-xl border border-border px-6 py-10 text-center',
         className,
       )}
     >

@@ -1,16 +1,7 @@
 import {
-  API, createCampaign, expect, moderate, openCreator, openNewcomer, pledgeRice, test,
+  API, createCampaign, expect, fillPledge, findDay, inDays, moderate, openApproved,
+  openNewcomer, pledgeRice, quantityOf, test,
 } from './helpers.js';
-
-/** A creator with an approved campaign. */
-const openApproved = async (openAs, name, title, type) => {
-  const [{ page, campaign }, moderator] = [
-    await openCreator(openAs, name, title, type),
-    await openAs('moderator'),
-  ];
-  await moderate(moderator, campaign, 'approve');
-  return { creator: page, campaign, moderator };
-};
 
 const pageOf = ({ slug }) => `/campaigns/${slug}`;
 
@@ -25,61 +16,67 @@ const hold = async (page, url) => {
   return release;
 };
 
-/** The date `days` from now, for a date field. */
-const inDays = (days) =>
-  new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
-
 test('a pledge that is being sent can be refused, and the reason is shown', async ({ openAs }) => {
   const { campaign, moderator } = await openApproved(
     openAs, 'Cook', 'Rice for the canteen', 'goods-donation',
   );
   const donor = await openNewcomer(openAs, 'Slow donor');
   await donor.goto(pageOf(campaign));
-  await donor.getByRole('button', { name: 'Pledge goods' }).click();
-  const dialog = donor.getByRole('dialog', { name: 'Pledge Goods' });
-  await dialog.getByLabel('Select item for row 1').selectOption('Rice');
-  await dialog.getByLabel('Quantity for row 1').fill('1');
-  await dialog.getByLabel('Pickup address').fill('12 Main Road, Nagpur');
-  await dialog.getByLabel('Preferred collection date').fill(inDays(5));
+  const send = await fillPledge(donor, { Rice: 1 }, inDays(5));
 
   const release = await hold(donor, '**/api/goods-donations/campaigns/**');
-  await dialog.getByRole('button', { name: 'Pledge 1 item', exact: true }).click();
-  await expect(dialog.getByText('Submitting pledge…')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(0);
+  await send.click();
+  await expect(send).toHaveAccessibleName(/^Pledge 1 × Rice ?, sending$/);
+  const back = donor.getByRole('button', { name: 'Back' });
+  await expect(back).toBeDisabled();
+  await expect(quantityOf(donor, 'Rice')).toBeDisabled();
   await donor.keyboard.press('Escape');
   await pledgeRice(moderator, campaign, 10); // somebody else is faster
   release();
-  await expect(dialog.getByText('Rice has been fully pledged by others.')).toBeVisible();
+  await expect(donor.getByText('Rice has been fully pledged by others.')).toBeVisible();
+  await expect(donor.getByText('thank you!')).toHaveCount(0);
 
-  // Now it can be closed
-  await donor.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  // What was entered is still there, and it can be left now
+  await expect(donor.getByLabel('Pickup address')).toHaveValue('12 Main Road, Nagpur');
+  await back.click();
+  await expect(donor.getByLabel('Pickup address')).toBeHidden();
+  await expect(quantityOf(donor, 'Rice')).toHaveValue('1');
 });
 
-test('a double click opens a dialog and leaves it open', async ({ openAs }) => {
+test('a double click opens something and leaves it open', async ({ openAs }) => {
   const user = await openAs('user');
   const { campaign } = await openApproved(
     openAs, 'Miller', 'Flour for the hostel', 'goods-donation',
   );
-  const { campaign: fundraiser } = await openApproved(
-    openAs, 'Reader', 'Shelves for the library', 'fundraising',
+  const { campaign: drive } = await openApproved(
+    openAs, 'Reader', 'Shelves for the library', 'community-drive', {
+      amountNeeded: 1000,
+      payoutDetails: { method: 'upi', upiId: 'creator@testbank' },
+      participantGoal: 5,
+    },
   );
+  await user.goto(pageOf(campaign));
+  await quantityOf(user, 'Rice').fill('1');
   for (const [{ slug }, button, field] of [
-    [campaign, 'Pledge goods', 'Pickup address'],
-    [fundraiser, 'Donate now', /amount/i],
+    [campaign, 'Choose pickup day', 'Pickup address'],
+    [drive, 'Donate money', 'Amount in whole rupees'],
   ]) {
-    await user.goto(`/campaigns/${slug}`);
+    if (slug === drive.slug) await user.goto(`/campaigns/${slug}`);
     await user.getByRole('button', { name: button }).dblclick();
-    const dialog = user.getByRole('dialog');
     // It would be gone by now, or at least before it is filled in
     await user.waitForTimeout(500);
-    await expect(dialog).toBeVisible();
-    await dialog.getByLabel(field).first().fill('12');
-
-    // A click next to it still closes it
-    await user.mouse.click(5, 5);
-    await expect(dialog).toBeHidden();
+    await user.getByLabel(field).fill('12');
   }
+
+  // Also a dialog. A click next to it still closes it
+  await pledgeRice(user, campaign, 1);
+  await user.goto(pageOf(campaign));
+  await user.getByRole('button', { name: 'Cancel pledge' }).dblclick();
+  const dialog = user.getByRole('dialog', { name: 'Cancel this pledge?' });
+  await user.waitForTimeout(500);
+  await expect(dialog).toBeVisible();
+  await user.mouse.click(5, 5);
+  await expect(dialog).toBeHidden();
 });
 
 test('the collection date is a day from tomorrow to 90 days ahead', async ({ openAs }) => {
@@ -97,23 +94,25 @@ test('the collection date is a day from tomorrow to 90 days ahead', async ({ ope
     new Date(now.getTime() + (1 + days) * 864e5).toISOString().slice(0, 10);
 
   await donor.goto(pageOf(campaign));
-  await donor.getByRole('button', { name: 'Pledge goods' }).click();
-  const dialog = donor.getByRole('dialog');
-  const date = dialog.getByLabel('Preferred collection date');
-  await expect(date).toHaveAttribute('min', after(1));
-  await expect(date).toHaveAttribute('max', after(90));
-
-  await dialog.getByLabel('Select item for row 1').selectOption('Rice');
-  await dialog.getByLabel('Quantity for row 1').fill('2');
-  await dialog.getByLabel('Pickup address').fill('12 Main Road, Nagpur');
-  const send = dialog.getByRole('button', { name: 'Pledge 2 items' });
-  for (const refused of [after(0), after(91), '9999-12-31']) {
-    await date.fill(refused);
-    await send.click();
-    await expect(dialog.getByRole('alert')).toContainText('Please choose a collection date from');
+  const send = await fillPledge(donor, { Rice: 2 }, after(1));
+  // Others can't be chosen, and there is no month after the last one
+  for (const [day, isPossible] of [[after(0), false], [after(1), true], [after(90), true]]) {
+    await expect(await findDay(donor, day)).toBeEnabled({ enabled: isPossible });
+    await donor.keyboard.press('Escape');
   }
+  const last = await findDay(donor, after(90));
+  await expect(last).toBeEnabled();
+  const next = donor.locator(`[data-day="${after(91)}"]`).getByRole('button');
+  if (await next.count()) await expect(next).toBeDisabled();
+  await expect(donor.getByRole('button', { name: /next month/i })).toBeDisabled();
+  await donor.keyboard.press('Escape');
 
-  await date.fill(after(1));
+  // The page was left open, and the day is over by now
+  await donor.clock.setFixedTime(new Date(now.getTime() + 2 * 864e5));
+  await send.click();
+  await expect(donor.getByRole('alert')).toContainText('Please choose a collection date from');
+  await donor.clock.setFixedTime(now);
+
   await send.click();
   await expect(donor.getByText('Pledged 2 × Rice')).toBeVisible();
   const mine = await donor.request.get(`${API}/goods-donations/my`);
@@ -154,8 +153,8 @@ test('a creator releases a pledge, and the donor cancels another', async ({ open
   await expect(donor).toHaveURL('/dashboard?tab=donations');
   await expect(donor.getByRole('main').getByText('Released', { exact: true })).toBeVisible();
   await donor.goto(pageOf(campaign));
-  await expect(donor.getByRole('button', { name: 'Pledge goods' })).toBeEnabled();
-  await expect(donor.getByText('released', { exact: true })).toBeVisible();
+  await expect(quantityOf(donor, 'Rice')).toBeEnabled();
+  await expect(donor.getByText('Released', { exact: true })).toBeVisible();
 
   // Cancelling asks first
   const cancel = donor.getByRole('main').getByRole('button', { name: 'Cancel pledge' });
@@ -167,7 +166,7 @@ test('a creator releases a pledge, and the donor cancels another', async ({ open
   await cancel.click();
   await sure.getByRole('button', { name: 'Cancel pledge' }).click();
   await expect(donor.getByText('Pledge cancelled.')).toBeVisible();
-  await expect(donor.getByText('cancelled', { exact: true })).toBeVisible();
+  await expect(donor.getByText('Cancelled', { exact: true })).toBeVisible();
 });
 
 test('a question stays open until it is answered by the server', async ({ openAs }) => {
@@ -223,9 +222,17 @@ test('a question stays open until it is answered by the server', async ({ openAs
   const fundraiser = await createCampaign(creator, 'Paint for the school', 'fundraising');
   await moderate(moderator, fundraiser, 'approve');
   await user.goto(pageOf(fundraiser));
-  await user.getByRole('button', { name: 'Donate now' }).click();
-  await user.getByRole('dialog').getByRole('button', { name: '₹500', exact: true }).click();
-  await confirm(user, '**/create-order', 'Donate ₹500', /₹500 has been verified/);
+  // This one is on the page, and not in a dialog
+  await user.getByRole('button', { name: '₹500', exact: true }).click();
+  const letGo = await hold(user, '**/create-order');
+  const give = user.getByRole('button', { name: 'Donate ₹500' });
+  await give.click();
+  await user.keyboard.press('Escape');
+  await user.waitForTimeout(300);
+  await expect(give).toHaveAccessibleName(/^Donate ₹500 ?, opening payment$/);
+  letGo();
+  await expect(user.getByText(/₹500 has been verified/)).toBeVisible();
+  await user.unrouteAll();
 
   await user.goto('/profile');
   await user.getByRole('button', { name: 'Delete my account' }).click();
@@ -255,7 +262,8 @@ test('a closed or deleted campaign can be left', async ({ openAs }) => {
   await expect(question).toContainText('join it again');
   await question.getByRole('button', { name: 'Leave campaign' }).click();
   await expect(user.getByText('You have left this campaign.')).toBeVisible();
-  await expect(user.getByRole('button', { name: 'Campaign closed' })).toBeDisabled();
+  await expect(user.getByRole('button', { name: /(Join|Leave) campaign/ })).toHaveCount(0);
+  await expect(user.getByText('This campaign has ended')).toBeVisible();
 
   // On the dashboard
   await user.goto('/dashboard?tab=participation');

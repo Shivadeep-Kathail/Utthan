@@ -1,15 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Package, Users, Heart, HeartHandshake, User, AlertCircle, RefreshCw,
-} from 'lucide-react';
+import { Users, Heart, User, AlertCircle, RefreshCw } from 'lucide-react';
 
 import { getParticipants, getCampaignDonations } from '@/api/campaigns.api';
 import { CampaignPledges } from '@/components/campaigns/CampaignPledges';
 import { EndCampaign } from '@/components/campaigns/EndCampaign';
+import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
 import { getDonationStatus } from '@/utils/donations';
 import { formatCurrency, formatDate, formatLabel } from '@/utils/format';
-import { DRIVE, listNeeds } from '@/utils/needs';
+import { listNeeds } from '@/utils/needs';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Notice } from '@/components/feedback/Notice';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -248,13 +247,6 @@ function ManageDonations({ campaign }) {
 }
 
 /* ── Main Manage Campaign Dialog ───────────────────────────────── */
-
-const TYPE_ICONS = {
-  fundraising: Heart,
-  participation: Users,
-  'goods-donation': Package,
-  [DRIVE]: HeartHandshake,
-};
 
 const PART_LABELS = { money: 'Donations', goods: 'Pledges', people: 'Volunteers' };
 

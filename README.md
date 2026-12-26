@@ -58,10 +58,11 @@ Every architectural decision in this project is deliberate and documented below,
 - **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name
 - **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list or on a map. The location is only asked for after a click, and it is never stored
 - **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges and changes to them, new participants and reached goals; donors hear when a payment is confirmed, or a pledge collected or released; participants hear when a moderator closes a campaign they joined. A bell shows how many are unread, and the dashboard lists them. One about a pledge opens the campaign page at that pledge. People can delete one or clear all; the rest are deleted after 90 days
-- **Live updates:** the progress on an open campaign page and the notification bell change by themselves, over a WebSocket. After an interruption the page gets the current values again, and without a connection everything still works with a reload
+- **Progress as stitches:** each need of a campaign is a line of up to 40 stitches, and each stitch is a round amount. They show what was given, what is promised but not collected yet, what is still needed, and which part is yours
+- **Live updates:** the progress on an open campaign page and the notification bell change by themselves, over a WebSocket. A short note says what just came in, but not from whom. After an interruption the page gets the current values again, and without a connection everything still works with a reload
 - **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search. When the search is down, people can type the address and click the map
-- **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone donates, and a payment that was made but not yet confirmed is never shown as failed
-- **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and a multi-item goods pledge form with collection address and preferred date, with your own pledges listed and cancellable on the same page
+- **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone chooses an amount, and a payment that was made but not yet confirmed is never shown as failed
+- **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and quantities next to each item for goods pledges, with a collection address and preferred date. Your own donations and pledges are listed on the same page, and pledges can be cancelled there
 - **Dashboard:** *My Campaigns* (status badges, edit, delete, and a manage dialog), *My Donations* (payments and goods pledges, total donated, cancel a pledge), *Participation* (campaigns you joined, with leave) and *Notifications*
 - **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type, and a tab for each in a community drive. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected or release them in either place. The dashboard says how many are waiting
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
@@ -200,7 +201,7 @@ Utthan/
 │       │   ├── admin/         # statistics, campaign review, user details, confirmations, actions
 │       │   ├── auth/          # route guards, auth layout, login with Google
 │       │   ├── campaigns/     # card, form, tags, AI suggestions, image uploads, location picker, nearby
-│       │   │                  # list and map, progress, pledges, donate and pledge dialogs
+│       │   │                  # list and map, the needs of a campaign and their stitches, pledges, photos
 │       │   ├── dashboard/     # my campaigns, my donations, participation,
 │       │   │                  # notifications, manage dialog, account settings forms
 │       │   ├── give/          # "What can you give?": the sentence, what it says, who needs it
