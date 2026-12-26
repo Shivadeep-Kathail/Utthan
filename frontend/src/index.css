@@ -254,6 +254,10 @@
         outline: 2px solid var(--ring);
         outline-offset: 2px;
     }
+    /* Only there for screen readers, see useHeadingFocus. Nothing to press */
+    h1:focus {
+        outline: none;
+    }
     html {
         @apply font-sans;
     }
@@ -825,19 +829,13 @@
 
 .auth-split {
     display: flex;
-    min-height: calc(100vh - 3.5rem - 6rem); /* viewport minus navbar + footer */
+    min-height: calc(100vh - 4rem - 6rem); /* viewport minus navbar + footer */
     margin: -1.5rem -1rem; /* offset GlobalLayout padding */
 }
 
-@media (min-width: 640px) {
+@media (min-width: 768px) {
     .auth-split {
-        margin: -1.5rem -1.5rem;
-    }
-}
-
-@media (min-width: 1024px) {
-    .auth-split {
-        margin: -1.5rem -2rem;
+        margin: -1.5rem 0;
     }
 }
 
@@ -1047,215 +1045,18 @@
 }
 
 /* ================================================================
-   CAMPAIGN CARD — shared component
-   Used on /campaigns grid and homepage Featured Campaigns.
+   LISTS OF CAMPAIGNS: /campaigns, /give and the home page
    ================================================================ */
 
-.campaign-card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    border-radius: var(--radius-xl);
-    background: var(--card);
-    box-shadow: 0 0 0 1px var(--border);
-    transition:
-        transform 0.2s cubic-bezier(0.2, 0, 0, 1),
-        box-shadow 0.2s ease;
-}
-
-.campaign-card:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 0 0 1px var(--input);
-}
-
-.campaign-card-link {
-    text-decoration: none;
-    color: inherit;
-    outline: none;
-}
-
-/* The link covers the whole card */
-.campaign-card-link::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    border-radius: inherit;
-}
-
-.campaign-card:has(.campaign-card-link:focus-visible) {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-}
-
-/* Image area */
-.campaign-card-img-wrapper {
-    position: relative;
-    aspect-ratio: 16 / 10;
-    overflow: hidden;
-    background: linear-gradient(
-        135deg,
-        var(--muted),
-        color-mix(in oklch, var(--border) 60%, var(--muted))
-    );
-}
-
-.campaign-card-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
-}
-
-.campaign-card:hover .campaign-card-img {
-    transform: scale(1.05);
-}
-
-/* Type badge — overlaid on the image */
-.campaign-card-type-badge {
-    position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
-    padding: 0.25rem 0.625rem;
-    border-radius: var(--radius-sm);
-    font-size: var(--text-metadata);
-    font-weight: 600;
-    line-height: 1.4;
-}
-
-.campaign-card-badge--fundraising,
-.campaign-card-badge--participation,
-.campaign-card-badge--goods,
-.campaign-card-badge--drive {
-    background: var(--card);
-    color: var(--card-foreground);
-}
-
-/* Card body */
-.campaign-card-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 1rem 1.125rem 1.25rem;
-    flex: 1;
-}
-
-.campaign-card-category {
-    font-size: var(--text-metadata);
-    font-weight: 600;
-        color: var(--primary);
-}
-
-.campaign-card-title {
-    font-family: var(--font-heading);
-    font-size: var(--text-card-heading);
-    font-weight: 600;
-    line-height: var(--leading-card-heading);
-    color: var(--foreground);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-/* A bar for each need. A community drive has several */
-.campaign-card-needs {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    margin-top: auto;
-    padding-top: 0.375rem;
-}
-
-.campaign-card-progress {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-}
-
-.campaign-card-progress-track {
-    height: 6px;
-    border-radius: var(--radius-xs);
-    background: var(--muted);
-    overflow: hidden;
-}
-
-.campaign-card-progress-fill {
-    height: 100%;
-    border-radius: var(--radius-xs);
-    transition: width 0.2s cubic-bezier(0.2, 0, 0, 1);
-}
-
-.campaign-card-progress-fill--fundraising {
-    background: var(--progress-fundraising);
-}
-
-.campaign-card-progress-fill--participation {
-    background: var(--progress-participation);
-}
-
-.campaign-card-progress-fill--goods-donation {
-    background: var(--progress-goods);
-}
-
-.campaign-card-progress-text {
-    font-size: var(--text-metadata);
-    color: var(--muted-foreground);
-}
-
-/* Location */
-.campaign-card-location {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    font-size: var(--text-metadata);
-    color: var(--muted-foreground);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* The address. The box around it can't shorten it, because it is a flexbox */
-.campaign-card-location > span:last-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.campaign-card-distance {
-    flex-shrink: 0;
-    font-weight: 600;
-    color: var(--foreground);
-}
-
-.campaign-card-distance::after {
-    content: ' ·';
-}
-
-.campaign-card-location-icon {
-    width: 0.875rem;
-    height: 0.875rem;
-    flex-shrink: 0;
-}
-
-/* ================================================================
-   CAMPAIGNS PAGE — /campaigns
-   ================================================================ */
-
-.campaigns-page {
-    padding: 0.5rem 0 2rem;
-}
-
+/* Until /give has its new layout */
 .campaigns-page-header {
     margin-bottom: 1.5rem;
 }
 
 .campaigns-page-title {
-    font-family: var(--font-heading);
     font-size: var(--text-page-title);
     font-weight: 600;
     line-height: var(--leading-page-title);
-    color: var(--foreground);
 }
 
 .campaigns-page-subtitle {
@@ -1264,145 +1065,80 @@
     margin-top: 0.25rem;
 }
 
-/* Controls bar (filters + sort) */
-.campaigns-controls {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    margin-bottom: 2rem;
-    padding-bottom: 1.25rem;
-    border-bottom: 1px solid var(--border);
-}
-
-.campaigns-filters {
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-    flex-wrap: wrap;
-}
-
-.campaigns-filters-icon {
-    width: 1rem;
-    height: 1rem;
-    color: var(--muted-foreground);
-    flex-shrink: 0;
-}
-
-.campaigns-select-trigger {
-    min-width: 140px;
-    max-width: 15rem;
-}
-
-.campaigns-clear-filters {
-    font-size: var(--text-muted);
-    font-weight: 600;
-    color: var(--primary);
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 0.25rem 0;
-    transition: opacity 0.15s ease;
-}
-
-.campaigns-clear-filters:hover {
-    opacity: 0.7;
-}
-
-/* Campaign grid */
-.campaigns-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-}
-
-@media (min-width: 640px) {
-    .campaigns-grid {
-        grid-template-columns: repeat(2, 1fr);
-    }
-}
-
-@media (min-width: 1024px) {
-    .campaigns-grid {
-        grid-template-columns: repeat(3, 1fr);
-    }
-}
-
-/* Campaigns near a place */
-.nearby-picker {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-    max-width: 28rem;
-    min-height: 40vh;
-    margin: 0 auto;
-    padding: 2rem 0;
-    text-align: center;
-}
-
-.nearby-picker .location-picker-search {
-    width: 100%;
-    text-align: left;
-}
-
-.nearby-picker-status {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: var(--text-muted);
-    color: var(--muted-foreground);
-}
-
-.nearby-bar,
-.nearby-options {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
-}
-
-.nearby-bar {
-    justify-content: space-between;
-    margin-bottom: 1rem;
-}
-
-.nearby-place {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    min-width: 0;
-    max-width: 32rem;
-    font-size: var(--text-muted);
-    color: var(--foreground);
-}
-
 .nearby-summary {
     margin-bottom: 1rem;
     font-size: var(--text-muted);
     color: var(--muted-foreground);
 }
 
-.nearby-map {
-    width: 100%;
-    height: min(32rem, 65vh);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    /* Below the menus, which the map would otherwise cover */
-    z-index: 0;
+.campaigns-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
 }
 
-.nearby-map--message {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 2rem;
-    text-align: center;
-    font-size: var(--text-muted);
-    color: var(--muted-foreground);
+@media (min-width: 40rem) {
+    .campaigns-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
+@media (min-width: 60rem) {
+    .campaigns-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* The last results stay while others are loading */
+.dims-while-busy {
+    transition: opacity 0.15s ease;
+}
+
+.dims-while-busy[aria-busy='true'],
+[aria-busy='true'] > .dims-while-busy {
+    opacity: 0.5;
+}
+
+/* What is there sooner doesn't flash a skeleton first */
+.appears-late {
+    animation: appears-late 0.15s both;
+}
+
+@keyframes appears-late {
+    from, 99% { visibility: hidden; }
+    to { visibility: visible; }
+}
+
+/* A card that is opened: its photo and title move to the campaign page */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+    animation-duration: 0.25s;
+}
+
+/* The same words in two sizes would look double while one fades into the other */
+::view-transition-new(campaign-title) {
+    animation: none;
+}
+
+::view-transition-old(campaign-title) {
+    display: none;
+}
+
+/* Going back, there is nothing for it to become yet, so it fades */
+::view-transition-old(campaign-title):only-child {
+    display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+}
+
+/* The map is light in both themes, so what is on it doesn't change either */
 .nearby-map-circle {
     stroke: #231A20;
     stroke-width: 2;
@@ -1417,19 +1153,26 @@
     fill-opacity: 1;
 }
 
-/* The map is light in both themes, so its markers don't change either */
 span.nearby-marker,
 .leaflet-container .nearby-marker {
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 2px solid white;
+    width: 2rem;
+    height: 2rem;
+    border: 2px solid #231A20;
     border-radius: 50%;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
-    background: #231A20;
-    color: white;
+    background: white;
+    color: #231A20;
     font-size: var(--text-metadata);
     font-weight: 600;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+/* Pointed at, itself or its card in the list */
+.leaflet-container .nearby-marker--active {
+    background: #231A20;
+    color: white;
 }
 
 .nearby-marker:focus-visible {
@@ -1459,86 +1202,6 @@ span.nearby-marker,
 .nearby-popup span {
     font-size: var(--text-metadata);
     color: #645760;
-}
-
-.nearby-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1.25rem;
-    margin-top: 0.75rem;
-    font-size: var(--text-metadata);
-    color: var(--muted-foreground);
-}
-
-.nearby-legend li {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-}
-
-.nearby-legend .nearby-marker {
-    width: 1.75rem;
-    height: 1.75rem;
-}
-
-/* Pagination */
-.campaigns-pagination {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 1rem;
-    margin-top: 2.5rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--border);
-}
-
-.campaigns-pagination-info {
-    font-size: var(--text-muted);
-    font-weight: 600;
-    color: var(--muted-foreground);
-    min-width: 4rem;
-    text-align: center;
-}
-
-/* Empty state */
-.campaigns-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1rem;
-    min-height: 40vh;
-    padding: 2rem;
-    text-align: center;
-}
-
-.campaigns-empty-icon-wrapper {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 4rem;
-    height: 4rem;
-    border-radius: 50%;
-    background: var(--muted);
-}
-
-.campaigns-empty-icon {
-    width: 2rem;
-    height: 2rem;
-    color: var(--muted-foreground);
-}
-
-.campaigns-empty-title {
-    font-family: var(--font-heading);
-    font-size: var(--text-card-heading);
-    font-weight: 600;
-    color: var(--foreground);
-}
-
-.campaigns-empty-text {
-    font-size: var(--text-muted);
-    color: var(--muted-foreground);
-    max-width: 28rem;
 }
 
 /* ================================================================
@@ -1630,7 +1293,7 @@ span.nearby-marker,
     flex-direction: column;
     gap: 2rem;
     /* Not under the navigation when the page scrolls to it */
-    scroll-margin: 4.5rem 0 1rem;
+    scroll-margin: 5rem 0 1rem;
 }
 
 .give-hint {

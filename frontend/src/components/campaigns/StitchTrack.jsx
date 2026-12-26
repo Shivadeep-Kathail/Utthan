@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useFirstSight } from '@/hooks/useFirstSight';
 import { roundPercentage, toPercentage } from '@/utils/campaigns';
-import { describeStitches, layStitches, sew } from '@/utils/stitches';
+import { describeStitches, layStitches, MAX_ON_CARD, sew } from '@/utils/stitches';
 import { cn } from '@/lib/utils';
 
 const NEEDS = {
@@ -79,20 +79,26 @@ function Piece({ kind, from, to, sewn, filled, delay = 0, before, after }) {
  * - format:          writes an amount, such as formatCurrency
  * - label:           its name for screen readers, when a page has several
  * - note:            a <LiveNote>, on the line below
+ * - isOnCard:        in a list. One row, without the line below. Screen readers
+ *                    only hear the percentage, because the numbers are right
+ *                    above and lists don't know what was promised
  *
  * All amounts are also in the text next to it, because a stitch is a rounded
  * amount.
  */
 function StitchTrack({
-  name, need, goal, given = 0, promised = 0, mine, format = String, label, note, className,
+  name, need, goal, given = 0, promised = 0, mine, format = String, label, note, isOnCard,
+  className,
 }) {
-  const { unit, stitches, labelAt } = layStitches({ goal, given, promised, mine });
+  const { unit, stitches, labelAt } = layStitches({
+    goal, given, promised, mine, most: isOnCard ? MAX_ON_CARD : undefined,
+  });
   const [box, line] = useSewing(name, stitches);
   const hasOwn = stitches.some(({ pieces }) => pieces.some(isOwn));
 
   // More than 20 become two equal rows where the line is narrow
   const perRow = Math.ceil(line.length / 2);
-  const rows = line.length > 20 ? [line.slice(0, perRow), line.slice(perRow)] : [line];
+  const rows = line.length > MAX_ON_CARD ? [line.slice(0, perRow), line.slice(perRow)] : [line];
 
   return (
     <div className={cn('stitch-box', className)}>
@@ -103,9 +109,11 @@ function StitchTrack({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={roundPercentage(toPercentage(given, goal))}
-        aria-valuetext={describeStitches({
-          goal, given, promised, mine, done: NEEDS[need].done, format,
-        })}
+        aria-valuetext={
+          isOnCard
+            ? undefined
+            : describeStitches({ goal, given, promised, mine, done: NEEDS[need].done, format })
+        }
         className="stitch-track"
         data-label={mine ? Math.floor(labelAt / perRow) + 1 : undefined}
         data-rows={rows.length}
@@ -132,10 +140,12 @@ function StitchTrack({
           </span>
         ))}
       </div>
-      <div className="mt-1 flex justify-between gap-3 text-xs text-muted-foreground">
-        <p>1 stitch = {format(unit)}</p>
-        {note}
-      </div>
+      {!isOnCard && (
+        <div className="mt-1 flex justify-between gap-3 text-xs text-muted-foreground">
+          <p>1 stitch = {format(unit)}</p>
+          {note}
+        </div>
+      )}
     </div>
   );
 }

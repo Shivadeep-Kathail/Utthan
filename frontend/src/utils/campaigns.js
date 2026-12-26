@@ -38,6 +38,12 @@ export function getAvailable(item) {
 /** Has the campaign received all it needs of this item? */
 export const isItemComplete = (item) => (item.received ?? 0) >= item.needed;
 
+/** The items that are still needed, the one furthest from its goal first. */
+export const listNeededItems = (items) =>
+  items
+    .filter((item) => !isItemComplete(item))
+    .sort((a, b) => (a.received ?? 0) / a.needed - (b.received ?? 0) / b.needed);
+
 const IS_COMPLETE = {
   money: (campaign) => getAmountRemaining(campaign) === 0,
   goods: ({ items }) => (items ?? []).every(isItemComplete),

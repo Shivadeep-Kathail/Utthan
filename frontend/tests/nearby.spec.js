@@ -1,4 +1,4 @@
-import { expect, OLDEST_FIRST, test } from './helpers.js';
+import { expect, OLDEST_FIRST, test, typeButton } from './helpers.js';
 
 // 67 km from Nagpur, where the campaigns of every test are
 const WARDHA = { latitude: 20.745321, longitude: 78.602234 };
@@ -12,7 +12,7 @@ function watchRequests(page, part) {
   return urls;
 }
 
-test('find campaigns near me, as a list and on the map', async ({ openAs }) => {
+test('find campaigns near me, in a list next to a map', async ({ openAs }) => {
   const page = await openAs();
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation(WARDHA);
@@ -31,17 +31,15 @@ test('find campaigns near me, as a list and on the map', async ({ openAs }) => {
   await expect(page.getByRole('article').filter({ has: books })).toContainText('67 km away');
 
   // The filters still work
-  await page.getByLabel('Filter by type').click();
-  await page.getByRole('option', { name: 'Goods Donation' }).click();
+  await typeButton(page, 'Goods Donation').click();
   await expect(page.getByText('1 active campaign within 200 km')).toBeVisible();
   await expect(books).toBeHidden();
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(books).toBeVisible();
 
   // Campaigns at one place share a marker, which lists them all
-  await page.getByRole('button', { name: 'Map', exact: true }).click();
   await page.getByRole('button', { name: /campaigns here/ }).press('Enter');
-  await books.click();
+  await page.locator('.leaflet-popup').getByRole('link', { name: 'Books for the village' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Books for the village');
 
   // Back shows the same map, without asking for the location again
@@ -52,11 +50,21 @@ test('find campaigns near me, as a list and on the map', async ({ openAs }) => {
   // The place is only known roughly, and never part of the page's address
   expect(searches.at(-1).searchParams.get('lng')).toBe('78.602');
   expect(searches.at(-1).searchParams.get('lat')).toBe('20.745');
-  expect(new URL(page.url()).search).toBe('?near=1&radius=200&view=map');
+  expect(new URL(page.url()).search).toBe('?near=1&radius=200');
   const stored = await page.evaluate(() =>
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, history.state]),
   );
   expect(stored).not.toMatch(/78\.6|20\.7/);
+
+  // A phone shows one of the two, and keeps the choice in the address
+  await page.setViewportSize({ width: 375, height: 700 });
+  await expect(books).toBeVisible();
+  await expect(page.locator('.leaflet-container')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect(page.getByRole('button', { name: /campaigns here/ })).toBeVisible();
+  await expect(books).toHaveCount(0);
+  expect(new URL(page.url()).search).toBe('?near=1&radius=200&view=map');
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.getByRole('button', { name: 'Show all campaigns' }).click();
   await expect(page.getByLabel('Sort campaigns')).toBeVisible();
@@ -85,6 +93,8 @@ test('search for a place when the location is refused', async ({ openAs }) => {
   await expect(books).toContainText('1.1 km away');
 
   // The list still works when the map can't be downloaded
+  await expect(page.getByText('The map could not be loaded.')).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 700 });
   await page.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(page.getByText('The map could not be loaded.')).toBeVisible();
   await page.getByRole('button', { name: 'List', exact: true }).click();
@@ -106,8 +116,7 @@ test('a slow answer never replaces a newer one', async ({ openAs }) => {
   });
 
   await page.goto(OLDEST_FIRST);
-  await page.getByLabel('Filter by type').click();
-  await page.getByRole('option', { name: 'Goods Donation' }).click();
+  await typeButton(page, 'Goods Donation').click();
   await expect(page.getByRole('link', { name: 'Rice for the kitchen' })).toBeVisible();
 
   const slowAnswer = page.waitForResponse((res) => !res.url().includes('type='));

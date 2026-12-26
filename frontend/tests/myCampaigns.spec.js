@@ -1,5 +1,5 @@
 import {
-  API, createCampaign, expect, fillNewCampaign, openCreator, PHOTO, test,
+  API, chooseInAccount, createCampaign, expect, fillNewCampaign, openCreator, PHOTO, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -107,7 +107,7 @@ test('a slow save never takes people away from the next page', async ({ openAs }
       await route.fallback();
     });
     await page.getByRole('button', { name: button }).click();
-    await page.getByRole('link', { name: 'Profile' }).click();
+    await chooseInAccount(page, 'Profile');
     const name = page.getByLabel('Full name');
     await name.fill(typed);
     answer();

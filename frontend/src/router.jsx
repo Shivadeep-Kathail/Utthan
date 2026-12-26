@@ -16,6 +16,9 @@ import NotFoundPage from '@/pages/NotFoundPage';
  */
 const page = (load) => async () => ({ Component: (await load()).default });
 
+/** A page with the title that its browser tab gets, see useRouteTitle. */
+const titled = (title, path, load) => ({ path, handle: { title }, lazy: page(load) });
+
 /**
  * Application router.
  *
@@ -41,31 +44,31 @@ const router = createBrowserRouter([
         children: [
           // Public routes
           { index: true, element: <HomePage /> },
-          { path: 'campaigns', lazy: page(() => import('@/pages/CampaignsPage')) },
-          { path: 'campaigns/:slug', lazy: page(() => import('@/pages/CampaignDetailPage')) },
-          { path: 'give', lazy: page(() => import('@/pages/GivePage')) },
+          titled('Campaigns', 'campaigns', () => import('@/pages/CampaignsPage')),
+          titled('Campaign', 'campaigns/:slug', () => import('@/pages/CampaignDetailPage')),
+          titled('What can you give?', 'give', () => import('@/pages/GivePage')),
 
           // Guest-only routes (redirect to dashboard if already logged in)
           {
             element: <GuestRoute />,
             children: [
-              { path: 'login', lazy: page(() => import('@/pages/LoginPage')) },
-              { path: 'signup', lazy: page(() => import('@/pages/SignupPage')) },
-              { path: 'forgot-password', lazy: page(() => import('@/pages/ForgotPasswordPage')) },
+              titled('Log in', 'login', () => import('@/pages/LoginPage')),
+              titled('Sign up', 'signup', () => import('@/pages/SignupPage')),
+              titled('Reset your password', 'forgot-password', () => import('@/pages/ForgotPasswordPage')),
             ],
           },
 
           // Reset password — public (user might not have a session yet)
-          { path: 'reset-password/:token', lazy: page(() => import('@/pages/ResetPasswordPage')) },
+          titled('Set a new password', 'reset-password/:token', () => import('@/pages/ResetPasswordPage')),
 
           // Protected routes (must be logged in)
           {
             element: <ProtectedRoute />,
             children: [
-              { path: 'dashboard', lazy: page(() => import('@/pages/DashboardPage')) },
-              { path: 'profile', lazy: page(() => import('@/pages/ProfilePage')) },
-              { path: 'create-campaign', lazy: page(() => import('@/pages/CreateCampaignPage')) },
-              { path: 'campaigns/:slug/edit', lazy: page(() => import('@/pages/EditCampaignPage')) },
+              titled('Dashboard', 'dashboard', () => import('@/pages/DashboardPage')),
+              titled('Profile', 'profile', () => import('@/pages/ProfilePage')),
+              titled('Start a campaign', 'create-campaign', () => import('@/pages/CreateCampaignPage')),
+              titled('Edit campaign', 'campaigns/:slug/edit', () => import('@/pages/EditCampaignPage')),
             ],
           },
 
@@ -78,10 +81,10 @@ const router = createBrowserRouter([
                 lazy: page(() => import('@/pages/AdminPage')),
                 children: [
                   { index: true, element: <Navigate to="campaigns" replace /> },
-                  { path: 'campaigns', lazy: page(() => import('@/pages/AdminCampaignsPage')) },
+                  titled('Review campaigns', 'campaigns', () => import('@/pages/AdminCampaignsPage')),
                   {
                     element: <ProtectedRoute allowedRoles={['admin']} />,
-                    children: [{ path: 'users', lazy: page(() => import('@/pages/AdminUsersPage')) }],
+                    children: [titled('Manage users', 'users', () => import('@/pages/AdminUsersPage'))],
                   },
                 ],
               },
@@ -89,7 +92,7 @@ const router = createBrowserRouter([
           },
 
           // Catch-all
-          { path: '*', element: <NotFoundPage /> },
+          { path: '*', handle: { title: 'Page not found' }, element: <NotFoundPage /> },
         ],
       },
     ],

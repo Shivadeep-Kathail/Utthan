@@ -104,7 +104,7 @@ for (const { theme, berry, hover, control } of THEMES) {
     }
 
     // Around a secondary and around a berry button, with a gap in between
-    const main = page.getByRole('link', { name: 'Sign up' });
+    const main = page.getByRole('button', { name: 'Find who needs it' });
     await expect(main).toHaveCSS('background-color', toCss(berry));
     for (const each of [secondary, main]) {
       await each.focus();

@@ -1,25 +1,18 @@
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
 
-/**
- * Generic skeleton card: image placeholder block + text line placeholders.
- * Intentionally not shaped to any specific layout — use as a building block
- * for list loading states.
- */
-function CardSkeleton({ className }) {
+/** The shape of a campaign card. It stands still, and has no text to read out. */
+function CardSkeleton() {
   return (
     <div
-      className={cn(
-        'space-y-4 rounded-2xl border border-border bg-card p-4',
-        className,
-      )}
+      className="overflow-hidden rounded-[14px] border border-border bg-card"
+      aria-hidden="true"
     >
-      {/* Image placeholder */}
-      <Skeleton className="h-40 w-full rounded-xl" />
-      {/* Text line placeholders */}
-      <div className="space-y-2">
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-4 w-full" />
+      <Skeleton className="aspect-4/3 w-full rounded-none" />
+      <div className="space-y-3 p-4">
+        <Skeleton className="h-4 w-2/5" />
+        <Skeleton className="h-6 w-4/5" />
+        <Skeleton className="h-4 w-3/5" />
+        <Skeleton className="h-2 w-full" />
         <Skeleton className="h-4 w-1/2" />
       </div>
     </div>

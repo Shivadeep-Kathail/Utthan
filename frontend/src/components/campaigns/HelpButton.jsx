@@ -26,7 +26,7 @@ function HelpButton({ section, heading }) {
   return (
     <div
       className={cn(
-        'sticky bottom-0 z-20 -mx-4 mt-6 border-t border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6 md:hidden',
+        'sticky bottom-0 z-20 -mx-4 mt-6 border-t border-border bg-background px-4 py-3 md:hidden',
         !isNeeded && 'invisible',
       )}
     >

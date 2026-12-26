@@ -1,55 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LocateFixed, SlidersHorizontal } from 'lucide-react';
+import { LocateFixed } from 'lucide-react';
 import { getTags } from '@/api/campaigns.api';
 import { AllCampaigns } from '@/components/campaigns/AllCampaigns';
+import { FilterDrawer, FilterRow } from '@/components/campaigns/CampaignFilters';
 import { NearbyCampaigns } from '@/components/campaigns/NearbyCampaigns';
+import { Button } from '@/components/ui/button';
+import { useMediaQuery, WIDE } from '@/hooks/useMediaQuery';
 import { usePlace } from '@/hooks/usePlace';
 import { readOption, readPage, useUrlFilters } from '@/hooks/useUrlFilters';
-import { readTag } from '@/utils/tags';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Button } from '@/components/ui/button';
-
-/**
- * Backend type enum values → display labels. The first three also find the
- * community drives that ask for the same.
- */
-const TYPE_OPTIONS = [
-  { value: '', label: 'All types' },
-  { value: 'fundraising', label: 'Fundraising' },
-  { value: 'participation', label: 'Participation' },
-  { value: 'goods-donation', label: 'Goods Donation' },
-  { value: 'community-drive', label: 'Community Drive' },
-];
-
-/** Backend category enum values → display labels. */
-const CATEGORY_OPTIONS = [
-  { value: '', label: 'All categories' },
-  { value: 'medical', label: 'Medical' },
-  { value: 'education', label: 'Education' },
-  { value: 'social', label: 'Social' },
-  { value: 'animal-welfare', label: 'Animal Welfare' },
-  { value: 'disaster-relief', label: 'Disaster Relief' },
-  { value: 'women-empowerment', label: 'Women Empowerment' },
-  { value: 'child-welfare', label: 'Child Welfare' },
-  { value: 'environment', label: 'Environment' },
-  { value: 'community-development', label: 'Community Development' },
-  { value: 'other', label: 'Other' },
-];
-
-/** Sort options. Values match backend ApiFeatures sort format. */
-const SORT_OPTIONS = [
-  { value: '-createdAt', label: 'Newest first' },
-  { value: 'createdAt', label: 'Oldest first' },
-  { value: 'title', label: 'A → Z' },
-  { value: '-title', label: 'Z → A' },
-];
-const DEFAULT_SORT = '-createdAt';
+  CATEGORY_OPTIONS, DEFAULT_SORT, SORT_OPTIONS, TYPE_OPTIONS,
+} from '@/utils/filters';
+import { readTag } from '@/utils/tags';
 
 /**
  * The options of the tag filter: the most used tags, and the chosen one when
@@ -73,25 +35,28 @@ function useTagOptions(chosen) {
   ];
 }
 
+const labelOf = (options, value) => options.find((option) => option.value === value)?.label;
+
 /**
- * Campaign discovery page — type, category and tag filters above either all
- * campaigns (sorted, page by page) or the ones near a place (?near=1).
+ * Finding a campaign: type, category and tag above either all campaigns
+ * (sorted, page by page) or the ones near a place (?near=1).
  *
- * Filter state is synced with URL search params so links from
- * CampaignTypes (e.g. /campaigns?type=fundraising) work on arrival.
+ * The filters are kept in the page's address, so a link such as
+ * /campaigns?type=fundraising can choose them.
  */
 function CampaignsPage() {
   const [params, updateParams] = useUrlFilters();
   const location = usePlace();
+  const isWide = useMediaQuery(WIDE);
+  const [total, setTotal] = useState(null);
 
-  // Derive filter state from URL search params
-  const type = readOption(params, 'type', TYPE_OPTIONS);
-  const category = readOption(params, 'category', CATEGORY_OPTIONS);
-  const tag = readTag(params);
-  const tagOptions = useTagOptions(tag);
+  const filters = {
+    type: readOption(params, 'type', TYPE_OPTIONS),
+    category: readOption(params, 'category', CATEGORY_OPTIONS),
+    tag: readTag(params),
+  };
+  const tagOptions = useTagOptions(filters.tag);
   const sort = readOption(params, 'sort', SORT_OPTIONS) || DEFAULT_SORT;
-  const page = readPage(params);
-
   const isNearby = params.get('near') === '1';
 
   const openPage = useCallback(
@@ -99,14 +64,13 @@ function CampaignsPage() {
     [updateParams],
   );
 
-  const hasActiveFilters = type || category || tag;
-
-  // The order of the campaigns goes back to normal too, but not the place
+  // The order goes back to normal too, but not the place
   const clearFilters = () => updateParams({ type: '', category: '', tag: '', sort: '' });
 
   const toggleNearby = (event) => {
     // A double click would switch it on and off again
     if (event.detail > 1) return;
+    setTotal(null);
     if (isNearby) {
       updateParams({ near: '', radius: '', view: '' });
     } else {
@@ -115,137 +79,73 @@ function CampaignsPage() {
     }
   };
 
-  // ── UI ───────────────────────────────────────────────────────
+  const bar = {
+    canClear: Boolean(filters.type || filters.category || filters.tag),
+    // Next to the buttons for the type, a chip for it would say the same again
+    chips: [
+      { name: 'type', label: !isWide && labelOf(TYPE_OPTIONS, filters.type) },
+      { name: 'category', label: filters.category && labelOf(CATEGORY_OPTIONS, filters.category) },
+      { name: 'tag', label: filters.tag && `#${filters.tag}` },
+    ].filter(({ label }) => label),
+    onRemove: (name) => updateParams({ [name]: '' }),
+    onClear: clearFilters,
+  };
+  const choices = {
+    filters, tagOptions, categoryOptions: CATEGORY_OPTIONS, onChange: updateParams,
+  };
+  // Nearby campaigns always start with the nearest
+  const nearbyButton = (
+    <Button variant="outline" onClick={toggleNearby}>
+      {!isNearby && <LocateFixed aria-hidden="true" />}
+      {isNearby ? 'Show all campaigns' : 'Near me'}
+    </Button>
+  );
 
   return (
-    <section className="campaigns-page" aria-labelledby="campaigns-heading">
-      {/* Header */}
-      <div className="campaigns-page-header">
+    <div className="pt-2">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div>
-          <h1 id="campaigns-heading" className="campaigns-page-title">
-            Discover Campaigns
-          </h1>
-          <p className="campaigns-page-subtitle">
-            Find and support causes that matter to you.
+          <h1 className="text-3xl font-semibold md:text-4xl">Campaigns</h1>
+          <p className="mt-1 text-muted-foreground">
+            Find a cause near you or anywhere in India.
           </p>
         </div>
+        {isWide && nearbyButton}
       </div>
 
-      {/* Filters bar */}
-      <div className="campaigns-controls">
-        <div className="campaigns-filters">
-          <SlidersHorizontal
-            className="campaigns-filters-icon"
-            aria-hidden="true"
-          />
-
-          {/* Type filter */}
-          <Select items={TYPE_OPTIONS} value={type} onValueChange={(val) => updateParams({ type: val })}>
-            <SelectTrigger className="campaigns-select-trigger" aria-label="Filter by type">
-              <SelectValue placeholder="All types" />
-            </SelectTrigger>
-            <SelectContent>
-              {TYPE_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {/* Category filter */}
-          <Select
-            items={CATEGORY_OPTIONS}
-            value={category}
-            onValueChange={(val) => updateParams({ category: val })}
-          >
-            <SelectTrigger className="campaigns-select-trigger" aria-label="Filter by category">
-              <SelectValue placeholder="All categories" />
-            </SelectTrigger>
-            <SelectContent>
-              {CATEGORY_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {/* Tag filter. Disabled as long as no campaign has a tag */}
-          <Select
-            items={tagOptions}
-            value={tag}
-            onValueChange={(val) => updateParams({ tag: val })}
-            disabled={tagOptions.length === 1}
-          >
-            <SelectTrigger className="campaigns-select-trigger" aria-label="Filter by tag">
-              <SelectValue placeholder="All tags" className="block! truncate" />
-            </SelectTrigger>
-            {/* Tags can be longer than the field */}
-            <SelectContent className="w-max max-w-(--available-width) min-w-(--anchor-width)">
-              {tagOptions.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {/* Sort. Nearby campaigns always start with the nearest */}
-          {!isNearby && (
-            <Select items={SORT_OPTIONS} value={sort} onValueChange={(val) => updateParams({ sort: val })}>
-              <SelectTrigger className="campaigns-select-trigger" aria-label="Sort campaigns">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SORT_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-
-          <Button variant="outline" onClick={toggleNearby}>
-            {!isNearby && <LocateFixed className="size-4" aria-hidden="true" />}
-            {isNearby ? 'Show all campaigns' : 'Near me'}
-          </Button>
-        </div>
-
-        {hasActiveFilters && (
-          <button
-            type="button"
-            className="campaigns-clear-filters"
-            onClick={clearFilters}
-          >
-            Clear filters
-          </button>
+      <div className="mt-6">
+        {isWide ? (
+          <FilterRow {...choices} />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <FilterDrawer {...choices} sort={isNearby ? null : sort} total={total} />
+            {nearbyButton}
+          </div>
         )}
       </div>
 
       {isNearby ? (
         <NearbyCampaigns
           location={location}
-          type={type}
-          category={category}
-          tag={tag}
+          filters={filters}
+          bar={bar}
           params={params}
+          isWide={isWide}
           onChange={updateParams}
-          onClearFilters={clearFilters}
+          onTotal={setTotal}
         />
       ) : (
         <AllCampaigns
-          type={type}
-          category={category}
-          tag={tag}
+          filters={filters}
+          bar={bar}
           sort={sort}
-          page={page}
+          onSortChange={isWide ? updateParams : undefined}
+          page={readPage(params)}
           onPageChange={openPage}
-          onClearFilters={clearFilters}
+          onTotal={setTotal}
         />
       )}
-    </section>
+    </div>
   );
 }
 

@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { StatusTag } from '@/components/ui/status-tag';
 
 // Worded for visitors, unlike the labels on the dashboard
@@ -19,7 +20,9 @@ const STATUS_LABELS = {
   rejected: 'Rejected',
 };
 
-const PHOTO = 'aspect-4/3 w-full rounded-[14px] border border-border';
+// A card in a list has the same two names while it is opened
+const PHOTO =
+  'aspect-4/3 w-full rounded-[14px] border border-border [view-transition-name:campaign-photo]';
 
 function Fact({ icon: Icon, children }) {
   return (
@@ -93,12 +96,18 @@ function CampaignHeader({ campaign }) {
             {STATUS_LABELS[status] ?? status}
           </StatusTag>
         </p>
-        <h1 className="mt-2 text-3xl font-semibold [overflow-wrap:anywhere] md:text-4xl">
+        <h1 className="mt-2 w-fit [view-transition-name:campaign-title] text-3xl font-semibold [overflow-wrap:anywhere] md:text-4xl">
           {title}
         </h1>
         <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
           {location?.address && <Fact icon={MapPin}>{location.address}</Fact>}
-          {creator?.name && <Fact icon={User}>Organised by {creator.name}</Fact>}
+          {creator && (
+            <Fact icon={User}>
+              Organised by{' '}
+              {/* Lists of campaigns near a place don't have the name */}
+              {creator.name ?? <Skeleton className="inline-block h-3 w-24" />}
+            </Fact>
+          )}
           {posted && (
             <Fact icon={Calendar}>
               Posted {formatDistanceToNow(posted, { addSuffix: true })},{' '}

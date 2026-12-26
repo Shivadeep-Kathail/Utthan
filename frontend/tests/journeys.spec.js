@@ -1,6 +1,6 @@
 import {
-  API, createCampaign, expect, fillNewCampaign, fillPledge, logIn, moderate, openCampaign,
-  openCreator, PASSWORD, PHOTO, test,
+  accountButton, API, chooseInAccount, createCampaign, expect, fillNewCampaign, fillPledge,
+  logIn, moderate, openCampaign, openCreator, PASSWORD, PHOTO, test,
 } from './helpers.js';
 
 test('sign up, log out and log in', async ({ openAs }) => {
@@ -13,11 +13,11 @@ test('sign up, log out and log in', async ({ openAs }) => {
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
   await page.getByRole('main').getByRole('button', { name: /sign up|create account/i }).click();
-  await expect(page.getByRole('link', { name: 'Dashboard' })).toBeVisible();
+  await expect(accountButton(page)).toBeVisible();
 
-  await page.getByRole('button', { name: /log ?out/i }).click();
+  await chooseInAccount(page, 'Log out');
   await expect(page).toHaveURL('/');
-  await expect(page.getByRole('link', { name: 'Dashboard' })).toBeHidden();
+  await expect(accountButton(page)).toBeHidden();
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/login/);
 
@@ -247,7 +247,7 @@ test('going back to another edit page shows and saves that campaign', async ({ o
   await page.goto('/dashboard');
   await page.getByRole('link', { name: `Edit ${books.title}` }).click();
   await expect(title).toHaveValue(books.title);
-  await page.getByRole('link', { name: 'Dashboard' }).click();
+  await chooseInAccount(page, 'Dashboard');
   await page.getByRole('link', { name: `Edit ${lamps.title}` }).click();
   await expect(title).toHaveValue(lamps.title);
 

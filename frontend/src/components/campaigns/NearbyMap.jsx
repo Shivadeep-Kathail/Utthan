@@ -1,10 +1,11 @@
-import { useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Circle, CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, ZoomControl,
 } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { cn } from '@/lib/utils';
 import { formatDistance, formatLabel } from '@/utils/format';
 
 /**
@@ -42,9 +43,8 @@ function groupByPlace(campaigns) {
 
   return [...groups].map(([key, members]) => {
     const [lng, lat] = members[0].location.coordinates;
-    const types = new Set(members.map(({ type }) => type));
-    const look = types.size === 1 ? members[0].type : 'mixed';
-    const content = members.length === 1 ? toSvg(TYPE_ICONS[look]) : members.length;
+    const content =
+      members.length === 1 ? toSvg(TYPE_ICONS[members[0].type]) : members.length;
     return {
       // A marker's title can't change later, so other campaigns need another key
       key: `${key} ${members.map(({ _id }) => _id).join()}`,
@@ -52,7 +52,7 @@ function groupByPlace(campaigns) {
       members,
       title: members.length === 1 ? members[0].title : `${members.length} campaigns here`,
       icon: L.divIcon({
-        className: `nearby-marker nearby-marker--${look}`,
+        className: 'nearby-marker',
         html: `<span aria-hidden="true">${content}</span>`,
         iconSize: [SIZE, SIZE],
         popupAnchor: [0, -SIZE / 2],
@@ -72,8 +72,56 @@ function ShowCircle({ place, radius }) {
   return null;
 }
 
-/** Campaigns around `place`, with the searched circle of `radius` km. */
-function NearbyMap({ place, radius, campaigns }) {
+/**
+ * One marker with the campaigns at its place. It is filled while it `isActive`,
+ * and tells `onActivate` when it is pointed at or has the focus.
+ */
+const PlaceMarker = memo(function PlaceMarker({ group, isActive, onActivate }) {
+  const { position, title, icon, members } = group;
+  const marker = useRef(null);
+
+  useEffect(() => {
+    marker.current.getElement().classList.toggle('nearby-marker--active', isActive);
+  }, [isActive, icon]);
+
+  // Leaflet doesn't pass on that a marker has the focus
+  useEffect(() => {
+    const element = marker.current.getElement();
+    const activate = () => onActivate(members.map(({ _id }) => _id));
+    const deactivate = () => onActivate([]);
+    const events = {
+      mouseenter: activate, focus: activate, mouseleave: deactivate, blur: deactivate,
+    };
+    Object.entries(events).forEach((event) => element.addEventListener(...event));
+    return () => {
+      Object.entries(events).forEach((event) => element.removeEventListener(...event));
+    };
+  }, [members, onActivate]);
+
+  return (
+    <Marker ref={marker} position={position} icon={icon} title={title} riseOnHover>
+      <Popup maxWidth={POPUP_WIDTH} maxHeight={220}>
+        <ul className="nearby-popup">
+          {members.map((campaign) => (
+            <li key={campaign._id}>
+              <Link to={`/campaigns/${campaign.slug}`}>{campaign.title}</Link>
+              <span>
+                {formatLabel(campaign.type)} · {formatDistance(campaign.distance)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Popup>
+    </Marker>
+  );
+});
+
+/**
+ * Campaigns around `place`, with the searched circle of `radius` km. `active`
+ * and `onActivate` are about the ids of the campaigns that are pointed at.
+ */
+function NearbyMap({ place, radius, campaigns, active, onActivate, className }) {
+  // Each group stays the same object until there are other campaigns
   const groups = useMemo(() => groupByPlace(campaigns), [campaigns]);
   const center = [place.lat, place.lng];
 
@@ -81,7 +129,8 @@ function NearbyMap({ place, radius, campaigns }) {
     <>
       <MapContainer
         bounds={getBounds(place, radius)}
-        className="nearby-map"
+        // Below the menus, which the map would otherwise cover
+        className={cn('z-0', className)}
         zoomControl={false}
       >
         {/* At the top it would cover the popups on a phone */}
@@ -99,37 +148,32 @@ function NearbyMap({ place, radius, campaigns }) {
         />
         <CircleMarker center={center} radius={6} className="nearby-map-center" interactive={false} />
 
-        {groups.map(({ key, position, title, icon, members }) => (
-          <Marker key={key} position={position} icon={icon} title={title} riseOnHover>
-            <Popup maxWidth={POPUP_WIDTH} maxHeight={220}>
-              <ul className="nearby-popup">
-                {members.map((campaign) => (
-                  <li key={campaign._id}>
-                    <Link to={`/campaigns/${campaign.slug}`}>{campaign.title}</Link>
-                    <span>
-                      {formatLabel(campaign.type)} · {formatDistance(campaign.distance)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Popup>
-          </Marker>
+        {groups.map((group) => (
+          <PlaceMarker
+            key={group.key}
+            group={group}
+            isActive={group.members.some(({ _id }) => active.includes(_id))}
+            onActivate={onActivate}
+          />
         ))}
       </MapContainer>
 
-      <ul className="nearby-legend" aria-label="What the markers mean">
+      <ul
+        className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
+        aria-label="What the markers mean"
+      >
         {Object.entries(TYPE_ICONS).map(([type, paths]) => (
-          <li key={type}>
+          <li key={type} className="flex items-center gap-1.5">
             <span
-              className={`nearby-marker nearby-marker--${type}`}
+              className="nearby-marker"
               aria-hidden="true"
               dangerouslySetInnerHTML={{ __html: toSvg(paths) }}
             />
             {formatLabel(type)}
           </li>
         ))}
-        <li>
-          <span className="nearby-marker nearby-marker--mixed" aria-hidden="true">2</span>
+        <li className="flex items-center gap-1.5">
+          <span className="nearby-marker" aria-hidden="true">2</span>
           Several at one place
         </li>
       </ul>

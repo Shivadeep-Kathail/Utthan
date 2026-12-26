@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { API, expect, openNewcomer, PASSWORD, test } from './helpers.js';
-
-const dashboardLink = (page) => page.getByRole('link', { name: 'Dashboard' });
-const logOutButton = (page) => page.getByRole('button', { name: 'Log out' });
+import {
+  accountButton, API, chooseInAccount, expect, openNewcomer, PASSWORD, test,
+} from './helpers.js';
 
 const readMe = async (page) =>
   (await (await page.request.get(`${API}/users/me`)).json()).data.user;
@@ -30,7 +29,7 @@ test('a short server problem does not look like being logged out', async ({ open
   await page.unrouteAll();
   await tryAgain.click();
   await expect(page.getByRole('tab', { name: 'My Donations' })).toHaveAttribute('aria-selected', 'true');
-  await expect(logOutButton(page)).toBeVisible();
+  await expect(accountButton(page)).toBeVisible();
 });
 
 test('signing up leads to the page that was asked for', async ({ openAs }) => {
@@ -55,9 +54,9 @@ test('signing up leads to the page that was asked for', async ({ openAs }) => {
 test('logging out says so when it fails', async ({ openAs }) => {
   const page = await openNewcomer(openAs, 'Leaver');
   await page.route('**/api/users/logout', (route) => route.abort());
-  await logOutButton(page).click();
+  await chooseInAccount(page, 'Log out');
   await expect(page.getByText(/still logged in/i)).toBeVisible();
-  await expect(dashboardLink(page)).toBeVisible();
+  await expect(accountButton(page)).toBeVisible();
 
   // Deleting the account logs out on the server, without that request
   await page.goto('/profile');
@@ -65,7 +64,7 @@ test('logging out says so when it fails', async ({ openAs }) => {
   await page.getByRole('button', { name: 'Yes, delete my account' }).click();
   await expect(page.getByText('Account deleted')).toBeVisible();
   await expect(page).toHaveURL('/');
-  await expect(dashboardLink(page)).toBeHidden();
+  await expect(accountButton(page)).toBeHidden();
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(1);
 });
 

@@ -28,7 +28,8 @@ function AdminStats({ refreshKey }) {
   }, [refreshKey]);
 
   const show = (name, format) => {
-    if (!stats) return <Skeleton className="h-7 w-12" />;
+    // As high as a number, so nothing below moves
+    if (!stats) return <Skeleton className="h-[1lh] w-12" />;
     return stats[name] === undefined ? '—' : format(stats[name]);
   };
 

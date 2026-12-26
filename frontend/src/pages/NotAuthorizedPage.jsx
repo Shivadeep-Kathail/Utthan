@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ShieldX } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
+import { usePageTitle } from '@/hooks/usePageChange';
 import { cn } from '@/lib/utils';
 
 /**
@@ -9,6 +10,7 @@ import { cn } from '@/lib/utils';
  * Not a redirect — a clear, static page with navigation options.
  */
 function NotAuthorizedPage() {
+  usePageTitle('Not authorized');
   return (
     <div
       className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center"

@@ -160,11 +160,7 @@ function AdminCampaignsPage() {
             {TABS.map(({ value, label }) => (
               <TabsTrigger key={value} value={value} className="px-2.5">
                 {label}
-                {counts[value] > 0 && (
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-xs font-semibold text-background">
-                    {counts[value]}
-                  </span>
-                )}
+                <Count value={counts[value]} />
               </TabsTrigger>
             ))}
           </TabsList>
@@ -233,6 +229,24 @@ function AdminCampaignsPage() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * How many campaigns a tab holds. It is as wide for every number, and while
+ * there is none yet, so the tabs never move under the pointer.
+ */
+function Count({ value }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex h-5 w-10 items-center justify-center rounded-full text-xs tabular-nums',
+        value > 0 && 'bg-foreground text-background',
+        value === 0 && 'bg-foreground/10',
+      )}
+    >
+      {value > 999 ? '999+' : value}
+    </span>
   );
 }
 

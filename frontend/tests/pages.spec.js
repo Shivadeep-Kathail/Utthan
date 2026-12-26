@@ -1,6 +1,6 @@
 import {
-  API, createCampaign, donate, expect, itemRow, moderate, openCreator, openNewcomer,
-  quantityOf, test,
+  accountButton, API, createCampaign, donate, expect, itemRow, moderate, openCreator,
+  openNewcomer, quantityOf, test, typeButton,
 } from './helpers.js';
 
 const scrollY = (page) => page.evaluate(() => Math.round(window.scrollY));
@@ -96,16 +96,22 @@ test('your own long name fits on every page', async ({ openAs }) => {
   for (const url of ['/', '/dashboard', '/profile']) {
     await page.goto(url);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Admin' })).toBeVisible();
+    await expect(accountButton(page)).toBeVisible();
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 800 });
       await expectFits(page);
     }
   }
+  await accountButton(page).click();
+  await expect(page.getByRole('link', { name: 'Admin' })).toBeVisible();
+  await expectFits(page);
+
   await page.setViewportSize({ width: 375, height: 800 });
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('link', { name: 'Admin' })).toBeHidden();
   await page.getByRole('button', { name: 'Open menu' }).click();
   await expect(page.getByText('Signed in as')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Admin' })).toBeVisible();
   await expectFits(page);
 });
 
@@ -197,17 +203,17 @@ test('turning the pages of the campaign list', async ({ openAs }) => {
 
   // A page number that doesn't exist
   await page.goto(`${CATEGORY}&page=99`);
-  await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Page 2 of 2/)).toBeVisible();
   await expect(page).toHaveURL(/page=2$/);
   for (const number of ['1.5', '0', '-3', 'two']) {
     await page.goto(`${CATEGORY}&page=${number}`);
     await expect(cards).toHaveCount(2);
-    await expect(page.getByText('Page 1', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Page 1 of 2/)).toBeVisible();
   }
 
   // The buttons are below the list. The next page starts at the top
   await page.getByRole('button', { name: 'Next' }).click();
-  await expect(page.getByText('Page 2', { exact: true })).toBeAttached();
+  await expect(page.getByText(/^Page 2 of 2/)).toBeAttached();
   await expect(cards).toHaveCount(2);
   expect(await scrollY(page)).toBe(0);
 });
@@ -215,7 +221,8 @@ test('turning the pages of the campaign list', async ({ openAs }) => {
 test('an unknown filter in the address is left out', async ({ openAs }) => {
   const page = await openAs();
   await page.goto('/campaigns?type=nonsense&category=nonsense&sort=nonsense');
-  await expect(page.getByLabel('Filter by type')).toContainText('All types');
+  await expect(typeButton(page)).toHaveCount(4);
+  await expect(page.getByRole('button', { pressed: true })).toHaveCount(0);
   await expect(page.getByLabel('Filter by category')).toContainText('All categories');
   await expect(page.getByLabel('Sort campaigns')).toContainText('Newest first');
   await expect(page.getByRole('article').first()).toBeVisible();
@@ -231,7 +238,7 @@ test('a new page starts at the top, and Back returns to the same place', async (
   const before = await scrollY(page);
   expect(before).toBeGreaterThan(300);
   await link.click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Discover Campaigns');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Campaigns');
   expect(await scrollY(page)).toBe(0);
 
   await page.goBack();
@@ -242,9 +249,10 @@ test('a new page starts at the top, and Back returns to the same place', async (
   await page.goto('/campaigns');
   await expect(page.getByRole('article').first()).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 80));
-  await page.getByLabel('Filter by type').click();
-  await page.getByRole('option', { name: 'Fundraising' }).click();
+  await page.getByRole('button', { name: 'Filters' }).click();
+  await typeButton(page, 'Fundraising').click();
   await expect(page).toHaveURL(/type=fundraising/);
+  await page.getByRole('button', { name: /^Show \d+ campaigns?$/ }).click();
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page).toHaveURL('/campaigns');
   await expect(page.getByRole('article').first()).toBeVisible();
@@ -301,7 +309,8 @@ test('a campaign is only complete when it has everything', async ({ openAs }) =>
   await page.request.patch(`${API}/goods-donations/${donation._id}/collect`);
 
   await donor.goto('/campaigns?category=child-welfare');
-  await expect(donor.getByText('99% collected')).toBeVisible();
+  await expect(donor.getByText('996 of 1000 Tiles received')).toBeVisible();
+  await expect(donor.getByRole('progressbar')).toHaveCount(2);
   for (const bar of await donor.getByRole('progressbar').all()) {
     await expect(bar).toHaveAttribute('aria-valuenow', '99');
   }
@@ -364,8 +373,8 @@ test('the menu on phones closes when you go to another page', async ({ openAs })
 
   await page.goto('/campaigns');
   await openMenu();
-  await page.getByRole('banner').getByRole('link', { name: 'Utthan' }).click();
-  await expect(page).toHaveURL('/');
+  await page.getByRole('link', { name: 'What can you give?' }).click();
+  await expect(page).toHaveURL('/give');
   await expectClosed();
 
   await openMenu();
@@ -373,12 +382,14 @@ test('the menu on phones closes when you go to another page', async ({ openAs })
   await expect(page).toHaveURL('/campaigns');
   await expectClosed();
   await page.goForward();
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/give');
   await expectClosed();
 
   await openMenu();
-  await page.getByRole('button', { name: 'Close menu' }).click();
+  await page.getByRole('button', { name: 'Close' }).click();
   await expectClosed();
+  await page.getByRole('banner').getByRole('link', { name: 'Utthan' }).click();
+  await expect(page).toHaveURL('/');
 });
 
 test('the site works when the browser blocks stored data', async ({ openAs }) => {
@@ -395,6 +406,6 @@ test('the site works when the browser blocks stored data', async ({ openAs }) =>
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
-  await page.getByRole('banner').getByRole('link', { name: 'Discover' }).click();
+  await page.getByRole('banner').getByRole('link', { name: 'Campaigns' }).click();
   await expect(page.getByRole('article').first()).toBeVisible();
 });

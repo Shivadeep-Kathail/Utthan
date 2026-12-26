@@ -69,9 +69,11 @@ const ADDRESSES = [
 export const test = base.extend({
   openAs: async ({ browser, baseURL }, provide) => {
     const problems = [];
+    const contexts = [];
 
     await provide(async (name) => {
       const context = await browser.newContext({ baseURL });
+      contexts.push(context);
       // Nothing may leave this computer
       await context.route(
         (url) => url.hostname !== 'localhost',
@@ -111,6 +113,8 @@ export const test = base.extend({
       return page;
     });
 
+    // They would stay open, and slow down the tests after this one
+    await Promise.all(contexts.map((context) => context.close()));
     expect(problems).toEqual([]);
   },
 });
@@ -193,6 +197,20 @@ export async function fillNewCampaign(
   await page.getByLabel('Campaign Location').press('Enter');
   await page.getByRole('button', { name: 'Nagpur, India' }).click();
 }
+
+/** Your first name in the header. It is only there while somebody is logged in. */
+export const accountButton = (page) => page.getByRole('button', { name: /^Account of/ });
+
+/** Open the menu under it and press 'Dashboard', 'Profile', 'Admin' or 'Log out'. */
+export async function chooseInAccount(page, name) {
+  await accountButton(page).click();
+  const role = name === 'Log out' ? 'button' : 'link';
+  await page.getByRole('dialog', { name: 'Account' }).getByRole(role, { name }).click();
+}
+
+/** The four buttons above a list of campaigns: 'Goods Donation'. */
+export const typeButton = (page, name) =>
+  page.getByRole('group', { name: 'Type' }).getByRole('button', { name });
 
 /** Sign up someone only this test uses, and open the website as them. */
 export async function openNewcomer(openAs, name) {

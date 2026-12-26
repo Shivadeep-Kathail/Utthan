@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  API, chooseGoogleAccount, expect, logIn, openNewcomer, PASSWORD, submitLogin,
+  API, chooseGoogleAccount, chooseInAccount, expect, logIn, openNewcomer, PASSWORD, submitLogin,
   test,
 } from './helpers.js';
 
@@ -8,7 +8,7 @@ const newAddress = () => `${randomUUID()}@gmail.com`;
 const googleButton = (page) =>
   page.getByRole('main').getByRole('button', { name: 'Continue with Google' });
 const logOut = async (page) => {
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await chooseInAccount(page, 'Log out');
   await expect(page.getByRole('link', { name: 'Log in' }).first()).toBeVisible();
 };
 const readMe = async (page) =>

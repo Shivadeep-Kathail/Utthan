@@ -1,6 +1,6 @@
 import {
-  API, donate, expect, itemRow, moderate, OLDEST_FIRST, openCampaign, openCreator, pledgeRice,
-  submitLogin, test,
+  API, chooseInAccount, donate, expect, itemRow, moderate, OLDEST_FIRST, openCampaign,
+  openCreator, pledgeRice, submitLogin, test,
 } from './helpers.js';
 
 // The phase allows two seconds from a donation to a moving bar
@@ -191,7 +191,7 @@ test('one connection for 20 campaign pages, and a new one for every login', asyn
   expect(sockets).toHaveLength(1);
 
   await page.getByRole('link', { name: titles[0] }).click();
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await chooseInAccount(page, 'Log out');
   await expect.poll(() => sockets.length).toBe(2);
   await expect.poll(() => sockets[0].isClosed()).toBe(true);
   expect(sockets[1].isClosed()).toBe(false);

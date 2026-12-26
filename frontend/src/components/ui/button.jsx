@@ -20,7 +20,7 @@ import { Spinner } from "@/components/ui/spinner"
  *
  * Buttons are 44px high. The small ones too on phones, and 36px from 768px on.
  */
-const buttonVariants = cva(
+const looks = cva(
   "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border-[1.5px] border-transparent font-semibold whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
@@ -54,6 +54,9 @@ const buttonVariants = cva(
     },
   }
 )
+
+/** For links that look like a button. The later of two classes wins. */
+const buttonVariants = (options) => cn(looks(options))
 
 /**
  * The three labels of a button that sends something, on top of each other. So

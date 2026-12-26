@@ -1,9 +1,11 @@
+import { useRef } from 'react';
 import { Outlet, ScrollRestoration, useNavigation } from 'react-router-dom';
 import { AuthProvider } from '@/context/AuthContext';
 import { LiveProvider } from '@/context/LiveProvider';
 import { NotificationsProvider } from '@/context/NotificationsProvider';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
+import { useHeadingFocus, useRouteTitle } from '@/hooks/usePageChange';
 
 /**
  * Root layout: AuthProvider → LiveProvider → NotificationsProvider → Navbar →
@@ -15,12 +17,28 @@ import { Footer } from '@/components/layout/Footer';
  */
 function GlobalLayout() {
   const isLoadingPage = useNavigation().state === 'loading';
+  const main = useRef(null);
+  useRouteTitle();
+  useHeadingFocus(main);
+
+  // As a link it would add #content to the address, and an extra step for Back
+  const skipToContent = (event) => {
+    event.preventDefault();
+    main.current.focus();
+  };
 
   return (
     <AuthProvider>
       <LiveProvider>
         <NotificationsProvider>
           <div className="flex min-h-screen flex-col">
+            <a
+              href="#content"
+              onClick={skipToContent}
+              className="fixed top-2 left-2 z-[70] rounded-lg bg-foreground px-4 py-2.5 font-semibold text-background not-focus:sr-only"
+            >
+              Skip to content
+            </a>
             {/* The next page is being downloaded. The old one stays until then. */}
             {isLoadingPage && (
               <div className="page-loading-bar" role="status">
@@ -28,8 +46,8 @@ function GlobalLayout() {
               </div>
             )}
             <Navbar />
-            <main className="flex-1">
-              <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+            <main ref={main} id="content" tabIndex={-1} className="flex-1 scroll-mt-16 outline-none">
+              <div className="mx-auto max-w-[74.5rem] px-4 py-6 md:px-9">
                 <Outlet />
               </div>
             </main>

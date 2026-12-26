@@ -217,7 +217,7 @@ test('a session that ended does not interrupt reading a public page', async ({ o
   await page.clock.fastForward('02:00');
   const [refused] = await Promise.all([
     nextCount(),
-    page.getByRole('link', { name: 'Discover', exact: true }).click(),
+    page.getByRole('link', { name: 'Campaigns', exact: true }).click(),
   ]);
   expect(refused.status()).toBe(401);
   await expect(page.getByRole('main').locator('a[href^="/campaigns/"]').first()).toBeVisible();

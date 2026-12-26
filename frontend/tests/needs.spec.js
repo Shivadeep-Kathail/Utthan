@@ -1,6 +1,6 @@
 import {
   API, createCampaign, donate, expect, fillNewCampaign, fillPledge, itemRow, moderate,
-  openCreator, openNewcomer, pledgeRice, quantityOf, test,
+  openCreator, openNewcomer, pledgeRice, quantityOf, test, typeButton,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -262,18 +262,17 @@ test('drives are found by what they need, and on the map', async ({ openAs }) =>
   await page.context().setGeolocation({ longitude: PLACE[0], latitude: PLACE[1] });
   await page.goto('/');
   await page.getByRole('link', { name: 'Find a drive' }).click();
-  await expect(page.getByLabel('Filter by type')).toContainText('Community Drive');
+  await expect(typeButton(page, 'Community Drive')).toHaveAttribute('aria-pressed', 'true');
   const card = page.getByRole('article').filter({ hasText: 'Blankets and hands' });
   await expect(card).toBeVisible();
   await expect(page.getByRole('article').filter({ hasText: 'Run through the valley' })).toHaveCount(0);
   await expect(card.getByRole('progressbar', { name: 'Goods collected' })).toBeVisible();
-  await expect(card.getByText('0 of 2 participants')).toBeVisible();
+  await expect(card.getByText('0 of 2 joined')).toBeVisible();
   await expect(card.getByRole('progressbar', { name: 'Money raised' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Near me' }).click();
   const choose = async (type) => {
-    await page.getByLabel('Filter by type').click();
-    await page.getByRole('option', { name: type, exact: true }).click();
+    await typeButton(page, type).click();
   };
   for (const [type, count] of [
     ['Goods Donation', 1], ['Participation', 2], ['Fundraising', 0], ['Community Drive', 1],
@@ -283,7 +282,6 @@ test('drives are found by what they need, and on the map', async ({ openAs }) =>
       count === 0 ? /no active campaigns within 25 km/ : `${count} active campaign${count > 1 ? 's' : ''} within 25 km`,
     )).toBeVisible();
   }
-  await page.getByRole('button', { name: 'Map', exact: true }).click();
   await page.getByRole('button', { name: 'Blankets and hands' }).press('Enter');
   await expect(page.getByText('Community Drive · Less than 1 km away')).toBeVisible();
   await expect(page.getByRole('list', { name: 'What the markers mean' })).toContainText('Community Drive');

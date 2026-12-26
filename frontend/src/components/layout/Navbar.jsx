@@ -1,239 +1,90 @@
-import { useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
-import { toast } from 'sonner';
-import { Menu, X, Sun, Moon, LogOut } from 'lucide-react';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { useSyncExternalStore } from 'react';
+import { Link, NavLink } from 'react-router-dom';
+import { AccountMenu } from '@/components/layout/AccountMenu';
+import { MenuDrawer } from '@/components/layout/MenuDrawer';
 import { NotificationBell } from '@/components/layout/NotificationBell';
+import { ThemeButton } from '@/components/layout/ThemeButton';
+import { buttonVariants } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
-import { isDarkTheme, setDarkTheme } from '@/utils/theme';
+import { cn } from '@/lib/utils';
 
-const NAV_LINKS = [
-  { to: '/', label: 'Home' },
-  { to: '/campaigns', label: 'Discover' },
-  { to: '/give', label: 'Give' },
+const LINKS = [
+  { to: '/campaigns', label: 'Campaigns' },
+  { to: '/give', label: 'What can you give?' },
+  { to: '/create-campaign', label: 'Start a campaign' },
 ];
 
+const watchScroll = (callback) => {
+  window.addEventListener('scroll', callback, { passive: true });
+  return () => window.removeEventListener('scroll', callback);
+};
+const isScrolled = () => window.scrollY > 0;
+
 /**
- * Responsive navbar with auth-conditional rendering.
- *
- * Logged out: NAV_LINKS + Login/Signup
- * Logged in:  NAV_LINKS + Dashboard + Profile + bell + user greeting + Logout
- * Admin/Mod:  Also shows Admin link
+ * The header of every page. It stays in place, always as high, and gets a line
+ * below it as soon as the page is scrolled. Below 900px its links are in a
+ * drawer, and with a larger text size in the browser's settings already before.
  */
 function Navbar() {
-  const { user, isAuthenticated, isLoading, logout } = useAuth();
-  // The visit of a page on which the menu was opened. Going anywhere else, also
-  // with the browser's Back button, closes it.
-  const { key: visit } = useLocation();
-  const [menuVisit, setMenuVisit] = useState(null);
-  if (menuVisit !== null && menuVisit !== visit) setMenuVisit(null);
-  const mobileMenuOpen = menuVisit !== null;
-  const [isDark, setIsDark] = useState(isDarkTheme);
-
-  const toggleTheme = () => {
-    setDarkTheme(!isDark);
-    setIsDark(!isDark);
-  };
-
-  const closeMobileMenu = () => setMenuVisit(null);
-
-  const handleLogout = async () => {
-    closeMobileMenu();
-    try {
-      await logout();
-    } catch (err) {
-      toast.error(`You are still logged in. ${err.message}`);
-    }
-  };
-
-  const isAdmin = user?.role === 'admin' || user?.role === 'moderator';
-
-  // Build navigation links based on auth state
-  const authedNavLinks = [
-    ...NAV_LINKS,
-    { to: '/dashboard', label: 'Dashboard' },
-    { to: '/profile', label: 'Profile' },
-    ...(isAdmin ? [{ to: '/admin', label: 'Admin' }] : []),
-  ];
-
-  const navLinks = isAuthenticated ? authedNavLinks : NAV_LINKS;
+  const { isAuthenticated, isLoading } = useAuth();
+  const hasLine = useSyncExternalStore(watchScroll, isScrolled);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-md supports-[backdrop-filter]:bg-background/60">
-      <nav
-        className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8"
-        aria-label="Main navigation"
-      >
-        {/* Wordmark */}
+    <header
+      className={cn(
+        'sticky top-0 z-50 bg-background [view-transition-name:site-header]',
+        'after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:transition-opacity after:duration-150',
+        !hasLine && 'after:opacity-0',
+      )}
+    >
+      <div className="mx-auto flex h-16 max-w-[74.5rem] items-center gap-2 px-4 md:px-9">
         <Link
           to="/"
-          onClick={closeMobileMenu}
-          className="flex items-center gap-2 font-wordmark text-2xl font-semibold text-foreground"
+          className="mr-auto rounded-sm font-wordmark text-2xl font-semibold min-[56.25rem]:mr-6"
         >
-          <span className="text-2xl" aria-hidden="true">✦</span>
           Utthan
         </Link>
 
-        {/* Desktop nav links */}
-        <div className="hidden items-center md:flex lg:gap-1">
-          {navLinks.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              className={({ isActive }) =>
-                cn(
-                  'rounded-md px-2 py-1.5 text-sm font-medium transition-colors lg:px-3',
-                  isActive
-                    ? 'bg-primary/10 text-primary'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                )
-              }
-            >
-              {link.label}
-            </NavLink>
-          ))}
-        </div>
+        <nav aria-label="Main navigation" className="mr-auto hidden min-[56.25rem]:block">
+          <ul className="flex gap-1">
+            {LINKS.map(({ to, label }) => (
+              <li key={to}>
+                <NavLink
+                  to={to}
+                  className={({ isActive }) =>
+                    cn(
+                      'relative flex h-11 items-center rounded-lg px-3 text-sm font-semibold transition-colors hover:text-foreground',
+                      isActive
+                        ? 'after:absolute after:inset-x-3 after:bottom-1.5 after:h-0.5 after:rounded-full after:bg-foreground'
+                        : 'text-muted-foreground',
+                    )
+                  }
+                >
+                  {label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-        {/* Desktop right section */}
-        <div className="hidden min-w-0 items-center gap-2 md:flex">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={toggleTheme}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-          >
-            {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </Button>
-
-          {!isLoading && isAuthenticated ? (
+        {isAuthenticated && <NotificationBell />}
+        <div className="hidden items-center gap-2 min-[56.25rem]:flex">
+          {isAuthenticated ? <AccountMenu /> : <ThemeButton />}
+          {!isAuthenticated && !isLoading && (
             <>
-              <NotificationBell />
-              {/* A tablet has no room for it next to all the links */}
-              <span className="hidden max-w-32 truncate text-sm text-muted-foreground lg:inline">
-                {user?.name?.split(' ')[0]}
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleLogout}
-                className="gap-1.5 text-muted-foreground"
-              >
-                <LogOut className="size-3.5" />
-                Log out
-              </Button>
-            </>
-          ) : !isLoading ? (
-            <>
-              <Link
-                to="/login"
-                className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
-              >
+              <Link to="/login" className={buttonVariants({ variant: 'ghost', className: 'text-sm' })}>
                 Log in
               </Link>
-              <Link
-                to="/signup"
-                className={cn(buttonVariants({ variant: 'default', size: 'sm' }))}
-              >
+              <Link to="/signup" className={buttonVariants({ variant: 'outline', className: 'text-sm' })}>
                 Sign up
               </Link>
             </>
-          ) : null}
+          )}
         </div>
-
-        {/* Mobile right section */}
-        <div className="flex items-center gap-2 md:hidden">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={toggleTheme}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-          >
-            {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </Button>
-          {!isLoading && isAuthenticated && <NotificationBell onClick={closeMobileMenu} />}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setMenuVisit(mobileMenuOpen ? null : visit)}
-            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-            aria-expanded={mobileMenuOpen}
-          >
-            {mobileMenuOpen ? (
-              <X className="size-5" />
-            ) : (
-              <Menu className="size-5" />
-            )}
-          </Button>
+        <div className="min-[56.25rem]:hidden">
+          <MenuDrawer links={LINKS} />
         </div>
-      </nav>
-
-      {/* Mobile dropdown menu */}
-      {mobileMenuOpen && (
-        <div className="border-t border-border/50 bg-background/95 backdrop-blur-md md:hidden">
-          <div className="mx-auto max-w-7xl space-y-1 px-4 pb-4 pt-2">
-            {navLinks.map((link) => (
-              <NavLink
-                key={link.to}
-                to={link.to}
-                onClick={closeMobileMenu}
-                className={({ isActive }) =>
-                  cn(
-                    'block rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                    isActive
-                      ? 'bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                  )
-                }
-              >
-                {link.label}
-              </NavLink>
-            ))}
-
-            <div className="mt-3 flex flex-col gap-2 border-t border-border/50 pt-3">
-              {!isLoading && isAuthenticated ? (
-                <>
-                  <span className="px-3 text-sm text-muted-foreground">
-                    Signed in as <span className="font-medium text-foreground">{user?.name}</span>
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleLogout}
-                    className="w-full justify-start gap-1.5 text-muted-foreground"
-                  >
-                    <LogOut className="size-3.5" />
-                    Log out
-                  </Button>
-                </>
-              ) : !isLoading ? (
-                <>
-                  <Link
-                    to="/login"
-                    onClick={closeMobileMenu}
-                    className={cn(
-                      buttonVariants({ variant: 'ghost', size: 'sm' }),
-                      'w-full justify-center',
-                    )}
-                  >
-                    Log in
-                  </Link>
-                  <Link
-                    to="/signup"
-                    onClick={closeMobileMenu}
-                    className={cn(
-                      buttonVariants({ variant: 'default', size: 'sm' }),
-                      'w-full justify-center',
-                    )}
-                  >
-                    Sign up
-                  </Link>
-                </>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      )}
+      </div>
     </header>
   );
 }

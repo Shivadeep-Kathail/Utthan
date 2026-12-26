@@ -4,13 +4,15 @@
  */
 
 const MAX_STITCHES = 40;
+/** On a card in a list, so that they are always in one row. */
+export const MAX_ON_CARD = 20;
 
 /** What one stitch stands for: the smallest of 1, 2, 5, 10, 20, 50… that fits. */
-export function getStitchUnit(goal) {
+export function getStitchUnit(goal, most = MAX_STITCHES) {
   if (!Number.isFinite(goal)) return 1;
   for (let power = 1; ; power *= 10) {
     for (const step of [1, 2, 5]) {
-      if (Math.ceil(goal / (step * power)) <= MAX_STITCHES) return step * power;
+      if (Math.ceil(goal / (step * power)) <= most) return step * power;
     }
   }
 }
@@ -24,14 +26,15 @@ const NOTHING = 1e-6;
  *
  * - given, promised: by everybody, with your own part included
  * - mine: your own part as { given, promised, selected }
+ * - most: how many stitches there can be
  *
  * Returns { unit, stitches, labelAt }. A stitch is { size, pieces }: `size` is
  * 1, or less for the last one when the goal isn't a round number, and a piece
  * is { kind, from, to } as fractions of its stitch. `labelAt` is where "You"
  * is written: your first stitch, or the one that would be yours.
  */
-export function layStitches({ goal, given = 0, promised = 0, mine = {} }) {
-  const unit = getStitchUnit(goal);
+export function layStitches({ goal, given = 0, promised = 0, mine = {}, most }) {
+  const unit = getStitchUnit(goal, most);
 
   // Yours come first here, so more than the goal never pushes them out
   let room = Math.max(goal, 0);

@@ -646,6 +646,7 @@ test('photos open larger, with keys, buttons and swipes', async ({ openAs }) => 
   await photos.nth(1).click();
   const viewer = page.getByRole('dialog', { name: 'Photos' });
   await expect(viewer).toContainText('Photo 2 of 3');
+  await expect(viewer.locator(':focus')).toHaveCount(1); // one frame later
   await page.keyboard.press('ArrowRight');
   await expect(viewer).toContainText('Photo 3 of 3');
   await page.keyboard.press('ArrowRight');

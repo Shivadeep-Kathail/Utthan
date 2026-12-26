@@ -1,14 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { List, Map as MapIcon } from 'lucide-react';
+import { List, Map as MapIcon, SearchX } from 'lucide-react';
 import { getNearbyCampaigns } from '@/api/campaigns.api';
+import { CardsLoading } from '@/components/campaigns/AllCampaigns';
 import { CampaignCard } from '@/components/campaigns/CampaignCard';
-import { NoCampaigns } from '@/components/campaigns/NoCampaigns';
 import { ChosenPlace, PlacePicker, RadiusSelect } from '@/components/campaigns/PlacePicker';
-import { CardSkeleton } from '@/components/feedback/CardSkeleton';
+import { ResultBar } from '@/components/campaigns/ResultBar';
+import { EmptyState } from '@/components/feedback/EmptyState';
 import { PageError } from '@/components/feedback/PageError';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ToggleGroup, ToggleItem } from '@/components/ui/toggle-group';
 import { readOption } from '@/hooks/useUrlFilters';
+import { cn } from '@/lib/utils';
 import { DEFAULT_RADIUS, LARGEST_RADIUS, RADIUS_OPTIONS } from '@/utils/radius';
 
 const VIEWS = [
@@ -16,16 +19,21 @@ const VIEWS = [
   { value: 'map', label: 'Map', icon: MapIcon },
 ];
 
+const MAP_LOOK = 'w-full overflow-hidden rounded-[14px] border border-border';
+
 /** Without the map, the list still works. */
-function MapUnavailable() {
+function MapUnavailable({ className }) {
   return (
-    <div className="nearby-map nearby-map--message" role="alert">
+    <p
+      className={cn(MAP_LOOK, className, 'flex items-center justify-center bg-muted p-8 text-center text-muted-foreground')}
+      role="alert"
+    >
       The map could not be loaded. Use the list, or reload the page to try again.
-    </div>
+    </p>
   );
 }
 
-// The map is large, so it is only downloaded when somebody opens it
+// The map is large, so it is only downloaded when it is shown
 const NearbyMap = lazy(() =>
   import('@/components/campaigns/NearbyMap').then(
     (module) => ({ default: module.NearbyMap }),
@@ -34,13 +42,14 @@ const NearbyMap = lazy(() =>
 );
 
 /**
- * Active campaigns around a place, as a list or on a map.
+ * Active campaigns around a place: a list with a map next to it, or on phones
+ * one of the two.
  *
  * `location` comes from usePlace. The radius and the view are kept in the
  * page's address (`params`), the place itself never is.
  */
 function NearbyCampaigns({
-  location, type, category, tag, params, onChange, onClearFilters,
+  location, filters, bar, params, isWide, onChange, onTotal,
 }) {
   const { place, status, locate, choose } = location;
   if (!place) return <PlacePicker status={status} onLocate={locate} onChoose={choose} />;
@@ -48,56 +57,78 @@ function NearbyCampaigns({
   const radius = readOption(params, 'radius', RADIUS_OPTIONS) || DEFAULT_RADIUS;
   const view = params.get('view') === 'map' ? 'map' : 'list';
 
+  const chosenPlace = <ChosenPlace place={place} onChange={() => choose(null)} />;
+  const radiusSelect = (className) => (
+    <RadiusSelect
+      value={radius}
+      onChange={(value) => onChange({ radius: value })}
+      className={className}
+    />
+  );
+
   return (
-    <>
-      <div className="nearby-bar">
-        <ChosenPlace place={place} onChange={() => choose(null)} />
-
-        <div className="nearby-options">
-          <RadiusSelect value={radius} onChange={(value) => onChange({ radius: value })} />
-
-          <div className="flex gap-1" role="group" aria-label="View">
-            {VIEWS.map(({ value, label, icon: Icon }) => (
-              <Button
-                key={value}
-                variant={view === value ? 'secondary' : 'ghost'}
-                aria-pressed={view === value}
-                onClick={() => onChange({ view: value })}
-              >
-                <Icon className="size-4" aria-hidden="true" />
-                {label}
-              </Button>
-            ))}
+    <section aria-label="Campaigns near you">
+      {!isWide && (
+        <div className="mt-4 space-y-2">
+          {chosenPlace}
+          <div className="flex flex-wrap gap-2">
+            {radiusSelect('max-w-44 flex-1 basis-36')}
+            <ToggleGroup
+              aria-label="View"
+              value={view}
+              // One of the two is always chosen
+              onValueChange={(next) => next && onChange({ view: next })}
+              className="shrink-0 flex-nowrap"
+            >
+              {VIEWS.map(({ value, label, icon: Icon }) => (
+                <ToggleItem key={value} value={value}>
+                  <Icon aria-hidden="true" />
+                  {label}
+                </ToggleItem>
+              ))}
+            </ToggleGroup>
           </div>
         </div>
-      </div>
+      )}
 
       <Results
         place={place}
         radius={radius}
-        view={view}
-        type={type}
-        category={category}
-        tag={tag}
+        filters={filters}
+        bar={{
+          ...bar,
+          children: isWide && (
+            <div className="flex items-center gap-4">
+              {chosenPlace}
+              {radiusSelect()}
+            </div>
+          ),
+        }}
+        view={isWide ? 'both' : view}
         onWiden={() => onChange({ radius: LARGEST_RADIUS })}
-        onClearFilters={onClearFilters}
+        onTotal={onTotal}
       />
-    </>
+    </section>
   );
 }
 
-function Results({ place, radius, view, type, category, tag, onWiden, onClearFilters }) {
+const NONE = [];
+
+function Results({ place, radius, filters, bar, view, onWiden, onTotal }) {
+  const { type, category, tag } = filters;
   const [found, setFound] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const retry = useCallback(() => setRefreshKey((key) => key + 1), []);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((number) => number + 1), []);
+  // The ids of the campaigns whose card or marker is pointed at
+  const [active, setActive] = useState(NONE);
 
   // A response to an older search is ignored, as in AllCampaigns
   const { lng, lat } = place;
   useEffect(() => {
     let ignore = false;
-    setLoading(true);
+    setIsLoading(true);
     setError(null);
 
     getNearbyCampaigns({
@@ -112,70 +143,93 @@ function Results({ place, radius, view, type, category, tag, onWiden, onClearFil
         if (ignore) return;
         // With the radius they belong to, which the map draws
         setFound({ campaigns: data.campaigns, total, radius });
-        setLoading(false);
+        onTotal(total);
+        setIsLoading(false);
       })
       .catch((err) => {
         if (ignore) return;
+        setFound(null);
+        onTotal(null);
         setError(err);
-        setLoading(false);
+        setIsLoading(false);
       });
 
     return () => { ignore = true; };
-  }, [lng, lat, radius, type, category, tag, refreshKey]);
+  }, [lng, lat, radius, type, category, tag, attempt, onTotal]);
 
-  if (error) return <PageError error={error} onRetry={retry} />;
-
-  // The map stays while something else is searched. The list is replaced.
-  const isWaiting = loading && (view === 'list' || !found?.campaigns.length);
-  if (isWaiting) {
-    return view === 'map' ? (
-      <Skeleton className="nearby-map" aria-busy="true" />
-    ) : (
-      <div className="campaigns-grid" aria-busy="true">
-        {Array.from({ length: 6 }, (_, i) => <CardSkeleton key={i} />)}
-      </div>
-    );
+  const { campaigns, total } = found ?? {};
+  let text = 'Looking for campaigns…';
+  if (found) {
+    text = `${total} active ${total === 1 ? 'campaign' : 'campaigns'} within ${found.radius} km${
+      total > campaigns.length ? `, showing the nearest ${campaigns.length}` : ''}`;
   }
+  if (error) text = 'No campaigns loaded';
 
-  const { campaigns, total } = found;
-  if (total === 0) {
-    const hasFilters = Boolean(type || category || tag);
-    return (
-      <NoCampaigns
-        text={`There are no active campaigns within ${radius} km${hasFilters ? ' that match your filters' : ''}.`}
-      >
-        {radius !== LARGEST_RADIUS && (
-          <Button variant="outline" onClick={onWiden}>
-            Search within {LARGEST_RADIUS} km
-          </Button>
-        )}
-        {hasFilters && (
-          <Button variant="outline" onClick={onClearFilters}>
-            Clear all filters
-          </Button>
-        )}
-      </NoCampaigns>
-    );
-  }
+  const isBoth = view === 'both';
+  const mapHeight = isBoth ? 'h-[clamp(20rem,calc(100dvh-9rem),34rem)]' : 'h-[min(32rem,65vh)]';
 
   return (
-    <div aria-busy={loading}>
-      <p className="nearby-summary" role="status">
-        {total} active {total === 1 ? 'campaign' : 'campaigns'} within {found.radius} km
-        {total > campaigns.length && `, showing the nearest ${campaigns.length}`}
-      </p>
-      {view === 'map' ? (
-        <Suspense fallback={<Skeleton className="nearby-map" />}>
-          <NearbyMap place={place} radius={Number(found.radius)} campaigns={campaigns} />
-        </Suspense>
-      ) : (
-        <div className="campaigns-grid">
-          {campaigns.map((campaign) => (
-            <CampaignCard key={campaign._id} campaign={campaign} />
-          ))}
+    <>
+      <ResultBar {...bar} text={text} />
+
+      {error && <PageError error={error} onRetry={retry} />}
+      {!found && isLoading && <CardsLoading count={isBoth ? 2 : 3} />}
+      {total === 0 && (
+        <EmptyState
+          icon={SearchX}
+          title="No campaigns found"
+          action={(
+            <div className="flex flex-wrap justify-center gap-2">
+              {found.radius !== LARGEST_RADIUS && (
+                <Button variant="outline" onClick={onWiden}>
+                  Search within {LARGEST_RADIUS} km
+                </Button>
+              )}
+              {bar.canClear && (
+                <Button variant="outline" onClick={bar.onClear}>Clear all filters</Button>
+              )}
+            </div>
+          )}
+        >
+          There are no active campaigns within {found.radius} km
+          {bar.canClear && ' that match your filters'}.
+        </EmptyState>
+      )}
+      {total > 0 && (
+        <div
+          className={cn(isBoth && 'grid grid-cols-2 items-start gap-6')}
+          aria-busy={isLoading}
+        >
+          {view !== 'map' && (
+            <div className={cn('dims-while-busy', isBoth ? 'space-y-4' : 'campaigns-grid')}>
+              {campaigns.map((campaign) => (
+                <CampaignCard
+                  key={campaign._id}
+                  campaign={campaign}
+                  isRow={isBoth}
+                  isActive={isBoth && active.includes(campaign._id)}
+                  onActivate={isBoth ? setActive : undefined}
+                />
+              ))}
+            </div>
+          )}
+          {view !== 'list' && (
+            <div className={cn(isBoth && 'sticky top-20')}>
+              <Suspense fallback={<Skeleton className={cn(MAP_LOOK, mapHeight)} />}>
+                <NearbyMap
+                  place={place}
+                  radius={Number(found.radius)}
+                  campaigns={campaigns}
+                  active={active}
+                  onActivate={setActive}
+                  className={cn(MAP_LOOK, mapHeight)}
+                />
+              </Suspense>
+            </div>
+          )}
         </div>
       )}
-    </div>
+    </>
   );
 }
 

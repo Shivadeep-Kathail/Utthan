@@ -24,9 +24,12 @@ function PlacePicker({
   const isLocating = status === 'locating';
 
   return (
-    <div className={cn('nearby-picker', className)}>
-      <h2 className="campaigns-empty-title">{title}</h2>
-      <p className="nearby-picker-status" role="status">
+    <div className={cn(
+        'mx-auto flex min-h-[40vh] max-w-md flex-col items-center gap-4 py-8 text-center',
+        className,
+      )}>
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
         {isLocating && <Spinner size="sm" />}
         {STATUS_TEXT[status]}
       </p>
@@ -34,11 +37,13 @@ function PlacePicker({
         <LocateFixed className="size-4" aria-hidden="true" />
         Use my location
       </Button>
-      <AddressSearch
-        id="nearby-search"
-        label="Search for a place"
-        onSelect={({ address, lng, lat }) => onChoose({ name: address, lng, lat })}
-      />
+      <div className="w-full text-left">
+        <AddressSearch
+          id="nearby-search"
+          label="Search for a place"
+          onSelect={({ address, lng, lat }) => onChoose({ name: address, lng, lat })}
+        />
+      </div>
       <p className="text-xs text-muted-foreground">
         We only use your location to find campaigns. It is not saved.
       </p>
@@ -49,8 +54,8 @@ function PlacePicker({
 /** The chosen place, with a button to choose another one. */
 function ChosenPlace({ place, onChange }) {
   return (
-    <p className="nearby-place">
-      <MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />
+    <p className="flex max-w-lg min-w-0 items-center gap-1.5 text-sm">
+      <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="truncate" title={place.name}>
         Near <strong>{place.name}</strong>
       </span>
@@ -61,10 +66,10 @@ function ChosenPlace({ place, onChange }) {
   );
 }
 
-function RadiusSelect({ value, onChange }) {
+function RadiusSelect({ value, onChange, className }) {
   return (
     <Select items={RADIUS_OPTIONS} value={value} onValueChange={onChange}>
-      <SelectTrigger className="campaigns-select-trigger" aria-label="Distance">
+      <SelectTrigger className={cn('w-44', className)} aria-label="Distance">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

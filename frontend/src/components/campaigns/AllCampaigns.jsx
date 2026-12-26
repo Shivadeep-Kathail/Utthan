@@ -1,130 +1,127 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import * as campaignsApi from '@/api/campaigns.api';
+import { SearchX } from 'lucide-react';
+import { getCampaigns } from '@/api/campaigns.api';
+import { Pager } from '@/components/admin/Pager';
 import { CampaignCard } from '@/components/campaigns/CampaignCard';
-import { NoCampaigns } from '@/components/campaigns/NoCampaigns';
+import { SortSelect } from '@/components/campaigns/CampaignFilters';
+import { ResultBar } from '@/components/campaigns/ResultBar';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
+import { EmptyState } from '@/components/feedback/EmptyState';
 import { PageError } from '@/components/feedback/PageError';
 import { Button } from '@/components/ui/button';
 
-/** Items per page for the campaigns grid. */
 const PAGE_LIMIT = 12;
 
-/** Every public campaign that matches the filters, page by page. */
-function AllCampaigns({ type, category, tag, sort, page, onPageChange, onClearFilters }) {
-  const [campaigns, setCampaigns] = useState([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+/**
+ * Every public campaign that matches the filters, page by page. While others
+ * are loading, the last ones stay and are dimmed.
+ *
+ * `bar` is for the ResultBar. Without `onSortChange`, the order is chosen
+ * somewhere else. `onTotal` hears how many there are.
+ */
+function AllCampaigns({
+  filters, bar, sort, onSortChange, page, onPageChange, onTotal,
+}) {
+  const { type, category, tag } = filters;
+  const [found, setFound] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const retry = useCallback(() => setRefreshKey((key) => key + 1), []);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((number) => number + 1), []);
 
-  // When the filters change before a response arrives, that response is
-  // ignored so it can't overwrite newer campaigns.
+  // When the filters change before an answer arrives, that answer is ignored,
+  // so it can't replace newer campaigns
   useEffect(() => {
     let ignore = false;
-    setLoading(true);
+    setIsLoading(true);
     setError(null);
 
-    campaignsApi
-      .getCampaigns({
-        page,
-        limit: PAGE_LIMIT,
-        sort,
-        ...(type && { type }),
-        ...(category && { category }),
-        ...(tag && { tags: tag }),
-      })
-      .then(({ data, totalPages }) => {
+    getCampaigns({
+      page,
+      limit: PAGE_LIMIT,
+      sort,
+      ...(type && { type }),
+      ...(category && { category }),
+      ...(tag && { tags: tag }),
+    })
+      .then(({ data, total, totalPages }) => {
         if (ignore) return;
         if (page > 1 && page > totalPages) {
           // There are fewer pages now, or the number was typed
           onPageChange(totalPages);
           return;
         }
-        setCampaigns(data.campaigns);
-        setHasMore(page < totalPages);
-        setLoading(false);
+        setFound({ campaigns: data.campaigns, page, total, totalPages });
+        onTotal(total);
+        setIsLoading(false);
       })
       .catch((err) => {
         if (ignore) return;
+        setFound(null);
+        onTotal(null);
         setError(err);
-        setLoading(false);
+        setIsLoading(false);
       });
 
     return () => { ignore = true; };
-  }, [type, category, tag, sort, page, refreshKey, onPageChange]);
+  }, [type, category, tag, sort, page, attempt, onPageChange, onTotal]);
 
-  /** The buttons are below the list. The next page starts at the top. */
-  const turnTo = (next) => {
-    window.scrollTo(0, 0);
-    onPageChange(next);
-  };
-
-  if (error) return <PageError error={error} onRetry={retry} />;
-
-  if (loading) {
-    return (
-      <div className="campaigns-grid" aria-busy="true">
-        {Array.from({ length: PAGE_LIMIT }, (_, i) => (
-          <CardSkeleton key={i} />
-        ))}
-      </div>
-    );
-  }
-
-  if (campaigns.length === 0) {
-    const hasFilters = Boolean(type || category || tag);
-    return (
-      <NoCampaigns
-        text={
-          hasFilters
-            ? 'No campaigns match your current filters. Try adjusting your criteria or clear all filters.'
-            : 'There are no campaigns available right now. Check back soon!'
-        }
-      >
-        {hasFilters && (
-          <Button variant="outline" onClick={onClearFilters}>
-            Clear all filters
-          </Button>
-        )}
-      </NoCampaigns>
-    );
-  }
+  let text = 'Loading campaigns…';
+  if (found) text = `${found.total} ${found.total === 1 ? 'campaign' : 'campaigns'}`;
+  if (error) text = 'No campaigns loaded';
 
   return (
-    <>
-      <div className="campaigns-grid">
-        {campaigns.map((campaign) => (
-          <CampaignCard key={campaign._id} campaign={campaign} />
-        ))}
-      </div>
+    <section aria-label="All campaigns">
+      <ResultBar {...bar} text={text}>
+        {onSortChange && <SortSelect value={sort} onChange={onSortChange} />}
+      </ResultBar>
 
-      <nav className="campaigns-pagination" aria-label="Campaign pages">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={page <= 1}
-          onClick={() => turnTo(page - 1)}
+      {error && <PageError error={error} onRetry={retry} />}
+      {!found && isLoading && <CardsLoading />}
+      {found?.total === 0 && (
+        <EmptyState
+          icon={SearchX}
+          title="No campaigns found"
+          action={bar.canClear && (
+            <Button variant="outline" onClick={bar.onClear}>Clear all filters</Button>
+          )}
         >
-          <ChevronLeft className="size-4" aria-hidden="true" />
-          Previous
-        </Button>
-
-        <span className="campaigns-pagination-info">Page {page}</span>
-
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!hasMore}
-          onClick={() => turnTo(page + 1)}
-        >
-          Next
-          <ChevronRight className="size-4" aria-hidden="true" />
-        </Button>
-      </nav>
-    </>
+          {bar.canClear
+            ? 'No campaigns match your current filters.'
+            : 'There are no campaigns right now. Check back soon.'}
+        </EmptyState>
+      )}
+      {found?.total > 0 && (
+        <>
+          <div className="campaigns-grid dims-while-busy" aria-busy={isLoading}>
+            {found.campaigns.map((campaign) => (
+              <CampaignCard key={campaign._id} campaign={campaign} />
+            ))}
+          </div>
+          {found.totalPages > 1 && (
+            <nav className="mt-8 border-t border-border pt-4" aria-label="Campaign pages">
+              <Pager
+                page={found.page}
+                totalPages={found.totalPages}
+                total={found.total}
+                noun="campaign"
+                onChange={onPageChange}
+              />
+            </nav>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
-export { AllCampaigns };
+/** `count` cards that are still loading, in the place of the real ones. */
+function CardsLoading({ count = 6, className = 'campaigns-grid' }) {
+  return (
+    <div className={`${className} appears-late`} aria-busy="true">
+      {Array.from({ length: count }, (_, i) => <CardSkeleton key={i} />)}
+    </div>
+  );
+}
+
+export { AllCampaigns, CardsLoading };
