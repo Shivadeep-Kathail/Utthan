@@ -11,11 +11,16 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const t = require('./helpers');
+const GoodsDonation = require('../models/GoodsDonationModel');
 const Notification = require('../models/notificationModel');
+const Participation = require('../models/participationModel');
 const approveCampaigns = require('../scripts/approveCampaign');
 const checkOffers = require('../scripts/checkOffers');
 const checkSuggestions = require('../scripts/checkSuggestions');
 const cleanImages = require('../scripts/cleanImages');
+const demo = require('../scripts/demoCampaigns');
+const demoData = require('../scripts/demoData');
+const reconcile = require('../scripts/reconcile');
 
 before(() => t.start());
 after(t.stop);
@@ -25,13 +30,17 @@ after(t.stop);
  * it has no key for Gemini. config.env can't replace either of them, so nothing
  * here can reach the real ones.
  */
-const run = (name, ...args) =>
+const run = (name, ...args) => runWith({}, name, ...args);
+
+/** The same with another setting, or with something typed into the terminal. */
+const runWith = ({ typed = '', ...settings }, name, ...args) =>
   new Promise((resolve) => {
     const env = {
       ...process.env,
       DATABASE: 'mongodb://127.0.0.1:1/none?serverSelectionTimeoutMS=300',
       DATABASE_PWD: 'none',
       GEMINI_API_KEY: '',
+      ...settings,
     };
     // Otherwise a script that runs tests would report to this one
     delete env.NODE_TEST_CONTEXT;
@@ -40,6 +49,7 @@ const run = (name, ...args) =>
       [path.join(__dirname, '../scripts', name), ...args],
       { env },
     );
+    script.stdin.end(typed);
     let output = '';
     script.stdout.on('data', (text) => (output += text));
     script.stderr.on('data', (text) => (output += text));
@@ -352,6 +362,143 @@ describe('checkOffers.js', () => {
     const { code, output } = await run('checkOffers.js');
     assert.equal(code, 1);
     assert.match(output, /GEMINI_API_KEY/);
+  });
+});
+
+describe('demoCampaigns.js', () => {
+  const LOCAL = 'mongodb://127.0.0.1:27017/utthan';
+
+  test('refuses production, and every database on another computer', async () => {
+    for (const address of [
+      LOCAL,
+      'mongodb://localhost/utthan',
+      'mongodb://[::1]:27017/utthan',
+    ]) {
+      demo.requireSafe(address, 'development');
+      demo.requireSafe(address, undefined);
+      for (const environment of ['production', 'Production ']) {
+        assert.throws(
+          () => demo.requireSafe(address, environment),
+          /^Error: Refused: NODE_ENV is production/,
+        );
+      }
+    }
+    for (const address of [
+      'mongodb://203.0.113.7:27017/utthan',
+      'mongodb://localhost.example.com/utthan',
+      'mongodb://127.0.0.1:27017,db.example.com:27017/utthan',
+      'mongodb://localhost:secret@db.example.com/utthan',
+      'mongodb+srv://name:secret@cluster.example.com/utthan',
+      undefined,
+    ]) {
+      assert.throws(
+        () => demo.requireSafe(address, 'development'),
+        (err) => /^Refused: /.test(err.message) && !/secret/.test(err.message),
+      );
+    }
+
+    // From the terminal, before it even tries to connect
+    for (const [settings, reason] of [
+      [{ NODE_ENV: 'production' }, /NODE_ENV is production/],
+      [{ DATABASE: 'mongodb://db.example.com/utthan' }, /not on localhost/],
+    ]) {
+      for (const args of [[], ['--remove']]) {
+        const result = await runWith(settings, 'demoCampaigns.js', ...args);
+        assert.equal(result.code, 1);
+        assert.match(result.output, reason);
+      }
+    }
+  });
+
+  test('creates campaigns with correct totals, and deletes only what is asked', async () => {
+    const [member, donor] = await Promise.all([t.makeUser(), t.makeUser()]);
+    await t.Campaign.deleteMany({});
+    await Notification.deleteMany({});
+    // Has the same title as a demo campaign, so its notifications look alike
+    const own = await t.makeCampaign(member, {
+      title: demoData.CAMPAIGNS[0].title,
+    });
+    await t.Donation.create({ donor: donor.id, campaign: own._id, amount: 5 });
+    await Notification.create({
+      recipient: donor.id,
+      type: 'donation-confirmed',
+      title: 'Donation confirmed',
+      text: `Your donation of ₹5 to "${own.title}" was received.`,
+      link: '/dashboard?tab=donations',
+    });
+
+    const folder = fs.mkdtempSync(path.join(t.uploadDir, 'photos-'));
+    const [{ photo }] = demoData.CAMPAIGNS;
+    fs.writeFileSync(path.join(folder, `${photo}.png`), '\x89PNG\r\n\x1a\n!', {
+      encoding: 'latin1',
+    });
+    const photos = await demo.readPhotos(folder);
+    assert.deepEqual(Object.keys(photos), [photo]);
+
+    const created = await demo.createCampaigns(photos);
+    assert.equal(created.length, 10);
+    assert.deepEqual(await reconcile(), []);
+    assert.equal(created.filter((c) => c.status === 'active').length, 9);
+    assert.equal(created.filter((c) => c.status === 'closed').length, 1);
+    assert.equal(new Set(created.map((c) => c.location.address)).size, 10);
+    for (const { title, amountRaised, amountNeeded } of created) {
+      assert.doesNotMatch(title, /\d/);
+      assert.ok(!(amountRaised > amountNeeded));
+    }
+    const [first, ...others] = created;
+    assert.match(first.coverImage, /^\/uploads\/.+\.png$/);
+    const file = path.join(t.uploadDir, path.basename(first.coverImage));
+    assert.ok(fs.existsSync(file));
+    assert.ok(others.every(({ coverImage }) => coverImage === undefined));
+
+    const settings = {
+      DATABASE: `mongodb://127.0.0.1:${process.env.TEST_DB_PORT}/${t.Campaign.db.name}?directConnection=true`,
+    };
+    const people = await t.User.countDocuments();
+    for (const [typed, expected] of [
+      ['', 1],
+      ['no\n', 0],
+      ['y\n', 0],
+    ]) {
+      const { code, output } = await runWith(
+        { ...settings, typed },
+        'demoCampaigns.js',
+        '--remove',
+      );
+      assert.equal(code, expected, output);
+      assert.match(output, /10 campaign\(s\)[^]*Nothing was changed/);
+      assert.equal(await t.Campaign.countDocuments(), 11);
+    }
+
+    const { code, output } = await runWith(
+      { ...settings, typed: 'yes\n' },
+      'demoCampaigns.js',
+      '--remove',
+    );
+    assert.equal(code, 0, output);
+    assert.ok(!fs.existsSync(file));
+    const left = await t.Campaign.find();
+    assert.deepEqual(
+      left.map(({ slug }) => slug),
+      [own.slug],
+    );
+    for (const [Model, count] of [
+      [t.Donation, 1],
+      [GoodsDonation, 0],
+      [Participation, 0],
+      [t.User, people],
+    ]) {
+      assert.equal(await Model.countDocuments(), count, Model.modelName);
+    }
+    const texts = await Notification.distinct('text');
+    assert.ok(texts.every((text) => text.includes(`"${own.title}"`)));
+    assert.equal(await Notification.countDocuments({ recipient: donor.id }), 1);
+  });
+
+  test('explains itself with a wrong argument', async () => {
+    const { code, output } = await run('demoCampaigns.js', '--delete');
+    assert.equal(code, 1);
+    assert.match(output, /Usage: .*--remove/);
   });
 });
 
