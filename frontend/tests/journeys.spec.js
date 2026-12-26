@@ -213,21 +213,22 @@ test('the home page shows real numbers, or none', async ({ openAs }) => {
   await answerWith(send({ ...zero, amountRaised: 1234567, participants: 25 }));
   await expect(numbers).toHaveText('₹12,34,567 raised25 people taking part');
 
-  // Each from its minimum on, always in this order
+  // Each from its minimum on, always in this order, and only the first three
   const least = {
-    amountRaised: 10000, activeCampaigns: 10, participants: 25, itemsCollected: 100,
+    amountRaised: 5000, activeCampaigns: 5, participants: 20, itemsCollected: 50,
+  };
+  const texts = {
+    amountRaised: '₹5,000 raised',
+    itemsCollected: '50 items collected',
+    activeCampaigns: '5 active campaigns',
+    participants: '20 people taking part',
   };
   await answerWith(send(least));
-  await expect(numbers).toHaveText(
-    '₹10,000 raised100 items collected10 active campaigns25 people taking part',
-  );
-  for (const [name, text] of [
-    ['amountRaised', 'raised'], ['activeCampaigns', 'active campaigns'],
-    ['participants', 'people taking part'], ['itemsCollected', 'items collected'],
-  ]) {
+  await expect(numbers.getByRole('listitem')).toHaveText(Object.values(texts).slice(0, 3));
+  for (const name of Object.keys(least)) {
     await answerWith(send({ ...least, [name]: least[name] - 1 }));
-    await expect(numbers.getByRole('listitem')).toHaveCount(3);
-    await expect(numbers).not.toContainText(text);
+    const { [name]: tooLow, ...others } = texts;
+    await expect(numbers.getByRole('listitem'), `without ${tooLow}`).toHaveText(Object.values(others));
   }
 
   // One alone isn't shown

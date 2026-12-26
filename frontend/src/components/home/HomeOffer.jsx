@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { HandHeart } from 'lucide-react';
 import { FieldError } from '@/components/feedback/FieldError';
 import { OfferText } from '@/components/give/OfferText';
+import { ExampleLine } from '@/components/home/ExampleLine';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useIsAiOffered } from '@/hooks/useIsAiOffered';
 import { useOffer } from '@/hooks/useOffer';
@@ -28,6 +29,12 @@ function HomeOffer() {
     );
   }
 
+  // What an older sentence said isn't the answer to this one
+  const write = (sentence) => {
+    setError('');
+    update({ text: sentence, offer: null });
+  };
+
   const submit = (event) => {
     event.preventDefault();
     const problem = getTextError(text);
@@ -36,13 +43,13 @@ function HomeOffer() {
   };
 
   return (
-    <form className="give-form" onSubmit={submit} noValidate>
+    <form className="flex flex-col gap-5" onSubmit={submit} noValidate>
       <OfferText
         text={text}
         isInvalid={Boolean(error)}
         describedBy="give-error"
-        // What an older sentence said isn't the answer to this one
-        onText={(value) => { setError(''); update({ text: value, offer: null }); }}
+        onText={write}
+        examples={<ExampleLine onChoose={write} />}
         action={
           <Button type="submit" size="lg" className="self-start">
             <HandHeart className="size-4" aria-hidden="true" />

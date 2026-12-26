@@ -34,14 +34,14 @@ function Hero({ campaign, isLoading, onClosed }) {
           {/* The last two words stay together, also where lines aren't balanced */}
           {'Someone nearby needs what you\u00a0have'}
         </h1>
-        <p className="mt-3 mb-6 text-pretty text-muted-foreground min-[60rem]:mb-8">
+        <p className="mt-3 mb-10 text-pretty text-muted-foreground">
           Give money, goods or time, and see exactly what each campaign still needs.
         </p>
         <HomeOffer />
         {/* On phones both links can be tapped 44px high. They are often on two
             lines, one above the other: so the first reaches further up and the
             second further down, and the lines are far enough apart */}
-        <p className="mt-4 text-muted-foreground max-md:leading-[1.8125rem]">
+        <p className="mt-8 text-muted-foreground max-md:leading-[1.8125rem]">
           You can also{' '}
           <Link to="/campaigns" className={cn(LINK, 'max-md:pt-4')}>look through all campaigns</Link>
           {' '}or{' '}

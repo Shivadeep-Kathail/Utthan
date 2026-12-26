@@ -5,15 +5,19 @@ import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency, formatNumber } from '@/utils/format';
 
-/** In this order. A total is only shown once it has reached its minimum. */
+/**
+ * In this order. A total is only shown once it has reached its minimum, and only
+ * the first three of these are.
+ */
 const STATS = [
   {
-    name: 'amountRaised', minimum: 10_000, label: 'raised', Icon: TYPE_ICONS.fundraising, format: formatCurrency,
+    name: 'amountRaised', minimum: 5_000, label: 'raised', Icon: TYPE_ICONS.fundraising, format: formatCurrency,
   },
-  { name: 'itemsCollected', minimum: 100, label: 'items collected', Icon: TYPE_ICONS['goods-donation'] },
-  { name: 'activeCampaigns', minimum: 10, label: 'active campaigns', Icon: Megaphone },
-  { name: 'participants', minimum: 25, label: 'people taking part', Icon: TYPE_ICONS.participation },
+  { name: 'itemsCollected', minimum: 50, label: 'items collected', Icon: TYPE_ICONS['goods-donation'] },
+  { name: 'activeCampaigns', minimum: 5, label: 'active campaigns', Icon: Megaphone },
+  { name: 'participants', minimum: 20, label: 'people taking part', Icon: TYPE_ICONS.participation },
 ];
+const MOST = 3;
 // A single total would look lost
 const FEWEST = 2;
 
@@ -63,22 +67,24 @@ function StatsBar() {
     return () => { ignore = true; };
   }, []);
 
-  const shown = STATS.filter(({ name, minimum }) => !stats || stats[name] >= minimum);
+  const shown = STATS
+    .filter(({ name, minimum }) => !stats || stats[name] >= minimum)
+    .slice(0, MOST);
   if (shown.length < FEWEST) return null;
 
   return (
-    // 40px below what is above, 56px above what is below
+    // 64px below what is above, 56px above what is below
     <section
       aria-label="Platform statistics"
       aria-busy={!stats}
-      className="-mt-2 mb-14 rounded-xl border border-border bg-card md:-mt-6"
+      className="mt-16 mb-14 rounded-xl border border-border bg-card"
     >
       <ul
         // Safari doesn't take a list without bullets for a list
         role="list"
         className="grid grid-cols-2 text-sm text-muted-foreground md:auto-cols-fr md:grid-flow-col md:grid-cols-none"
       >
-        {(stats ? shown : STATS.slice(0, 3)).map(({ name, label, Icon, format = formatNumber }) => (
+        {shown.map(({ name, label, Icon, format = formatNumber }) => (
           <li
             key={name}
             // Less on the right on phones, or a longer label doesn't fit

@@ -321,8 +321,8 @@ test('the sentence goes along to the page that reads it', async ({ openAs }) => 
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(page).toHaveURL('/');
 
-  await page.getByRole('button', { name: 'I have time to help' }).click();
-  await expect(field).toHaveValue('I have time to help');
+  await page.getByRole('button', { name: 'a free Sunday' }).click();
+  await expect(field).toHaveValue('I am free to help on Sunday');
   await expect(page.getByText('Write what you have first')).toHaveCount(0);
   await field.fill('12 warm blankets');
   await field.press('Enter');
@@ -381,17 +381,17 @@ test('the totals are one panel with a column for each', async ({ openAs }) => {
   }));
   const totals = page.getByRole('region', { name: 'Platform statistics' });
 
-  for (const count of [4, 3]) {
-    // Without the people taking part, who are below their minimum
-    answer = count === 4 ? stats : { ...stats, participants: 2 };
+  for (const count of [2, 3]) {
+    // All four are high enough, but only the first three are there
+    answer = count === 3 ? stats : { ...stats, itemsCollected: 2, participants: 2 };
     for (const width of [360, 768, 1280, 1440]) {
       const size = `${count} at ${width}px`;
       await page.setViewportSize({ width, height: 900 });
       await page.reload();
       await expect(page.getByRole('article').first()).toBeVisible();
-      await expect(totals.getByRole('listitem')).toHaveText([
-        '₹35,500 raised', '384 items collected', '11 active campaigns', '1,200 people taking part',
-      ].slice(0, count));
+      await expect(totals.getByRole('listitem')).toHaveText(count === 3
+        ? ['₹35,500 raised', '384 items collected', '11 active campaigns']
+        : ['₹35,500 raised', '11 active campaigns']);
 
       const { panel, form, hero, below, items } = await totals.evaluate((section) => {
         const box = (element) => {
@@ -405,7 +405,7 @@ test('the totals are one panel with a column for each', async ({ openAs }) => {
         const start = document.querySelector('main h1').closest('section');
         return {
           panel: { ...box(section), look: look(section) },
-          form: { ...box(start.querySelector('form')), look: look(start.querySelector('form')) },
+          form: box(start.querySelector('form')),
           hero: { ...box(start), card: box(start.querySelector('article')) },
           below: box(document.getElementById('ways-heading').closest('section')),
           items: [...section.querySelectorAll('li')].map((item) => {
@@ -432,11 +432,14 @@ test('the totals are one panel with a column for each', async ({ openAs }) => {
         };
       });
 
-      // As wide as the page, and like the form
+      // As wide as the page, on a surface of its own
       expect(panel.left, size).toBe(form.left);
       expect(Math.abs(panel.right - hero.card.right), size).toBeLessThan(1);
-      expect(panel.look, size).toEqual(form.look);
-      expect(Math.round(panel.top - hero.bottom), size).toBe(40);
+      expect(panel.look, size).toEqual({
+        backgroundColor: 'rgb(255, 255, 255)', borderTopColor: 'rgb(218, 210, 215)',
+        borderTopWidth: '1px', borderTopLeftRadius: '12px',
+      });
+      expect(Math.round(panel.top - hero.bottom), size).toBe(64);
       expect(Math.round(below.top - panel.bottom), size).toBe(56);
 
       const isPhone = width === 360;
@@ -457,7 +460,7 @@ test('the totals are one panel with a column for each', async ({ openAs }) => {
         expect(item.label.right, size).toBeLessThan(item.right);
 
         // Only an icon with enough room is there
-        const hasRoom = isPhone ? isAlone : width > 768 || count === 3;
+        const hasRoom = !isPhone || isAlone;
         expect(Boolean(item.icon), `${size}, ${i}`).toBe(hasRoom);
         if (!hasRoom) return;
         expect([item.icon.width, item.icon.height]).toEqual([28, 28]);
@@ -482,14 +485,15 @@ test('the totals are one panel with a column for each', async ({ openAs }) => {
   await expect(label).toHaveCSS('color', 'rgb(100, 87, 96)');
 
   // The same icons as for the ways to help. They are nothing to read
-  answer = stats;
-  await page.reload();
-  await expect(totals.getByRole('listitem')).toHaveCount(4);
   await expect(totals.getByRole('img')).toHaveCount(0);
-  await expect(totals.locator('svg[aria-hidden=true]')).toHaveCount(4);
+  await expect(totals.locator('svg[aria-hidden=true]')).toHaveCount(3);
   const getIcons = (parts) => parts.locator('svg').evaluateAll((all) => all.map((icon) => icon.innerHTML));
   const [money, people, box] = await getIcons(panels(page).getByRole('heading'));
-  const [raised, items, active, participants] = await getIcons(totals.getByRole('listitem'));
+  const [raised, items, active] = await getIcons(totals.getByRole('listitem'));
+  answer = { ...stats, activeCampaigns: 2 };
+  await page.reload();
+  await expect(totals.getByRole('listitem').last()).toHaveText('1,200 people taking part');
+  const [participants] = await getIcons(totals.getByRole('listitem').last());
   expect([raised, items, participants]).toEqual([money, box, people]);
   expect([money, box, people]).not.toContain(active);
 
@@ -507,6 +511,69 @@ test('the totals are one panel with a column for each', async ({ openAs }) => {
   expect(end).toBeLessThan(edge - 8);
 });
 
+test('the form has no panel, and starts where the heading starts', async ({ openAs }) => {
+  const page = await openAs();
+  const panelOf = (form) => form.evaluate((element) => {
+    const { backgroundColor, borderTopWidth, paddingTop, paddingLeft } = getComputedStyle(element);
+    return { backgroundColor, borderTopWidth, paddingTop, paddingLeft };
+  });
+  for (const [width, colorScheme, fill, border] of [
+    [360, 'light', 'rgb(255, 255, 255)', 'rgb(130, 117, 125)'],
+    [768, 'dark', 'rgb(39, 32, 36)', 'rgb(149, 135, 143)'],
+    [1280, 'light', 'rgb(255, 255, 255)', 'rgb(130, 117, 125)'],
+    [1440, 'dark', 'rgb(39, 32, 36)', 'rgb(149, 135, 143)'],
+  ]) {
+    const at = `${width}px`;
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    await expect(page.getByRole('article').first()).toBeVisible();
+    const top = page.getByRole('region', { name: HEADING });
+    const form = top.locator('form');
+    expect(await panelOf(form), at).toEqual({
+      backgroundColor: 'rgba(0, 0, 0, 0)', borderTopWidth: '0px', paddingTop: '0px', paddingLeft: '0px',
+    });
+    const field = form.getByLabel('What do you have?');
+    await expect(field, at).toHaveCSS('background-color', fill);
+    await expect(field, at).toHaveCSS('border-top-color', border);
+
+    const [column, heading, intro, label, text, button, examples, sentence] = await Promise.all([
+      top.locator('> div').first(),
+      top.getByRole('heading', { level: 1 }),
+      top.getByText('Give money, goods or time'),
+      form.getByText('What do you have?'),
+      field,
+      form.getByRole('button', { name: 'Find who needs it' }),
+      form.getByRole('group', { name: 'Examples' }),
+      top.getByText('You can also'),
+    ].map((part) => part.boundingBox()));
+    // Their lines are higher on phones, so the gaps are from the words
+    const words = form.getByRole('group', { name: 'Examples' }).getByRole('button');
+    const [first, last] = await Promise.all(
+      [words.first(), words.last()].map((part) => part.boundingBox()));
+    const bottom = ({ y, height }) => y + height;
+    for (const { x } of [label, text, examples, sentence]) expect(x, at).toBe(heading.x);
+    expect(Math.round(label.y - bottom(intro)), at).toBe(40);
+    expect(Math.round(first.y - Math.max(bottom(text), bottom(button))), at).toBe(12);
+    expect(Math.round(sentence.y - bottom(last)), at).toBe(32);
+
+    // Together they are as wide as the panel was. On a computer they are in one line
+    const isRow = width >= 960;
+    const right = isRow ? button.x + button.width : text.x + text.width;
+    expect(right - text.x, at).toBeCloseTo(column.width, 0);
+    expect([text.height, button.height], at).toEqual([isRow ? 48 : 80, 48]);
+    expect(Math.round(isRow ? button.x - text.x - text.width : button.y - bottom(text)), at).toBe(12);
+  }
+
+  // The page it leads to keeps its panel
+  await page.goto('/give');
+  const form = page.locator('form').filter({ has: page.getByLabel('What do you have?') });
+  await expect(form).toBeVisible();
+  expect(await panelOf(form)).toEqual({
+    backgroundColor: 'rgb(39, 32, 36)', borderTopWidth: '1px', paddingTop: '20px', paddingLeft: '20px',
+  });
+});
+
 test('a sentence leads to all campaigns and to a new one', async ({ openAs }) => {
   const page = await openAs();
   const newest = page.getByRole('region', { name: 'Newest campaigns' });
@@ -521,8 +588,9 @@ test('a sentence leads to all campaigns and to a new one', async ({ openAs }) =>
     'You can also look through all campaigns or start your own campaign.');
   // Its last word is only for them
   expect((await own.getByText('campaign', { exact: true }).boundingBox()).width).toBe(1);
-  const [form, text] = await Promise.all([page.locator('.give-form'), sentence].map((part) => part.boundingBox()));
-  expect(Math.round(text.y - form.y - form.height)).toBe(16);
+  const form = page.getByRole('main').locator('form');
+  const [above, text] = await Promise.all([form, sentence].map((part) => part.boundingBox()));
+  expect(Math.round(text.y - above.y - above.height)).toBe(32);
   for (const link of [all, own]) {
     await expect(link).toHaveCSS('text-decoration-line', 'underline');
     await expect(link).toHaveCSS('color', 'rgb(35, 26, 32)');
@@ -584,52 +652,95 @@ test('both links in the sentence are easy to tap on a phone', async ({ openAs, b
   await phone.close();
 });
 
-test('the examples are quiet, and easy to tap on a phone', async ({ openAs, browser }) => {
+test('the examples are a line of text, and easy to tap on a phone', async ({ openAs, browser }) => {
   const page = await openAs();
-  await page.goto('/');
+  const sent = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push(request.url());
+  });
+  const examplesOf = (device) => device.getByRole('group', { name: 'Examples' });
+
+  for (const [colorScheme, muted, normal, line] of [
+    ['light', 'rgb(100, 87, 96)', 'rgb(35, 26, 32)', 'rgb(130, 117, 125)'],
+    ['dark', 'rgb(189, 176, 183)', 'rgb(243, 237, 240)', 'rgb(149, 135, 143)'],
+  ]) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    await expect(examplesOf(page)).toHaveText(
+      'For example: 10 blankets, 5 kilo chawal, ₹500 or a free Sunday');
+    await expect(examplesOf(page)).toHaveCSS('color', muted);
+    const all = examplesOf(page).getByRole('button');
+    await expect(all).toHaveText(['10 blankets', '5 kilo chawal', '₹500', 'a free Sunday']);
+    for (const example of await all.all()) {
+      for (const [property, value] of [
+        ['font-size', '14px'], ['font-weight', '400'], ['color', muted],
+        ['background-color', 'rgba(0, 0, 0, 0)'], ['border-top-width', '0px'],
+        ['text-decoration-line', 'underline'], ['text-decoration-style', 'solid'],
+        ['text-decoration-thickness', '1px'], ['text-decoration-color', line],
+      ]) await expect(example).toHaveCSS(property, value);
+    }
+    const second = all.nth(1);
+    await second.hover();
+    await expect(second).toHaveCSS('text-decoration-color', normal);
+    await expect(second).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await page.mouse.move(0, 0);
+    await expect(second).toHaveCSS('text-decoration-color', line);
+    await page.getByRole('button', { name: 'Find who needs it' }).press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(second).toBeFocused();
+    await expect(second).toHaveCSS('text-decoration-color', normal);
+    await expect(second).toHaveCSS('outline-width', '2px');
+  }
+
+  // Each writes a whole sentence, and sends nothing
+  const field = page.getByLabel('What do you have?');
+  for (const [name, text] of [
+    ['10 blankets', 'I have 10 blankets'],
+    ['5 kilo chawal', 'mere paas 5 kilo chawal hai'],
+    ['₹500', 'I can give ₹500'],
+    ['a free Sunday', 'I am free to help on Sunday'],
+  ]) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(field).toHaveValue(text);
+  }
+  await expect(page).toHaveURL('/');
+  expect(sent.filter((url) => url.includes('/offers'))).toEqual([]);
+
   const phone = await browser.newContext({
     baseURL: new URL(page.url()).origin, viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true,
   });
   const touched = await phone.newPage();
-
-  for (const [device, colorScheme, muted, normal, fill, line] of [
-    [page, 'light', 'rgb(100, 87, 96)', 'rgb(35, 26, 32)', 'rgb(236, 231, 234)', 'rgb(218, 210, 215)'],
-    [page, 'dark', 'rgb(189, 176, 183)', 'rgb(243, 237, 240)', 'rgb(58, 48, 54)', 'rgb(71, 60, 66)'],
-    [touched, 'light', 'rgb(100, 87, 96)', 'rgb(35, 26, 32)', 'rgb(236, 231, 234)', 'rgb(218, 210, 215)'],
-  ]) {
-    await device.emulateMedia({ colorScheme });
-    await device.goto('/');
-    const all = device.getByRole('group', { name: 'Examples' }).getByRole('button');
-    await expect(all).toHaveCount(4);
-    for (const example of await all.all()) {
-      expect((await example.boundingBox()).height).toBe(32);
-      for (const [property, value] of [
-        ['font-size', '14px'], ['font-weight', '400'], ['color', muted],
-        ['border-top-width', '1px'], ['border-top-color', line],
-      ]) await expect(example).toHaveCSS(property, value);
-    }
-    for (const act of device === touched ? ['focus'] : ['hover', 'focus']) {
-      await device.getByLabel('What do you have?').press('Tab');
-      await all.nth(1)[act]();
-      await expect(all.nth(1)).toHaveCSS('color', normal);
-      await expect(all.nth(1)).toHaveCSS('background-color', fill);
-      await device.mouse.move(0, 0);
-    }
+  for (const width of [320, 360, 390, 430, 600]) {
+    await touched.setViewportSize({ width, height: 740 });
+    await touched.goto('/');
+    await expect(examplesOf(touched)).toBeVisible();
+    const examples = await examplesOf(touched).evaluate((group) =>
+      [...group.querySelectorAll('button')].map((button) => {
+        button.scrollIntoView({ block: 'center' });
+        const { left, right, top, bottom } = button.getBoundingClientRect();
+        // From 4px before it, and 44px or more to the right
+        const [start, end] = [left - 4, Math.max(right, left + 40)];
+        const y = (top + bottom) / 2;
+        return {
+          // With its comma, or the word before it
+          lines: button.parentElement.getClientRects().length,
+          // Over 44px each way, a tap reaches this one and no other
+          isReached: [start + 1, (start + end) / 2, end - 1].every((x) =>
+            [-22, 0, 21].every((down) =>
+              document.elementFromPoint(x, y + down)?.closest('button') === button)),
+        };
+      }));
+    expect(examples, `${width}px`).toEqual(Array(4).fill({ lines: 1, isReached: true }));
   }
-
-  // Over 44px, whole pixels from -22 to 21, a tap reaches this one and no other
-  const reach = await touched.getByRole('group', { name: 'Examples' }).evaluate((group) =>
-    [...group.querySelectorAll('button')].map((button) => {
-      button.scrollIntoView({ block: 'center' });
-      const { left, right, top, bottom } = button.getBoundingClientRect();
-      return [left + 2, (left + right) / 2, right - 2].every((x) =>
-        [-22, 0, 21].every((y) =>
-          document.elementFromPoint(x, (top + bottom) / 2 + y)?.closest('button') === button));
-    }));
-  expect(reach).toEqual([true, true, true, true]);
-  await touched.getByRole('button', { name: 'I can give ₹500' }).tap();
+  await touched.getByRole('button', { name: '₹500' }).tap();
   await expect(touched.getByLabel('What do you have?')).toHaveValue('I can give ₹500');
   await phone.close();
+
+  // The page it leads to keeps its own
+  await page.goto('/give');
+  await expect(examplesOf(page).getByRole('button')).toHaveText([
+    '10 blankets and 5 school bags', 'mere paas 5 kilo chawal hai', 'I can give ₹500', 'I have time to help',
+  ]);
 });
 
 test('on a computer the campaign card starts at the top of the heading', async ({ openAs }) => {
