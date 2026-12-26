@@ -1,5 +1,5 @@
 import {
-  createCampaign, donate, DRIVE, expect, moderate, OLDEST_FIRST, openApproved, openNewcomer,
+  API, createCampaign, donate, DRIVE, expect, moderate, OLDEST_FIRST, openApproved, openNewcomer,
   test, typeButton,
 } from './helpers.js';
 
@@ -664,21 +664,152 @@ test('cards in a grid have photos of 3:2, and nothing jumps when they come', asy
   expect(next).toEqual(old);
 });
 
+test('a card shows the one need furthest from its goal, and names the others', async ({ openAs }) => {
+  const money = (amountRaised) => ({ amountNeeded: 1000, amountRaised });
+  const people = (participantCount, participantGoal) => ({ participantCount, participantGoal });
+  const item = (name, received, needed, unit) => ({ name, received, needed, unit });
+  // [what it is about, the campaign, its line, the line under the stitches]
+  const CASES = [
+    ['People are furthest',
+      { ...money(500), items: [item('Rice', 20, 50, 'kg')], ...people(1, 4) },
+      '1 of 4 joined', 'Also needs money and Rice'],
+    ['An item is furthest',
+      { ...money(500), items: [item('Rice', 20, 50, 'kg'), item('Oil', 1, 1, 'litres')], ...people(2, 4) },
+      '20 of 50 kg of Rice received', 'Also needs money and volunteers'],
+    ['Equal, so money comes first',
+      { ...money(0), items: [item('Inner tubes', 5, 50), item('Tool kits', 0, 6, 'sets')], ...people(0, 12) },
+      '₹0 of ₹1,000 raised', 'Also needs Tool kits, Inner tubes and volunteers'],
+    ['Equal, so goods come before people',
+      { ...money(1000), items: [item('Brake pads', 0, 40, 'pairs')], ...people(0, 12) },
+      '0 of 40 pairs of Brake pads received', 'Also needs volunteers'],
+    ['By the exact percentage',
+      { ...money(334), ...people(1, 3) },
+      '1 of 3 joined', 'Also needs money'],
+    ['Everything else is complete',
+      { ...money(1000), items: [item('Rice', 50, 50, 'kg')], ...people(3, 5) },
+      '3 of 5 joined'],
+    ['Only one need, without a unit',
+      { type: 'goods-donation', items: [item('Ration Packets', 25, 40)] },
+      '25 of 40 Ration Packets received'],
+    ['Several items, in pieces and in packets',
+      { type: 'goods-donation', items: [item('Soap', 4, 8, 'pieces'), item('Salt', 0, 1, 'packets')] },
+      '0 of 1 packet of Salt received', 'Also needs Soap'],
+    ['Everything is complete',
+      { ...money(1000), items: [item('Rice', 50, 50, 'kg')], ...people(5, 5), status: 'closed' },
+      '₹1,000 of ₹1,000 raised'],
+  ];
+  const campaigns = CASES.map(([title, fields], i) => ({
+    _id: `case-${i}`, slug: `case-${i}`, title, type: 'community-drive', category: 'social',
+    status: 'active', tags: [], images: [], ...fields,
+  }));
+  const page = await openAs();
+  await page.route('**/api/campaign?*', (route) =>
+    route.fulfill({
+      headers: {
+        'Access-Control-Allow-Origin': new URL(page.url()).origin,
+        'Access-Control-Allow-Credentials': 'true',
+      },
+      json: {
+        status: 'success', results: campaigns.length, total: campaigns.length, totalPages: 1,
+        data: { campaigns },
+      },
+    }));
+  await page.goto('/campaigns');
+
+  for (const [title, , line, others] of CASES) {
+    const card = cardOf(page, { title });
+    await expect(card.getByText(line, { exact: true }), title).toBeVisible();
+    await expect(card.getByRole('progressbar'), title).toHaveCount(1);
+    if (others) await expect(card.getByText(others, { exact: true }), title).toBeVisible();
+    else await expect(card.getByText(/also needs/i), title).toHaveCount(0);
+  }
+});
+
+test('a campaign that has ended doesn\'t name its other needs', async ({ openAs }) => {
+  const { creator, campaign } = await openApproved(
+    openAs, 'Early end', 'Shelves for the hall', 'community-drive', DRIVE,
+  );
+  const page = await openAs();
+  const card = cardOf(page, campaign);
+  const line = card.getByText('₹0 of ₹1,000 raised', { exact: true });
+
+  await page.goto('/campaigns');
+  await expect(line).toBeVisible();
+  await expect(card.getByText('Also needs Rice and volunteers', { exact: true })).toBeVisible();
+
+  const ended = await creator.request.patch(`${API}/campaign/${campaign.slug}/end`);
+  expect(ended.status()).toBe(200);
+  await page.reload();
+  await expect(card.getByText('Closed', { exact: true })).toBeVisible();
+  // What came in is still there, with its stitches
+  await expect(line).toBeVisible();
+  await expect(card.getByRole('progressbar')).toHaveCount(1);
+  await expect(card.getByText(/also needs/i)).toHaveCount(0);
+});
+
+test('a long line of other needs is cut off, but not for screen readers', async ({ openAs }) => {
+  const PLACE = [88.4, 27.3];
+  const names = [
+    'Water filters', 'Sleeping bags', 'Solar lamps', 'Cooking pots', 'Tarpaulins', 'First-aid boxes',
+  ];
+  const { campaign } = await openApproved(openAs, 'Long list', 'Camp above the river', 'community-drive', {
+    ...DRIVE,
+    items: names.map((name) => ({ name, needed: 10 })),
+    location: { type: 'Point', coordinates: PLACE, address: 'Upper valley' },
+  });
+  const text = `Also needs ${names.slice(0, -1).join(', ')}, ${names.at(-1)} and volunteers`;
+
+  const page = await openAs();
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ longitude: PLACE[0], latitude: PLACE[1] });
+  const card = cardOf(page, campaign);
+  const line = card.getByText('Also needs');
+  const expectCutOff = async (where) => {
+    await expect(line, where).toHaveText(text);
+    const { lines, isCut, look } = await line.evaluate((element) => ({
+      lines: element.clientHeight / parseFloat(getComputedStyle(element).lineHeight),
+      isCut: element.scrollWidth > element.clientWidth,
+      look: getComputedStyle(element).textOverflow,
+    }));
+    expect({ lines, isCut, look }, where).toEqual({ lines: 1, isCut: true, look: 'ellipsis' });
+    expect(await card.ariaSnapshot(), where).toContain(text);
+  };
+
+  await page.goto('/campaigns');
+  await expect(card).toBeVisible();
+  for (const width of [360, 768, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectCutOff(`the list at ${width}px`);
+    await expectNothingTooWide(page);
+  }
+  // The narrow row next to the map
+  await page.getByRole('button', { name: 'Near me' }).click();
+  await expect(page.getByText('1 active campaign within 25 km')).toBeVisible();
+  await expectCutOff('next to the map');
+  await expect(card.getByRole('progressbar')).toHaveCount(1);
+});
+
 test('opening a card shows the campaign at once, and nothing moves later', async ({ openAs }) => {
-  const { campaign } = await openApproved(openAs, 'Quick look', 'Swings for the park', 'community-drive', DRIVE);
+  const { campaign } = await openApproved(
+    openAs, 'Quick look', 'Swings for the park', 'community-drive', { ...DRIVE, items: undefined },
+  );
+  // The card shows the volunteers, because they are further from their goal
   const donor = await openNewcomer(openAs, 'Early donor');
   await donate(donor, campaign, 400);
+  expect((await donor.request.post(`${API}/campaign/${campaign.slug}/join`)).status()).toBe(201);
 
   const page = await openAs();
   await page.addInitScript(() => {
     window.sewn = 0;
-    document.addEventListener('animationstart', ({ animationName }) => {
-      if (animationName.startsWith('stitch-')) window.sewn += 1;
+    document.addEventListener('animationstart', ({ animationName, target }) => {
+      if (animationName.startsWith('stitch-') && target.closest('[aria-label="Places taken"]')) {
+        window.sewn += 1;
+      }
     });
   });
   const countSewn = () => page.evaluate(() => window.sewn);
 
-  // The gifts are sewn in, and the card stays where it is
+  // The places taken are sewn in, and the card stays where it is
   await page.goto('/campaigns');
   const card = cardOf(page, campaign);
   await expect(card).toBeVisible();

@@ -1,11 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
 import { CampaignCard } from '@/components/campaigns/CampaignCard';
 import { useLiveProgress } from '@/context/live';
-import { withProgress } from '@/utils/campaigns';
+import { pickNeed, withProgress } from '@/utils/campaigns';
 
 /**
- * A short card whose numbers and stitches change while somebody gives. When the
- * campaign closes, `onClosed` gets its slug.
+ * A short card whose numbers and stitches change while somebody gives. It keeps
+ * showing the same need until that is complete, although another one may be
+ * further from its goal by then. When the campaign closes, `onClosed` gets its
+ * slug.
  */
 function LiveCampaign({ campaign, onClosed }) {
   const [progress, setProgress] = useState(null);
@@ -19,7 +21,11 @@ function LiveCampaign({ campaign, onClosed }) {
     [campaign, progress],
   );
 
-  return <CampaignCard campaign={latest} isShort />;
+  const [kept, setKept] = useState();
+  const need = pickNeed(latest, kept).shown?.key;
+  if (need !== kept) setKept(need);
+
+  return <CampaignCard campaign={latest} keptNeed={need} isShort />;
 }
 
 export { LiveCampaign };

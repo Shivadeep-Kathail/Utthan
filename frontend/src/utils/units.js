@@ -16,6 +16,10 @@ export function withUnit(quantity, unit) {
   return `${quantity} ${quantity === 1 ? (ONE[unit] ?? unit) : unit}`;
 }
 
+/** 4 Blankets, 4 kg of Rice */
+export const withItem = (quantity, unit, item) =>
+  `${withUnit(quantity, unit)} ${isPieces(unit) ? '' : 'of '}${item}`;
+
 /** 4 × Blankets, 4 kg Rice */
 export const describeItem = ({ item, quantity, unit }) =>
   `${withUnit(quantity, unit)} ${isPieces(unit) ? '× ' : ''}${item}`;

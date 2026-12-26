@@ -35,9 +35,3 @@ export const listNeeds = (campaign) => NEEDS.filter((need) => asksFor(campaign, 
 /** What a new campaign of this type asks for. A drive asks for `chosen`. */
 export const getNeedsOfType = (type, chosen = []) =>
   NEEDS.filter((need) => (type === DRIVE ? chosen.includes(need) : TYPES[need] === type));
-
-const NAMES = { money: 'money', goods: 'goods', people: 'volunteers' };
-
-/** money, goods and volunteers */
-export const describeNeeds = (needs) =>
-  new Intl.ListFormat('en-GB').format(needs.map((need) => NAMES[need]));

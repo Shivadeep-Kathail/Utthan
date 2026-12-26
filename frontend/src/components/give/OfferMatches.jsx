@@ -3,8 +3,8 @@ import { Plus } from 'lucide-react';
 import { CampaignCard } from '@/components/campaigns/CampaignCard';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { formatList } from '@/utils/format';
 import { describeRows, toGiveLink } from '@/utils/give';
-import { describeNeeds } from '@/utils/needs';
 import { MAX_ITEMS } from '@/utils/offers';
 import { LARGEST_RADIUS } from '@/utils/radius';
 import { describeItem } from '@/utils/units';
@@ -109,8 +109,14 @@ function Goods({ matches, isLoading, radius, onWiden }) {
   );
 }
 
-/** What else of the offer a community drive can use. */
-const describeAlso = ({ alsoTakes }) => `Also needs ${describeNeeds(alsoTakes)}`;
+const YOURS = { money: 'money', people: 'time' };
+
+/**
+ * What else of the offer a community drive can use. The card itself says what
+ * the campaign "also needs", offered or not.
+ */
+const describeAlso = ({ alsoTakes }) =>
+  `Can also use your ${formatList(alsoTakes.map((need) => YOURS[need]))}`;
 
 /** What this campaign needs of it, and a link to its pledge form. */
 function Pledge({ campaign, items }) {

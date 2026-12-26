@@ -6,59 +6,55 @@ import { StitchTrack } from '@/components/campaigns/StitchTrack';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
 import { StatusTag } from '@/components/ui/status-tag';
 import { cn } from '@/lib/utils';
-import { CAMPAIGN_STATUS, getProgress, listNeededItems } from '@/utils/campaigns';
+import { CAMPAIGN_STATUS, pickNeed } from '@/utils/campaigns';
 import { formatCurrency, formatDistance, formatLabel, formatList } from '@/utils/format';
-import { listNeeds } from '@/utils/needs';
 import { rememberOpened } from '@/utils/openedCampaign';
 import { getTrackName } from '@/utils/ownGifts';
-import { withUnit } from '@/utils/units';
+import { withItem } from '@/utils/units';
+
+/** ₹500 of ₹1,000 raised, 20 of 50 kg of Rice received, 3 of 5 joined */
+const DESCRIPTIONS = {
+  money: ({ given, goal }) => [formatCurrency(given), `of ${formatCurrency(goal)} raised`],
+  goods: ({ given, goal, item }) => [given, `of ${withItem(goal, item.unit, item.name)} received`],
+  people: ({ given, goal }) => [given, `of ${goal} joined`],
+};
+
+const describeOther = ({ need, item }) =>
+  ({ money: 'money', people: 'volunteers' })[need] ?? item.name;
 
 /**
- * One need in a line: what came in, of how much. Of several items, the one
- * furthest from its goal is shown and the others are only named.
+ * The need furthest from its goal, with its stitches. The others that are still
+ * open are only named, so every card has one track. The campaign page has all.
+ * A closed campaign doesn't name them, because nobody can give any more.
  *
  * It never says how much is still needed, because lists don't know what others
  * have promised.
  */
-function describe(campaign, need) {
-  if (need === 'goods') {
-    const [item = campaign.items[0], ...others] = listNeededItems(campaign.items);
-    return {
-      item: item.name,
-      given: item.received ?? 0,
-      goal: item.needed,
-      rest: `of ${withUnit(item.needed, item.unit)} ${item.name} received`,
-      also: others.length > 0 && `Also needs ${formatList(others.map(({ name }) => name))}`,
-    };
-  }
-  const { done, goal } = getProgress(campaign, need);
-  if (need === 'people') return { given: done, goal, rest: `of ${goal} joined` };
-  return {
-    given: done, goal, text: formatCurrency(done), rest: `of ${formatCurrency(goal)} raised`,
-  };
-}
-
-function Need({ campaign, need }) {
-  const { item, given, goal, text = given, rest, also } = describe(campaign, need);
+function Need({ campaign, kept }) {
+  const { shown, others } = pickNeed(campaign, kept);
+  if (!shown) return null;
+  const { need, item, given, goal } = shown;
+  const [amount, rest] = DESCRIPTIONS[need](shown);
 
   return (
-    <li>
+    <div>
       <p className="mb-1.5 text-sm [overflow-wrap:anywhere] text-muted-foreground">
-        <strong className="text-foreground">{text}</strong> {rest}
+        <strong className="text-foreground">{amount}</strong> {rest}
       </p>
       <StitchTrack
-        name={getTrackName(campaign, need, item)}
+        name={getTrackName(campaign, need, item?.name)}
         need={need}
         goal={goal}
         given={given}
         isOnCard
       />
-      {also && (
-        <p className="mt-1.5 line-clamp-2 text-xs [overflow-wrap:anywhere] text-muted-foreground">
-          {also}
+      {campaign.status !== 'closed' && others.length > 0 && (
+        // Cut off only for the eye: screen readers get all of it
+        <p className="mt-1.5 truncate text-xs text-muted-foreground">
+          Also needs {formatList(others.map(describeOther))}
         </p>
       )}
-    </li>
+    </div>
   );
 }
 
@@ -70,13 +66,14 @@ function Need({ campaign, need }) {
  * - isRow:       the photo is on the left, in a narrow list next to a map. It is
  *                too small for the type, which is next to the category then
  * - isShort:     the photo is less high
+ * - keptNeed:    the key of the need to show until it is complete, see pickNeed
  * - isActive:    its marker on the map is pointed at
  * - onActivate:  gets [id] when the card is pointed at or has the focus, and []
  *                afterwards. Give it the same function every time, because
  *                other cards then don't have to be drawn again
  */
 const CampaignCard = memo(function CampaignCard({
-  campaign, children, isRow = false, isShort = false, isActive = false, onActivate,
+  campaign, children, isRow = false, isShort = false, keptNeed, isActive = false, onActivate,
 }) {
   const { _id: id, slug, type, title, distance, status, location } = campaign;
   const to = `/campaigns/${slug}`;
@@ -168,11 +165,7 @@ const CampaignCard = memo(function CampaignCard({
           )}
         </div>
 
-        <ul className="space-y-3">
-          {listNeeds(campaign).map((need) => (
-            <Need key={need} campaign={campaign} need={need} />
-          ))}
-        </ul>
+        <Need campaign={campaign} kept={keptNeed} />
 
         {children}
       </div>

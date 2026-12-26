@@ -266,9 +266,11 @@ test('drives are found by what they need, and on the map', async ({ openAs }) =>
   const card = page.getByRole('article').filter({ hasText: 'Blankets and hands' });
   await expect(card).toBeVisible();
   await expect(page.getByRole('article').filter({ hasText: 'Run through the valley' })).toHaveCount(0);
+  // One need with its stitches, and the other only by name
+  await expect(card.getByText('0 of 10 kg of Rice received')).toBeVisible();
   await expect(card.getByRole('progressbar', { name: 'Goods collected' })).toBeVisible();
-  await expect(card.getByText('0 of 2 joined')).toBeVisible();
-  await expect(card.getByRole('progressbar', { name: 'Money raised' })).toHaveCount(0);
+  await expect(card.getByRole('progressbar')).toHaveCount(1);
+  await expect(card.getByText('Also needs volunteers')).toBeVisible();
 
   await page.getByRole('button', { name: 'Near me' }).click();
   const choose = async (type) => {
@@ -302,7 +304,8 @@ test('"What can you give?" shows a drive once, with all it can use', async ({ op
 
   const card = page.getByRole('article').filter({ hasText: campaign.title });
   await expect(card).toHaveCount(1);
-  await expect(card.getByText('Also needs money and volunteers')).toBeVisible();
+  await expect(card.getByText('Also needs Rice and volunteers')).toBeVisible();
+  await expect(card.getByText('Can also use your money and time')).toBeVisible();
   for (const name of ['Fundraisers near you', 'Places to help near you']) {
     await expect(page.getByRole('region', { name }))
       .toContainText('You can already help with this in a campaign above.');
@@ -311,7 +314,7 @@ test('"What can you give?" shows a drive once, with all it can use', async ({ op
   // Without the goods, it moves to the fundraisers
   await page.getByRole('button', { name: 'Remove chawal' }).click();
   const fundraisers = page.getByRole('region', { name: 'Fundraisers near you' });
-  await expect(fundraisers.getByRole('article')).toContainText('Also needs volunteers');
+  await expect(fundraisers.getByRole('article')).toContainText('Can also use your time');
   await expect(card).toHaveCount(1);
 
   await page.getByRole('combobox', { name: 'Add something campaigns need' }).click();

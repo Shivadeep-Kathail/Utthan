@@ -15,12 +15,8 @@ export function formatNumber(value) {
   return new Intl.NumberFormat('en-IN').format(value);
 }
 
-/** Rice, Soap and 3 more */
-export function formatList(words, most = 4) {
-  const shown = words.length > most ? words.slice(0, most - 1) : words;
-  const rest = words.length - shown.length;
-  return new Intl.ListFormat('en-GB').format(rest > 0 ? [...shown, `${rest} more`] : shown);
-}
+/** Rice, Soap and Blankets */
+export const formatList = (words) => new Intl.ListFormat('en-GB').format(words);
 
 /** 3.24 → 3.2 km away */
 export function formatDistance(km) {

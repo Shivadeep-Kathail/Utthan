@@ -1,7 +1,7 @@
 /** What a campaign's status and numbers mean, shared by all pages. */
 
 import { getAmountRemaining } from '@/utils/donations';
-import { listNeeds } from '@/utils/needs';
+import { listNeeds, NEEDS } from '@/utils/needs';
 
 /** Each status with its label, and the tone of its <StatusTag>. */
 export const CAMPAIGN_STATUS = {
@@ -37,12 +37,6 @@ export function getAvailable(item) {
 
 /** Has the campaign received all it needs of this item? */
 export const isItemComplete = (item) => (item.received ?? 0) >= item.needed;
-
-/** The items that are still needed, the one furthest from its goal first. */
-export const listNeededItems = (items) =>
-  items
-    .filter((item) => !isItemComplete(item))
-    .sort((a, b) => (a.received ?? 0) / a.needed - (b.received ?? 0) / b.needed);
 
 const IS_COMPLETE = {
   money: (campaign) => getAmountRemaining(campaign) === 0,
@@ -103,6 +97,47 @@ export function getProgress(campaign, need = listNeeds(campaign)[0]) {
     goal: goal ?? 0,
     percentage: toPercentage(done ?? 0, goal ?? 0),
   };
+}
+
+/**
+ * Everything a campaign asks for, with each item on its own: { key, need, item,
+ * given, goal, isComplete }. In the order money, goods, people.
+ */
+const listParts = (campaign) =>
+  listNeeds(campaign).flatMap((need) => {
+    if (need === 'goods') {
+      return (campaign.items ?? []).map((item) => ({
+        key: `goods/${item.name}`,
+        need,
+        item,
+        given: item.received ?? 0,
+        goal: item.needed,
+        isComplete: isItemComplete(item),
+      }));
+    }
+    const { done, goal } = getProgress(campaign, need);
+    return { key: need, need, given: done, goal, isComplete: isNeedComplete(campaign, need) };
+  });
+
+/**
+ * The one need that a card shows, and the `others` that aren't complete either.
+ * It is the one furthest from its goal in percent, and of equal ones the first.
+ * When all are complete it is simply the first.
+ *
+ * `kept` is the key of the one that is shown already. It stays until it is
+ * complete, so a card that is live doesn't change its subject.
+ */
+export function pickNeed(campaign, kept) {
+  const parts = listParts(campaign);
+  // Sorting keeps the order of equal ones
+  const open = parts
+    .filter(({ isComplete }) => !isComplete)
+    .sort((a, b) => toPercentage(a.given, a.goal) - toPercentage(b.given, b.goal));
+  const shown = open.find(({ key }) => key === kept) ?? open[0] ?? parts[0];
+  const others = open
+    .filter((part) => part !== shown)
+    .sort((a, b) => NEEDS.indexOf(a.need) - NEEDS.indexOf(b.need));
+  return { shown, others };
 }
 
 const getFurthest = (campaign) =>

@@ -1,5 +1,6 @@
 import {
-  API, createCampaign, donate, DRIVE, expect, moderate, openNewcomer, test,
+  API, createCampaign, donate, DRIVE, expect, moderate, openApproved, openNewcomer, pledgeRice,
+  test,
 } from './helpers.js';
 
 // The home page. Its numbers are in journeys.spec.js, and where Back returns to
@@ -714,21 +715,45 @@ test('the campaign at the top is the furthest along, and live', async ({ openAs 
   const top = page.getByRole('region', { name: HEADING });
   const newest = page.getByRole('region', { name: 'Newest campaigns' });
   await expect(top.getByRole('article')).toContainText('Halfway to a new well');
-  await expect(top.getByText('₹500 of ₹1,000 raised')).toBeVisible();
+  // Of what it needs, the one furthest from its goal
+  await expect(top.getByText('0 of 10 kg of Rice received')).toBeVisible();
+  await expect(top.getByText('Also needs money and volunteers')).toBeVisible();
   // Never twice
   await expect(newest.getByRole('article')).toHaveCount(1);
   await expect(newest.getByRole('article')).toContainText('Nobody gave here yet');
 
   const before = await panels(page).first().boundingBox();
-  await donate(moderator, busy, 300);
-  await expect(top.getByText('₹800 of ₹1,000 raised')).toBeVisible({ timeout: 2000 });
-  await expect(top.getByRole('progressbar', { name: 'Money raised' }))
-    .toHaveAttribute('aria-valuenow', '80');
+  const { _id: pledge } = await pledgeRice(donor, busy, 3);
+  await creator.request.patch(`${API}/goods-donations/${pledge}/collect`);
+  // It stays with the rice, although nobody has joined yet
+  await expect(top.getByText('3 of 10 kg of Rice received')).toBeVisible({ timeout: 2000 });
+  await expect(top.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '30');
   expect(await panels(page).first().boundingBox()).toEqual(before);
 
   await top.getByRole('link', { name: 'Halfway to a new well' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Halfway to a new well');
-  await expect(page.getByText('₹800 raised of ₹1,000, 80%')).toBeVisible();
+  await expect(page.getByText('₹500 raised of ₹1,000, 50%')).toBeVisible();
+});
+
+test('a complete need makes room for the next one on the live card', async ({ openAs }) => {
+  const { creator, campaign } = await openApproved(
+    openAs, 'Next need', 'Rice first, then hands', 'community-drive', DRIVE,
+  );
+  const donor = await openNewcomer(openAs, 'Rice donor');
+  const page = await openAs();
+  await page.goto('/');
+  const { data } = await (await page.request.get(`${API}/campaign/${campaign.slug}`)).json();
+  await donate(donor, campaign, 100);
+  await listOnly(page, [{ ...data.campaign, amountRaised: 100 }]);
+  await page.reload();
+
+  const card = page.getByRole('region', { name: HEADING }).getByRole('article');
+  await expect(card.getByText('0 of 10 kg of Rice received')).toBeVisible();
+  const { _id: pledge } = await pledgeRice(donor, campaign, 10);
+  await creator.request.patch(`${API}/goods-donations/${pledge}/collect`);
+  await expect(card.getByText('0 of 5 joined')).toBeVisible({ timeout: 2000 });
+  await expect(card.getByText('Also needs money', { exact: true })).toBeVisible();
+  await expect(card.getByRole('progressbar')).toHaveCount(1);
 });
 
 test('when the campaign at the top closes, an open one takes its place', async ({ openAs }) => {
