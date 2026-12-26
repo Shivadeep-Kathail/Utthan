@@ -130,7 +130,7 @@ test('one visitor donates, pledges and joins on the same page', async ({ openAs 
   await expect(part(page, 'Money').getByRole('heading', { name: 'You gave ₹400' })).toBeVisible();
 
   const send = await fillPledge(page, { Rice: 4 });
-  await expect(send).toHaveAccessibleName('Pledge 4 kg Rice');
+  await expect(page.getByText('You are pledging 4 kg Rice')).toBeVisible();
   await send.click();
   await expect(part(page, 'Goods').getByText('4 kg Rice', { exact: true })).toBeVisible();
 

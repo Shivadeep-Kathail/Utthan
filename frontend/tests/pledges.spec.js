@@ -26,8 +26,8 @@ test('a pledge that is being sent can be refused, and the reason is shown', asyn
 
   const release = await hold(donor, '**/api/goods-donations/campaigns/**');
   await send.click();
-  await expect(send).toHaveAccessibleName(/^Pledge 1 × Rice ?, sending$/);
-  const back = donor.getByRole('button', { name: 'Back' });
+  await expect(send).toHaveAccessibleName(/^Confirm pledge ?, sending$/);
+  const back = donor.getByRole('button', { name: 'Change items' });
   await expect(back).toBeDisabled();
   await expect(quantityOf(donor, 'Rice')).toBeDisabled();
   await donor.keyboard.press('Escape');
@@ -58,7 +58,7 @@ test('a double click opens something and leaves it open', async ({ openAs }) => 
   await user.goto(pageOf(campaign));
   await quantityOf(user, 'Rice').fill('1');
   for (const [{ slug }, button, field] of [
-    [campaign, 'Choose pickup day', 'Pickup address'],
+    [campaign, 'Pledge goods', 'Pickup address'],
     [drive, 'Donate money', 'Amount in whole rupees'],
   ]) {
     if (slug === drive.slug) await user.goto(`/campaigns/${slug}`);

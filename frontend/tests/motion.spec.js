@@ -451,8 +451,8 @@ test('no broken lines, and nothing goes on for ever', async ({ openAs }) => {
   await fillPledge(page, { Rice: 2 });
   await check(page);
   const letGo = await hold(page, '**/api/goods-donations/campaigns/**');
-  await page.getByRole('button', { name: /^Pledge 2/ }).click();
-  await expect(page.getByRole('button', { name: /^Pledge 2/ })).toHaveAttribute('data-state', 'sending');
+  await page.getByRole('button', { name: 'Confirm pledge' }).click();
+  await expect(page.getByRole('button', { name: 'Confirm pledge' })).toHaveAttribute('data-state', 'sending');
   await check(page);
   letGo();
   await expect(page.getByRole('heading', { name: 'Your pledges' })).toBeVisible();

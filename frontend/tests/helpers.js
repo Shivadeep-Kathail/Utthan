@@ -331,10 +331,10 @@ export async function fillPledge(page, quantities, day = inDays(3)) {
   for (const [item, quantity] of Object.entries(quantities)) {
     await quantityOf(page, item).fill(String(quantity));
   }
-  await page.getByRole('button', { name: 'Choose pickup day' }).click();
+  await page.getByRole('button', { name: 'Pledge goods' }).click();
   await page.getByLabel('Pickup address').fill('12 Main Road, Nagpur');
   await (await findDay(page, day)).click();
-  return page.getByRole('button', { name: /^Pledge / });
+  return page.getByRole('button', { name: 'Confirm pledge' });
 }
 
 export { API, expect, PASSWORD };

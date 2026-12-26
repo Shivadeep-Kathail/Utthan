@@ -95,8 +95,8 @@ test('a visitor says what they have, logs in and pledges it', async ({ openAs })
 
   await card(page, 'island').getByRole('link', { name: 'Pledge 6 × Blankets, 3 kg Rice' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Winter on the island');
-  await expect(page.getByText('Log in to pledge 6 × Blankets, 3 kg Rice.')).toBeVisible();
-  await page.getByRole('button', { name: 'Log in to pledge' }).click();
+  await expect(page.getByText('You are pledging 6 × Blankets, 3 kg Rice')).toBeVisible();
+  await page.getByRole('button', { name: 'Pledge goods' }).click();
   await submitLogin(page, email);
 
   await expect(quantityOf(page, 'Blankets')).toHaveValue('6');
@@ -107,15 +107,15 @@ test('a visitor says what they have, logs in and pledges it', async ({ openAs })
   await expect(goods).toBeFocused();
 
   // Going back by mistake loses nothing
-  const next = page.getByRole('button', { name: 'Choose pickup day' });
+  const next = page.getByRole('button', { name: 'Pledge goods' });
   await next.click();
   await page.getByLabel('Pickup address').fill('Harbour Road 1');
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Change items' }).click();
   await expect(quantityOf(page, 'Blankets')).toHaveValue('6');
   await next.click();
   await expect(page.getByLabel('Pickup address')).toHaveValue('Harbour Road 1');
   await (await findDay(page, inDays(1))).click();
-  await page.getByRole('button', { name: 'Pledge 6 × Blankets, 3 kg Rice' }).click();
+  await page.getByRole('button', { name: 'Confirm pledge' }).click();
   await expect(page.getByText('Pledged 6 × Blankets, 3 kg Rice — thank you!')).toBeVisible();
 
   // Afterwards it starts empty. No more blankets are needed

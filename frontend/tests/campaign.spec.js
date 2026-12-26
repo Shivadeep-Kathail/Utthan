@@ -9,6 +9,7 @@ import {
 const pageOf = ({ slug }) => `/campaigns/${slug}`;
 const need = (page, name) => page.getByRole('region', { name, exact: true });
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+const LOGIN_FIRST = "You'll log in first, then come back here with your items still chosen.";
 const join = async (page, { slug }) =>
   expect((await page.request.post(`${API}/campaign/${slug}/join`)).status()).toBe(201);
 
@@ -333,7 +334,7 @@ test('the pledge form says what is missing, one step at a time', async ({ openAs
   const page = await openNewcomer(openAs, 'Forgetful');
   await open(page, campaign);
   const alerts = page.getByRole('alert');
-  const next = button(page, 'Choose pickup day');
+  const next = button(page, 'Pledge goods');
 
   await next.click();
   await expect(alerts).toHaveText('Choose at least one item first.');
@@ -348,7 +349,7 @@ test('the pledge form says what is missing, one step at a time', async ({ openAs
   await next.click();
   const address = page.getByLabel('Pickup address');
   await expect(address).toBeFocused();
-  const send = page.getByRole('button', { name: 'Pledge 1 packet Salt' });
+  const send = page.getByRole('button', { name: 'Confirm pledge' });
   await send.click();
   await expect(alerts).toHaveText([
     'Please enter a pickup address.', 'Please select a preferred collection date.',
@@ -366,6 +367,55 @@ test('the pledge form says what is missing, one step at a time', async ({ openAs
   await expect(page.getByRole('heading', { name: 'Your pledges' })).toBeVisible();
 });
 
+test('a pledge has a second step, and only "Confirm pledge" sends it', async ({ openAs }) => {
+  const { campaign } = await openApproved(
+    openAs, 'Knitter', 'Socks for the shelter', 'goods-donation',
+    { items: [{ name: 'Blankets', needed: 10 }, { name: 'Socks', needed: 40, unit: 'pairs' }] },
+  );
+  const page = await openNewcomer(openAs, 'Two steps');
+  await page.setViewportSize({ width: 360, height: 740 });
+  const sent = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' && request.url().includes('/goods-donations/')) sent.push(request);
+  });
+  await open(page, campaign);
+  await quantityOf(page, 'Blankets').fill('2');
+  await quantityOf(page, 'Socks').fill('15');
+  const next = button(page, 'Pledge goods');
+  await next.press('Enter');
+
+  const pickup = page.getByRole('form', { name: 'Where and when can we collect it?' });
+  const address = pickup.getByLabel('Pickup address');
+  const day = pickup.getByRole('button', { name: /^Preferred collection date/ });
+  const send = pickup.getByRole('button', { name: 'Confirm pledge' });
+  await expect(pickup.getByRole('heading', { level: 4 })).toHaveText('Where and when can we collect it?');
+  await expect(address).toBeFocused();
+  await expect(pickup.getByText('You will be contacted for collection.')).toBeVisible();
+  await expect(next).toHaveCount(0);
+  await address.fill('12 Main Road, Nagpur');
+  await (await findDay(page, inDays(2))).click();
+  const chosenDay = await day.textContent();
+
+  // Back to the items, and everything is kept
+  await pickup.getByRole('button', { name: 'Change items' }).press('Enter');
+  await expect(pickup).toHaveCount(0);
+  await expect(next).toBeFocused();
+  await expect(quantityOf(page, 'Socks')).toHaveValue('15');
+  await quantityOf(page, 'Blankets').fill('3');
+  await next.press('Enter');
+  await expect(address).toHaveValue('12 Main Road, Nagpur');
+  await expect(day).toHaveText(chosenDay);
+
+  // What it is about is on the screen together with the button
+  await send.scrollIntoViewIfNeeded();
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('You are pledging 3 × Blankets, 15 pairs Socks')).toBeInViewport({ ratio: 1 });
+  expect(sent).toHaveLength(0);
+  await send.press('Enter');
+  await expect(page.getByText('Pledged 3 × Blankets, 15 pairs Socks — thank you!')).toBeVisible();
+  expect(sent).toHaveLength(1);
+});
+
 test('the pickup day can be chosen with the keyboard, on a small phone', async ({ openAs }) => {
   const { campaign } = await openApproved(openAs, 'Typist', 'Rice for the typists', 'goods-donation');
   const page = await openNewcomer(openAs, 'Keyboard only');
@@ -374,7 +424,7 @@ test('the pickup day can be chosen with the keyboard, on a small phone', async (
   await quantityOf(page, 'Rice').focus();
   await page.keyboard.press('ArrowUp');
   await expect(quantityOf(page, 'Rice')).toHaveValue('1');
-  await button(page, 'Choose pickup day').press('Enter');
+  await button(page, 'Pledge goods').press('Enter');
   await expect(page.getByLabel('Pickup address')).toBeFocused();
   await page.keyboard.type('12 Main Road, Nagpur');
   await page.keyboard.press('Tab');
@@ -406,7 +456,7 @@ test('the pickup day can be chosen with the keyboard, on a small phone', async (
       weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
     }).replace(/^(\w+) /, '$1, '),
   );
-  await button(page, 'Pledge 1 × Rice').press('Enter');
+  await button(page, 'Confirm pledge').press('Enter');
   await expect(page.getByText('Pledged 1 × Rice — thank you!')).toBeVisible();
 });
 
@@ -461,6 +511,41 @@ test('all promised, and only the two of them can act on it', async ({ openAs }) 
   await expect(creator.getByText('1 to collect, 0 collected, 1 in all')).toBeVisible();
 });
 
+test('without a login, wrong quantities are found before it', async ({ openAs }) => {
+  const { campaign } = await openApproved(
+    openAs, 'Porter', 'Rice for the porters', 'goods-donation',
+    { items: [{ name: 'Rice', needed: 10 }, { name: 'Salt', needed: 5, unit: 'packets' }] },
+  );
+  const page = await openAs();
+  // The same as for somebody who is logged in
+  for (const visitor of [await openNewcomer(openAs, 'Inside already'), page]) {
+    const alerts = visitor.getByRole('alert');
+    await open(visitor, campaign);
+    await button(visitor, 'Pledge goods').click();
+    await expect(alerts).toHaveText('Choose at least one item first.');
+    await expect(quantityOf(visitor, 'Rice')).toBeFocused();
+    await expect(visitor.getByText(LOGIN_FIRST)).toHaveCount(0);
+
+    await quantityOf(visitor, 'Salt').fill('6');
+    await button(visitor, 'Pledge goods').click();
+    // At the item and beside the button
+    await expect(alerts).toHaveText(Array(2).fill('Only 5 packets Salt still needed.'));
+    await expect(quantityOf(visitor, 'Salt')).toBeFocused();
+    await expect(visitor).toHaveURL(new RegExp(`${pageOf(campaign)}$`));
+    await expect(visitor.getByLabel('Pickup address')).toHaveCount(0);
+  }
+
+  // Corrected, it goes on to the login, and back with the right quantity
+  await quantityOf(page, 'Salt').fill('5');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText(LOGIN_FIRST)).toBeVisible();
+  await button(page, 'Pledge goods').click();
+  await expect(page).toHaveURL('/login');
+  await submitLogin(page, 'user@example.com');
+  await expect(quantityOf(page, 'Salt')).toHaveValue('5');
+  await expect(page).toHaveURL(new RegExp(`${pageOf(campaign)}$`));
+});
+
 test('without a login, what was chosen comes back after it', async ({ openAs }) => {
   const { campaign } = await openApproved(
     openAs, 'Gatekeeper', 'Rice for the gatehouse', 'community-drive', DRIVE,
@@ -471,8 +556,8 @@ test('without a login, what was chosen comes back after it', async ({ openAs }) 
   await expect(page.getByText('You, chosen')).toBeHidden();
   await quantityOf(page, 'Rice').fill('3');
   await expect(page.getByText('You, chosen')).toBeVisible();
-  await expect(page.getByText('Log in to pledge 3 kg Rice. You will come back here.')).toBeVisible();
-  await button(page, 'Log in to pledge').click();
+  await expect(page.getByText(LOGIN_FIRST)).toBeVisible();
+  await button(page, 'Pledge goods').click();
   await submitLogin(page, 'user@example.com');
   await expect(quantityOf(page, 'Rice')).toHaveValue('3');
   await expect(page).toHaveURL(new RegExp(`${pageOf(campaign)}$`));

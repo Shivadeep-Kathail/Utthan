@@ -17,7 +17,8 @@ const NO_ERRORS = { items: '', address: '', date: '', server: '' };
  *   getItemError      why this quantity of an item can't be pledged, or ''
  *   chosen            the items with a quantity, as { item, quantity, unit }
  *   step              'items', then 'pickup' for the address and the day
- *   goToPickup        the next step. Returns whether it could go there
+ *   checkChosen       says what is wrong with the items. Returns whether they are fine
+ *   goToPickup        the next step, once they are
  *   goBack
  *   address, date     with setAddress and setDate
  *   first, last       the days that can be chosen
@@ -81,10 +82,9 @@ export function usePledge({ campaign, gift, onPledged }) {
     return '';
   };
 
-  const goToPickup = () => {
+  const checkChosen = () => {
     const problem = checkItems();
     setErrors({ ...NO_ERRORS, items: problem });
-    if (!problem) setStep('pickup');
     return !problem;
   };
 
@@ -133,7 +133,7 @@ export function usePledge({ campaign, gift, onPledged }) {
 
   return {
     quantities, setQuantity, setQuantities, getItemError, chosen,
-    step, goToPickup, goBack: () => setStep('items'),
+    step, checkChosen, goToPickup: () => setStep('pickup'), goBack: () => setStep('items'),
     address, setAddress: (value) => { setAddress(value); clearError('address'); },
     date, setDate: (value) => { setDate(value); clearError('date'); },
     first, last, errors, pledge,

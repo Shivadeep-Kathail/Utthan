@@ -52,7 +52,7 @@ test('a creator chooses units, and everyone sees them', async ({ openAs }) => {
   // 4 kg and 2 blankets are not 6 of anything
   await expect(donor.getByText('0 of 2 items complete')).toBeVisible();
   const send = await fillPledge(donor, { Blankets: 2 });
-  await expect(send).toHaveAccessibleName('Pledge 4 kg Rice, 2 × Blankets');
+  await expect(donor.getByText('You are pledging 4 kg Rice, 2 × Blankets')).toBeVisible();
   await send.click();
   await expect(donor.getByText('Pledged 4 kg Rice, 2 × Blankets — thank you!')).toBeVisible();
   await expect(donor.getByText('4 kg Rice, 2 × Blankets', { exact: true })).toBeVisible();

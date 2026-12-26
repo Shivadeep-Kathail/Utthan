@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useGift } from '@/hooks/useGift';
 import { useHeld } from '@/hooks/useHeld';
@@ -9,7 +9,7 @@ import {
   canStillGive, getAvailable, getProgress, isItemComplete, isNeedComplete, roundPercentage,
 } from '@/utils/campaigns';
 import { listItems } from '@/utils/donations';
-import { describeRows, readGive, toGiveLink } from '@/utils/give';
+import { readGive, toGiveLink } from '@/utils/give';
 import { getTrackName } from '@/utils/ownGifts';
 import { describeTotal, getCommonUnit, withUnit } from '@/utils/units';
 import { LiveNote } from '@/components/campaigns/LiveNote';
@@ -58,8 +58,8 @@ function describeGoods(campaign) {
  * pledges.
  *
  * A link with ?give= (see utils/give.js) comes with the quantities already
- * chosen. Without a login, "Log in to pledge" makes such a link, so they are
- * still there afterwards.
+ * chosen. Without a login, "Pledge goods" makes such a link for after it, so
+ * they are still there.
  *
  * Its properties are those of MoneyNeed.
  */
@@ -317,24 +317,12 @@ function ItemRow({
 function PledgeForm({ campaign, pledge, gift, canGive, thanksRef }) {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const { chosen, step, errors } = pledge;
   const isBusy = gift.state !== 'idle';
   const id = useId();
   const box = useRef(null);
   const next = useRef(null);
   const list = useHeld(listItems(chosen), isBusy);
-  const label = useHeld(
-    chosen.length > 2
-      ? describeTotal(
-          getCommonUnit(chosen)
-            ? chosen.reduce((total, { quantity }) => total + quantity, 0)
-            : chosen.length,
-          chosen,
-        )
-      : listItems(chosen),
-    isBusy,
-  );
 
   // After what is wrong, or the next step, is on the screen
   const focus = (find) =>
@@ -346,15 +334,14 @@ function PledgeForm({ campaign, pledge, gift, canGive, thanksRef }) {
       goods?.querySelector('[data-slot="quantity-field"] input'));
 
   const handleNext = () => {
-    if (!isAuthenticated) {
-      const from = chosen.length > 0
-        ? toGiveLink(campaign.slug, chosen.map(({ item, quantity }) => ({ name: item, quantity })))
-        : location;
-      navigate('/login', { state: { from } });
-    } else if (pledge.goToPickup()) {
+    if (!pledge.checkChosen()) {
+      focusQuantity();
+    } else if (isAuthenticated) {
+      pledge.goToPickup();
       focusField('address');
     } else {
-      focusQuantity();
+      const items = chosen.map(({ item, quantity }) => ({ name: item, quantity }));
+      navigate('/login', { state: { from: toGiveLink(campaign.slug, items) } });
     }
   };
 
@@ -385,18 +372,26 @@ function PledgeForm({ campaign, pledge, gift, canGive, thanksRef }) {
         </div>
         {step === 'items' && canGive && (
           <Button ref={next} className="w-full sm:w-auto" onClick={handleNext}>
-            {isAuthenticated ? 'Choose pickup day' : 'Log in to pledge'}
+            Pledge goods
           </Button>
         )}
       </div>
       {!isAuthenticated && chosen.length > 0 && (
         <p className="bg-background pb-3 text-sm text-muted-foreground">
-          Log in to pledge {describeRows(chosen)}. You will come back here.
+          You'll log in first, then come back here with your items still chosen.
         </p>
       )}
 
       {step === 'pickup' && (
-        <form onSubmit={handleSubmit} noValidate className={cn(PANEL, PANEL_OPENS)}>
+        <form
+          aria-labelledby={`${id}-pickup`}
+          onSubmit={handleSubmit}
+          noValidate
+          className={cn(PANEL, PANEL_OPENS)}
+        >
+          <h4 id={`${id}-pickup`} className="mb-3 text-base font-semibold">
+            Where and when can we collect it?
+          </h4>
           <div className="grid items-start gap-4 sm:grid-cols-[1.4fr_1fr]">
             <div className="min-w-0">
               <label htmlFor={`${id}-address`} className="mb-1 block text-sm font-semibold">
@@ -439,23 +434,19 @@ function PledgeForm({ campaign, pledge, gift, canGive, thanksRef }) {
             You will be contacted for collection.
           </p>
           <FieldError className="mt-3">{errors.server}</FieldError>
-          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button
-              variant="outline"
+              variant="ghost"
               disabled={isBusy}
               onClick={() => {
                 pledge.goBack();
                 focus(() => next.current);
               }}
             >
-              Back
+              Change items
             </Button>
-            <Button
-              type="submit"
-              state={gift.state}
-              className="h-auto min-h-11 max-w-full shrink py-2 whitespace-normal [overflow-wrap:anywhere]"
-            >
-              Pledge {label}
+            <Button type="submit" state={gift.state}>
+              Confirm pledge
             </Button>
           </div>
         </form>

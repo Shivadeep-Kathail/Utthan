@@ -148,7 +148,7 @@ test('a long word stays inside the dialogs', async ({ openAs }) => {
     await expectFits(donor);
   }
   await quantityOf(donor, LONG_NAME).fill('2');
-  await donor.getByRole('button', { name: 'Choose pickup day' }).click();
+  await donor.getByRole('button', { name: 'Pledge goods' }).click();
   await donor.getByLabel(/address/i).fill(LINK);
   for (const width of WIDTHS) {
     await donor.setViewportSize({ width, height: 800 });

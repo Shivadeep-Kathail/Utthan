@@ -12,7 +12,8 @@ import { Spinner } from "@/components/ui/spinner"
  * - default:     berry, the main action. At most one next to another
  * - outline:     every other action
  * - secondary:   quiet filled button, for example inside a tinted area
- * - ghost:       icons and actions that repeat in a list
+ * - ghost:       icons, actions that repeat in a list, and the way back next to
+ *                a main action
  * - strong:      the last step of something serious that isn't a deletion,
  *                such as cancelling a pledge
  * - destructive: only the last step before something is deleted for good. The

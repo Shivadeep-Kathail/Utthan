@@ -132,7 +132,7 @@ test('pledge goods and have them collected', async ({ openAs }) => {
   await openCampaign(donor, 'Rice for the kitchen');
 
   const send = await fillPledge(donor, { Rice: 4 });
-  await expect(send).toHaveAccessibleName('Pledge 4 × Rice');
+  await expect(donor.getByText('You are pledging 4 × Rice')).toBeVisible();
   await send.click();
   await expect(donor.getByText('Pledged 4 × Rice')).toBeVisible();
 
