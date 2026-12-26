@@ -352,7 +352,7 @@ AI_VISITOR_LIMIT=
 AI_RATE_LIMIT_MAX=
 ```
 
-> Google doesn't offer Gemini's free plan to every project. If yours is refused, the log says so, and the key needs billing. On the free plan, Google may use what is sent to improve its products, and people may read it. Campaign texts are written to be published, and the forms say where a text goes and ask people to leave out names, phone numbers and addresses. Anything private needs the paid plan.
+> Google doesn't offer Gemini's free plan to every project. If yours is refused, the log says so, and the key needs billing. On the free plan, Google may use what is sent to improve its products, and people may read it. Campaign texts are written to be published, and the button for suggestions says where they go. "What can you give?" says that an AI reads the text, and asks people to leave out names and phone numbers. Anything private needs the paid plan.
 
 ### 3. Frontend
 

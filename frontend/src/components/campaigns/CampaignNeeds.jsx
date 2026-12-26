@@ -29,14 +29,15 @@ function CampaignNeeds({
 
   const needs = listNeeds(campaign);
   const hasGoods = asksFor(campaign, 'goods');
-  // Only what can appear on this page. Without a login goods can be chosen
+  // Only what can appear on this page. Without a login goods can be chosen, and
+  // an amount when a link opened the panel
   const kinds = [
     'given',
     hasGoods && 'promised',
     isVisitor && 'mine',
     'needed',
     // The last one, because it comes and goes
-    canTakePart && (isAuthenticated || hasGoods) && 'selected',
+    canTakePart && (isAuthenticated || hasGoods || isAmountChosen) && 'selected',
   ].filter(Boolean);
 
   return (

@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
  * have the full width under the rest.
  *
  * - title:     its name, a heading of `level` 3 or 4
+ * - titleRef:  lets the heading get the focus, for a link that leads to it
  * - facts:     what came in
  * - headline:  what matters most now, such as "12 to go"
  * - after:     what that will be after your gift. '' keeps its line free, so
@@ -14,7 +15,9 @@ import { cn } from '@/lib/utils';
  * - track:     a <StitchTrack>
  * - children:  the button or the quantity field
  */
-function NeedRow({ title, titleId, level = 3, facts, headline, after, track, children }) {
+function NeedRow({
+  title, titleId, titleRef, level = 3, facts, headline, after, track, children,
+}) {
   const Heading = `h${level}`;
   const isMain = level === 3;
   const canChange = after !== undefined;
@@ -23,8 +26,10 @@ function NeedRow({ title, titleId, level = 3, facts, headline, after, track, chi
     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 py-4 min-[960px]:grid-cols-[15.5rem_minmax(0,1fr)_12rem] min-[960px]:grid-rows-[auto_1fr] min-[960px]:gap-x-8 min-[960px]:gap-y-0">
       <div className="min-w-0">
         <Heading
+          ref={titleRef}
           id={titleId}
-          className={cn('font-semibold', isMain ? 'text-lg' : 'text-base')}
+          tabIndex={titleRef && -1}
+          className={cn('w-fit max-w-full scroll-mt-20 rounded-sm font-semibold', isMain ? 'text-lg' : 'text-base')}
         >
           {title}
         </Heading>

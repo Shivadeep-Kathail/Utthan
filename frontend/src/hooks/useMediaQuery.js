@@ -17,3 +17,9 @@ export function useMediaQuery(query) {
  * 60rem are 960px, or more with a larger text size in the browser's settings.
  */
 export const WIDE = '(min-width: 60rem)';
+
+/**
+ * Whether there is a mouse to point with. After a tap, browsers act as if one
+ * was still at that place, also when the page scrolls something else there.
+ */
+export const CAN_HOVER = '(hover: hover)';

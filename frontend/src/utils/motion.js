@@ -6,6 +6,19 @@ export const prefersLessMotion = () =>
 
 export const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
+/**
+ * Outlines a field for a moment, when something was written into it from
+ * somewhere else. It looks like the focus outline, in the text colour.
+ */
+export function outlineBriefly(field) {
+  if (prefersLessMotion()) return;
+  const outline = { outline: '2px solid var(--foreground)', outlineOffset: '2px' };
+  field.animate(
+    [outline, { ...outline, offset: 0.75 }, { ...outline, outlineColor: 'transparent' }],
+    600,
+  );
+}
+
 /** How long a dialog needs to fade out, so that what is behind it can be seen. */
 export const waitForDialog = () => wait(prefersLessMotion() ? 0 : 250);
 

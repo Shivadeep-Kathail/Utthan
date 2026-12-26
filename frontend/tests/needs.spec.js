@@ -319,7 +319,7 @@ test('"What can you give?" shows a drive once, with all it can use', async ({ op
 
   await page.getByRole('combobox', { name: 'Add something campaigns need' }).click();
   await page.getByRole('option', { name: 'Rice' }).click();
-  await page.getByLabel('Quantity of Rice').fill('3');
+  await quantityOf(page, 'Rice').fill('3');
   await page.getByRole('combobox', { name: 'Unit of Rice' }).click();
   await page.getByRole('option', { name: 'kg' }).click();
   await card.getByRole('link', { name: 'Pledge 3 kg Rice' }).click();

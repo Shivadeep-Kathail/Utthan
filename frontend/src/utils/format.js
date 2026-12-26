@@ -18,6 +18,13 @@ export function formatNumber(value) {
 /** Rice, Soap and Blankets */
 export const formatList = (words) => new Intl.ListFormat('en-GB').format(words);
 
+/** Rice, Soap or Blankets */
+export const formatChoice = (words) =>
+  new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(words);
+
+/** brake pads → Brake pads */
+export const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** 3.24 → 3.2 km away */
 export function formatDistance(km) {
   if (km < 1) return 'Less than 1 km away';

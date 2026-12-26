@@ -16,7 +16,8 @@ const round = (degrees) => Math.round(degrees * 1000) / 1000;
 /**
  * The place to search around.
  *
- *   place   { lng, lat, name }, or null when there is none yet
+ *   place   { lng, lat, name }, or null when there is none yet. A place that was
+ *           searched for also has a `city`, which is shorter
  *   status  'idle', 'locating', 'refused' (by the visitor or their browser) or
  *           'unavailable' (the device doesn't know where it is)
  *   locate  ask the browser where the visitor is. Only call this after a click
@@ -31,6 +32,7 @@ export function usePlace() {
     lastRequest.current += 1; // an answer still on its way is no longer wanted
     remembered = next && {
       name: next.name,
+      city: next.city,
       lng: round(next.lng),
       lat: round(next.lat),
     };

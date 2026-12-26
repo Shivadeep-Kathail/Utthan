@@ -4,6 +4,7 @@ import { IndianRupee } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useDonation } from '@/hooks/useDonation';
 import { useGift } from '@/hooks/useGift';
+import { goTo, useGiftLink } from '@/hooks/useGiftLink';
 import { useHeld } from '@/hooks/useHeld';
 import { useLostFocus } from '@/hooks/useLostFocus';
 import {
@@ -11,6 +12,7 @@ import {
 } from '@/utils/campaigns';
 import { getAmountRemaining } from '@/utils/donations';
 import { formatCurrency } from '@/utils/format';
+import { readDonate, toDonateLink } from '@/utils/give';
 import { getTrackName } from '@/utils/ownGifts';
 import { DonateDialog } from '@/components/campaigns/DonateDialog';
 import { LiveNote } from '@/components/campaigns/LiveNote';
@@ -30,6 +32,10 @@ const PRESETS = [100, 500, 1000, 5000];
  * amount, and then Razorpay's window. What happens in which order is in
  * useDonation.
  *
+ * A link with ?donate= (see utils/give.js) comes with the panel open and the
+ * amount filled in, also without a login. Then the button leads to the login,
+ * and with such a link back here.
+ *
  * - canTakePart:  whether this visitor may give at all. Their own campaign, or
  *                 one that has ended, only shows how far it is
  * - isOnly:       nothing else is asked for, so the panel is open from the start
@@ -45,6 +51,7 @@ function MoneyNeed({
   const location = useLocation();
   const { isAuthenticated } = useAuth();
   const titleId = useId();
+  const title = useRef(null);
   const button = useRef(null);
   const thanks = useRef(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -65,7 +72,7 @@ function MoneyNeed({
   const isComplete = isNeedComplete(campaign, 'money') && !gift.isFilling;
   const canGive = canTakePart && (canStillGive(campaign, 'money') || gift.isFilling);
   const isAlwaysOpen = isOnly && isAuthenticated;
-  const isFormShown = canGive && (isAlwaysOpen || (isOpen && isAuthenticated));
+  const isFormShown = canGive && (isAlwaysOpen || isOpen);
 
   const isValid = donation.amount !== '' && !donation.amountError;
   const selected =
@@ -74,10 +81,16 @@ function MoneyNeed({
   const isChosen = selected > 0;
   useEffect(() => { onChoice(isChosen); }, [onChoice, isChosen]);
 
+  useGiftLink('donate', canGive, (params) => {
+    setIsOpen(true);
+    donation.setAmount(readDonate(params));
+    goTo(title);
+  });
+
   const toggle = (event) => {
     // The second click of a double click would close it again
     if (event.detail > 1) return;
-    if (!isAuthenticated) {
+    if (!isAuthenticated && !isOpen) {
       navigate('/login', { state: { from: location } });
       return;
     }
@@ -103,6 +116,7 @@ function MoneyNeed({
       <NeedRow
         title="Money"
         titleId={titleId}
+        titleRef={title}
         facts={facts()}
         headline={headline()}
         after={
@@ -132,7 +146,7 @@ function MoneyNeed({
         {canGive && !isAlwaysOpen && (
           <Button
             variant={isFormShown ? 'outline' : 'default'}
-            aria-expanded={isAuthenticated ? isFormShown : undefined}
+            aria-expanded={isAuthenticated || isOpen ? isFormShown : undefined}
             onClick={toggle}
             disabled={gift.state !== 'idle'}
           >
@@ -150,6 +164,8 @@ function MoneyNeed({
               goal={goal}
               givenSoFar={myGifts.amount}
               gift={gift}
+              onLogin={isAuthenticated ? undefined : (amount) =>
+                navigate('/login', { state: { from: toDonateLink(campaign.slug, amount) } })}
               buttonRef={button}
               thanksRef={thanks}
             />
@@ -175,11 +191,13 @@ function MoneyNeed({
  *
  * - remaining:  what the row above says, also while something is sent
  * - givenSoFar: by this visitor
+ * - onLogin:    only without a login. Gets the amount, instead of a payment
  */
 function DonateForm({
-  donation, remaining, goal, givenSoFar, gift, buttonRef, thanksRef,
+  donation, remaining, goal, givenSoFar, gift, onLogin, buttonRef, thanksRef,
 }) {
-  const { amount, setAmount, amountError, error, prepare, donate } = donation;
+  const { amount, setAmount, amountError, error, donate } = donation;
+  const prepare = () => { if (!onLogin) donation.prepare(); };
   const { state, thanks } = gift;
   const id = useId();
   const field = useRef(null);
@@ -202,6 +220,8 @@ function DonateForm({
     if (amountError) {
       setIsChecked(true);
       field.current.focus();
+    } else if (onLogin) {
+      onLogin(amount);
     } else {
       donate();
     }
@@ -209,6 +229,9 @@ function DonateForm({
 
   const hint = () => {
     if (problem || error || thanks) return null;
+    if (!amountError && onLogin) {
+      return "You'll log in first, then come back here with the amount still filled in.";
+    }
     if (!amountError) {
       const total = givenSoFar + Number(amount);
       return `You will have given ${formatCurrency(total)}, ${describeShare(total, goal)}.`;

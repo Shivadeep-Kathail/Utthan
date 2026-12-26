@@ -1,4 +1,4 @@
-/** Links that open a campaign with the items to pledge already filled in. */
+/** Links that open a campaign with the items or the money already filled in. */
 
 import { getAvailable } from '@/utils/campaigns';
 import { describeItem } from '@/utils/units';
@@ -34,6 +34,19 @@ export function readGive(params, campaign) {
     });
   }
   return rows;
+}
+
+/** /campaigns/new-roof?donate=500. Without an amount, "donate=" */
+export const toDonateLink = (slug, amount) =>
+  `/campaigns/${slug}?${new URLSearchParams({ donate: amount || '' })}`;
+
+/**
+ * The amount in the page's address as text for the money field, or ''. How much
+ * the campaign still needs is checked there, as when somebody types it.
+ */
+export function readDonate(params) {
+  const amount = Number(params.get('donate'));
+  return Number.isSafeInteger(amount) && amount > 0 ? String(amount) : '';
 }
 
 /** 10 × Blankets, Rice — without the quantity when it isn't known */

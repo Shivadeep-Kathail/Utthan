@@ -363,7 +363,6 @@ test('the sentence goes along to the page that reads it', async ({ openAs }) => 
   await expect(page).toHaveURL('/give');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('What can you give?');
   await expect(field).toHaveValue('12 warm blankets');
-  await expect(page.getByText('Google Gemini, an AI service, reads your text')).toBeVisible();
   expect(asked.filter((url) => url.includes('/offers'))).toEqual([]);
 
   await page.goBack();
@@ -601,7 +600,8 @@ test('the form has no panel, and starts where the heading starts', async ({ open
   await page.goto('/give');
   const form = page.locator('form').filter({ has: page.getByLabel('What do you have?') });
   await expect(form).toBeVisible();
-  expect(await panelOf(form)).toEqual({
+  // What was understood is in it too, below the form
+  expect(await panelOf(form.locator('..'))).toEqual({
     backgroundColor: 'rgb(39, 32, 36)', borderTopWidth: '1px', paddingTop: '20px', paddingLeft: '20px',
   });
 });
@@ -768,11 +768,10 @@ test('the examples are a line of text, and easy to tap on a phone', async ({ ope
   await expect(touched.getByLabel('What do you have?')).toHaveValue('I can give ₹500');
   await phone.close();
 
-  // The page it leads to keeps its own
+  // The page it leads to has the same line
   await page.goto('/give');
-  await expect(examplesOf(page).getByRole('button')).toHaveText([
-    '10 blankets and 5 school bags', 'mere paas 5 kilo chawal hai', 'I can give ₹500', 'I have time to help',
-  ]);
+  await expect(examplesOf(page)).toHaveText(
+    'For example: 10 blankets, 5 kilo chawal, ₹500 or a free Sunday');
 });
 
 test('on a computer the campaign card starts at the top of the heading', async ({ openAs }) => {

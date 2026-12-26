@@ -13,8 +13,8 @@ import { CampaignNeeds } from '@/components/campaigns/CampaignNeeds';
 import { CampaignNotice } from '@/components/campaigns/CampaignNotice';
 import { CampaignPhotos } from '@/components/campaigns/CampaignPhotos';
 import { CampaignPledges } from '@/components/campaigns/CampaignPledges';
-import { HelpButton } from '@/components/campaigns/HelpButton';
 import { PageError } from '@/components/feedback/PageError';
+import { JumpButton } from '@/components/layout/JumpButton';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /** Starts afresh for every campaign, so nothing of the last one stays. */
@@ -102,7 +102,11 @@ function CampaignDetail({ slug }) {
       )}
 
       {campaign.images?.length > 0 && <CampaignPhotos campaign={campaign} />}
-      {canHelp && <HelpButton section={needs} heading={needsHeading} />}
+      {canHelp && (
+        <JumpButton section={needs} target={needsHeading} className="md:hidden">
+          Ways to help
+        </JumpButton>
+      )}
     </Page>
   );
 }

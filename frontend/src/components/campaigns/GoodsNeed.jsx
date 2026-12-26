@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useGift } from '@/hooks/useGift';
+import { goTo, useGiftLink } from '@/hooks/useGiftLink';
 import { useHeld } from '@/hooks/useHeld';
 import { useLostFocus } from '@/hooks/useLostFocus';
 import { usePledge } from '@/hooks/usePledge';
@@ -82,7 +83,14 @@ function GoodsNeed({
   const isComplete = isNeedComplete(campaign, 'goods');
   // What was chosen stays, also when someone else was faster
   const canGive = canTakePart && (isOpen || chosen.length > 0 || isBusy);
-  useGiveLink({ campaign, canGive, pledge, title });
+  useGiftLink('give', canGive, (params) => {
+    const rows = readGive(params, campaign);
+    if (rows.length === 0) return;
+    pledge.setQuantities(
+      Object.fromEntries(rows.map(({ item, quantity }) => [item, Number(quantity)])),
+    );
+    goTo(title);
+  });
   useLostFocus(thanks, step === 'items');
   const isChosen = canGive && chosen.length > 0;
   useEffect(() => { onChoice(isChosen); }, [onChoice, isChosen]);
@@ -149,35 +157,6 @@ function GoodsNeed({
       )}
     </section>
   );
-}
-
-/** Fills in the items of a ?give= link, once, and goes to them. */
-function useGiveLink({ campaign, canGive, pledge, title }) {
-  const { isAuthenticated } = useAuth();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const link = searchParams.getAll('give').join('&');
-  const [filledIn, setFilledIn] = useState('');
-
-  useEffect(() => {
-    if (!link) return;
-    if (canGive && link !== filledIn) {
-      const rows = readGive(searchParams, campaign);
-      setFilledIn(link);
-      if (rows.length > 0) {
-        pledge.setQuantities(
-          Object.fromEntries(rows.map(({ item, quantity }) => [item, Number(quantity)])),
-        );
-        title.current.scrollIntoView();
-        title.current.focus({ preventScroll: true });
-      }
-    }
-    // Used up, so that a reload or Back doesn't fill it in again. It stays for
-    // visitors who still have to log in
-    if (!isAuthenticated) return;
-    const others = new URLSearchParams(searchParams);
-    others.delete('give');
-    setSearchParams(others, { replace: true, preventScrollReset: true });
-  }, [link, filledIn, canGive, isAuthenticated, campaign, pledge, searchParams, setSearchParams, title]);
 }
 
 /**

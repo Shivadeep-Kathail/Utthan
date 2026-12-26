@@ -23,7 +23,11 @@ function ToggleGroup({
   );
 }
 
-/** The chosen one has the neutral fill and a 2px border in the text colour. */
+/**
+ * The chosen one has the neutral fill and a 2px border in the text colour. The
+ * width stays the same. Without a group it is on or off by itself, with
+ * `pressed` and `onPressedChange`.
+ */
 function ToggleItem({
   className,
   ...props

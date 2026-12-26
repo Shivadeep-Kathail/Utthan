@@ -97,7 +97,7 @@ for (const { theme, berry, hover, control } of THEMES) {
   test(`controls and the focus outline are clear to see, ${theme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto('/give');
-    const secondary = page.getByRole('button', { name: 'Use my location' });
+    const secondary = page.getByRole('banner').getByRole('link', { name: 'Sign up' });
     for (const each of [secondary, page.getByRole('textbox').first()]) {
       await expect(each).toHaveCSS('border-top-color', toCss(control));
       await expect(each).toHaveCSS('border-top-width', /^1(\.5)?px$/); // 1px on some screens

@@ -12,16 +12,18 @@ const MIN_LENGTH = 3;
  *
  * Props:
  *   id, label    — of the text field
+ *   isCompact    — only the field, with the button as an icon in it. The label
+ *                  is still there for screen readers
  *   initialText  — what the field contains at first
  *   fallback     — what to do instead when the search doesn't work
  *   invalid, describedBy — mark the field when the form has an error for it
- *   onSelect     — called with the chosen { address, lng, lat }
+ *   onSelect     — called with the chosen { address, city, lng, lat }
  *   onTextChange — called with the text while somebody types, for a form that
  *                  also accepts an address that wasn't found (optional)
  */
 function AddressSearch({
-  id, label, initialText = '', fallback = 'Please try again later.', invalid, describedBy, onSelect,
-  onTextChange,
+  id, label, isCompact = false, initialText = '', fallback = 'Please try again later.', invalid,
+  describedBy, onSelect, onTextChange,
 }) {
   const [text, setText] = useState(initialText);
   const [places, setPlaces] = useState([]);
@@ -84,13 +86,13 @@ function AddressSearch({
 
   return (
     <div className="location-picker-search">
-      <label htmlFor={id} className="form-label">
-        <MapPin className="inline size-4 mr-1" aria-hidden="true" />
+      <label htmlFor={id} className={isCompact ? 'sr-only' : 'form-label'}>
+        {!isCompact && <MapPin className="inline size-4 mr-1" aria-hidden="true" />}
         {label}
       </label>
       <div className="location-picker-row">
         <div className="location-picker-input-wrap">
-          <Search className="location-picker-search-icon" aria-hidden="true" />
+          {!isCompact && <Search className="location-picker-search-icon" aria-hidden="true" />}
           <Input
             id={id}
             type="text"
@@ -98,15 +100,32 @@ function AddressSearch({
             value={text}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
-            className="location-picker-input"
+            className={isCompact ? 'pr-12' : 'location-picker-input'}
             aria-describedby={describedBy}
             aria-invalid={Boolean(invalid)}
             autoComplete="off"
           />
+          {isCompact && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="absolute top-px right-px"
+              aria-label="Search"
+              loading={isSearching}
+              // Otherwise the focus would be lost while it searches
+              focusableWhenDisabled
+              onClick={search}
+            >
+              <Search className="size-5" aria-hidden="true" />
+            </Button>
+          )}
         </div>
-        <Button type="button" variant="outline" loading={isSearching} onClick={search}>
-          Search
-        </Button>
+        {!isCompact && (
+          <Button type="button" variant="outline" loading={isSearching} onClick={search}>
+            Search
+          </Button>
+        )}
       </div>
 
       {/* The list says enough to those who can see it */}
