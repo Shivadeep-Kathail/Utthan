@@ -562,7 +562,7 @@ test('the type of a campaign is a chip on its photo', async ({ openAs }) => {
     });
     expect(place, `${width}px`).toEqual([30, 12, 12]);
     // The type isn't there twice
-    await expect(card.getByText('Education', { exact: true })).toBeVisible();
+    await expect(card.getByText('Education · Nagpur, Maharashtra', { exact: true })).toBeVisible();
     await expect(card.getByText(/Goods Donation/)).toHaveCount(1);
   }
 
@@ -587,7 +587,7 @@ test('the type of a campaign is a chip on its photo', async ({ openAs }) => {
   expect(layers).not.toContain('::view-transition-group(campaign-type)');
 });
 
-test('cards in a grid have photos of 3:2, and nothing jumps when they come', async ({ openAs }) => {
+test('cards in a grid have photos of 16:10, and nothing jumps when they come', async ({ openAs }) => {
   const page = await openAs();
   await page.goto('/campaigns');
   /** Its photo, or what is there instead of one. */
@@ -600,7 +600,7 @@ test('cards in a grid have photos of 3:2, and nothing jumps when they come', asy
     await expect(grid, place).toHaveCSS('column-gap', '24px');
     await expect(grid, place).toHaveCSS('row-gap', '32px');
     const photos = await photosIn(grid);
-    for (const { width, height } of photos) expect(width / height, place).toBeCloseTo(1.5, 1);
+    for (const { width, height } of photos) expect(width / height, place).toBeCloseTo(1.6, 1);
     return photos;
   };
 
@@ -662,6 +662,93 @@ test('cards in a grid have photos of 3:2, and nothing jumps when they come', asy
   const [group, old, next] = await page.evaluate(() => window.photo);
   expect(old).toEqual({ height: group.height, objectFit: 'cover' });
   expect(next).toEqual(old);
+});
+
+test('category and place are in one line, and the right end is never cut off', async ({ openAs }) => {
+  const LONG = '12 Station Road, near the old vegetable market, Gorakhpur, Uttar Pradesh';
+  // [title, fields, its line, is it cut off?, what is at the right end]
+  const CASES = [
+    ['Short', { category: 'medical', address: 'Lucknow, Uttar Pradesh' },
+      'Medical · Lucknow, Uttar Pradesh', false, []],
+    ['Without a category', { category: 'other', address: 'Ahmedabad, Gujarat' },
+      'Ahmedabad, Gujarat', false, []],
+    ['It has ended', { category: 'community-development', address: LONG, status: 'closed' },
+      `Community Development · ${LONG}`, true, ['Closed']],
+    ['With a distance', { category: 'community-development', address: LONG, distance: 123.4 },
+      `Community Development · ${LONG}`, true, ['123 km away']],
+  ];
+  const campaigns = CASES.map(([title, { address, ...fields }], i) => ({
+    _id: `place-${i}`, slug: `place-${i}`, title, type: 'fundraising', status: 'active',
+    tags: [], images: [], amountNeeded: 1000, amountRaised: 100,
+    location: { type: 'Point', coordinates: [83.37, 26.76], address }, ...fields,
+  }));
+  const page = await openAs();
+  await page.route(/\/api\/campaign(\/nearby)?\?/, (route) =>
+    route.fulfill({
+      headers: {
+        'Access-Control-Allow-Origin': new URL(page.url()).origin,
+        'Access-Control-Allow-Credentials': 'true',
+      },
+      json: {
+        status: 'success', results: campaigns.length, total: campaigns.length, totalPages: 1,
+        data: { campaigns },
+      },
+    }));
+  const pins = page.getByRole('article').locator('svg.lucide-map-pin');
+
+  await page.goto('/campaigns');
+  for (const width of [360, 768, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [title, , text, isCut, end] of CASES) {
+      const at = `${title}, ${width}px`;
+      const card = cardOf(page, { title });
+      const line = card.getByText(text, { exact: true });
+      await expect(line, at).toBeVisible();
+      expect(await card.ariaSnapshot(), at).toContain(text);
+      const look = await line.evaluate((element) => {
+        const { fontSize, textOverflow } = getComputedStyle(element);
+        const card = element.closest('article').getBoundingClientRect();
+        const own = element.getBoundingClientRect();
+        const next = [...element.parentElement.children].slice(1);
+        const last = (next.at(-1) ?? element).getBoundingClientRect();
+        return {
+          fontSize,
+          textOverflow,
+          isCut: element.scrollWidth > element.clientWidth,
+          height: element.parentElement.offsetHeight,
+          end: next.map(({ textContent }) => textContent),
+          isEndWhole: next.every((part) =>
+            part.scrollWidth <= part.clientWidth || getComputedStyle(part).display === 'inline'),
+          // The padding and the outline of the card
+          toTheEdge: Math.round(card.right - last.right),
+          hasGap: next.length === 0 || next[0].getBoundingClientRect().left - own.right >= 12,
+        };
+      });
+      expect(look, at).toEqual({
+        fontSize: '14px', textOverflow: 'ellipsis', isCut, height: 24, end, isEndWhole: true,
+        toTheEdge: 17, hasGap: true,
+      });
+    }
+    await expect(pins, `${width}px`).toHaveCount(0);
+    await expectNothingTooWide(page);
+  }
+
+  // The card at the top of the home page has the same line
+  await page.goto('/');
+  for (const [title, , text] of CASES) {
+    await expect(cardOf(page, { title }).getByText(text, { exact: true }), title).toBeVisible();
+  }
+  await expect(pins).toHaveCount(0);
+
+  // The narrow row next to the map still has two lines, and the pin
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ longitude: 83.37, latitude: 26.76 });
+  await page.goto('/campaigns');
+  await page.getByRole('button', { name: 'Near me' }).click();
+  const row = cardOf(page, { title: 'Without a category' });
+  await expect(row.getByText('Fundraising, Other', { exact: true })).toBeVisible();
+  await expect(row.getByText('Ahmedabad, Gujarat', { exact: true })).toBeVisible();
+  await expect(pins).toHaveCount(CASES.length);
 });
 
 test('a card shows the one need furthest from its goal, and names the others', async ({ openAs }) => {

@@ -19,6 +19,10 @@ const DESCRIPTIONS = {
   people: ({ given, goal }) => [given, `of ${goal} joined`],
 };
 
+/** Medical · Lucknow, Uttar Pradesh. "Other" says nothing, so it is left out. */
+const describePlace = ({ category, location }) =>
+  [category !== 'other' && formatLabel(category), location?.address].filter(Boolean).join(' · ');
+
 const describeOther = ({ need, item }) =>
   ({ money: 'money', people: 'volunteers' })[need] ?? item.name;
 
@@ -64,7 +68,8 @@ function Need({ campaign, kept }) {
  * can have links of their own.
  *
  * - isRow:       the photo is on the left, in a narrow list next to a map. It is
- *                too small for the type, which is next to the category then
+ *                too small for the type, which is next to the category then, and
+ *                the address has a line of its own
  * - isShort:     the photo is less high
  * - keptNeed:    the key of the need to show until it is complete, see pickNeed
  * - isActive:    its marker on the map is pointed at
@@ -82,7 +87,7 @@ const CampaignCard = memo(function CampaignCard({
   const TypeIcon = TYPE_ICONS[type];
   const photo = cn(
     'object-cover',
-    isRow ? 'absolute inset-0 size-full' : cn('w-full', isShort ? 'aspect-video' : 'aspect-3/2'),
+    isRow ? 'absolute inset-0 size-full' : cn('w-full', isShort ? 'aspect-video' : 'aspect-16/10'),
   );
 
   const activate = onActivate && (() => onActivate([id]));
@@ -130,16 +135,24 @@ const CampaignCard = memo(function CampaignCard({
 
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
         <div>
-          <p className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <p
+            className={cn(
+              'flex min-h-6 items-center gap-x-3 text-xs text-muted-foreground',
+              isRow && 'flex-wrap justify-between gap-y-1',
+            )}
+          >
             {isRow ? (
               <span className="inline-flex items-center gap-1.5">
                 {TypeIcon && <TypeIcon className="size-4 shrink-0" aria-hidden="true" />}
                 {formatLabel(type)}, {formatLabel(campaign.category)}
               </span>
             ) : (
-              <span>{formatLabel(campaign.category)}</span>
+              // Cut off only for the eye, and never what is at the right end
+              <span className="min-w-0 flex-1 truncate">{describePlace(campaign)}</span>
             )}
-            {distance !== undefined && <span>{formatDistance(distance)}</span>}
+            {distance !== undefined && (
+              <span className="shrink-0">{formatDistance(distance)}</span>
+            )}
             {status === 'closed' && (
               <StatusTag>{CAMPAIGN_STATUS.closed.label}</StatusTag>
             )}
@@ -155,7 +168,7 @@ const CampaignCard = memo(function CampaignCard({
               {title}
             </Link>
           </h3>
-          {location?.address && (
+          {isRow && location?.address && (
             <p className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
               <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
