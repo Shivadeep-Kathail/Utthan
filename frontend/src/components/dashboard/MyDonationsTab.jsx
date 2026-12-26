@@ -1,13 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Heart, Package, Search } from 'lucide-react';
+import { Package, Search } from 'lucide-react';
 
 import { getMyDonations } from '@/api/donations.api';
 import { getMyPledges, cancelPledge } from '@/api/goodsDonations.api';
 import { getDonationStatus, listItems, PLEDGE_STATUS } from '@/utils/donations';
 import { formatCurrency, formatDate } from '@/utils/format';
 import { describeItem } from '@/utils/units';
+import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -134,7 +135,7 @@ function MyDonationsTab() {
       <div className="donations-sections">
         <section className="donations-section">
           <h3 className="donations-section-title">
-            <Heart className="size-4" aria-hidden="true" />
+            <TYPE_ICONS.fundraising className="size-4" aria-hidden="true" />
             Donations
           </h3>
           <div className="donations-list">
@@ -182,7 +183,7 @@ function MyDonationsTab() {
     return (
       <div className="my-campaigns-empty">
         <div className="my-campaigns-empty-icon">
-          <Heart className="size-8 text-muted-foreground/50" aria-hidden="true" />
+          <TYPE_ICONS.fundraising className="size-8 text-muted-foreground opacity-50" aria-hidden="true" />
         </div>
         <p className="text-sm text-muted-foreground">
           You haven&apos;t made any donations or pledges yet.
@@ -207,7 +208,7 @@ function MyDonationsTab() {
         <section className="donations-section">
           <div className="donations-section-header">
             <h3 className="donations-section-title">
-              <Heart className="size-4" aria-hidden="true" />
+              <TYPE_ICONS.fundraising className="size-4" aria-hidden="true" />
               Donations
             </h3>
             {totalDonated > 0 && (

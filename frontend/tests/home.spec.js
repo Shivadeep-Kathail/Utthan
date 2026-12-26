@@ -1,0 +1,749 @@
+import {
+  API, createCampaign, donate, DRIVE, expect, moderate, openNewcomer, test,
+} from './helpers.js';
+
+// The home page. Its numbers are in journeys.spec.js, and where Back returns to
+// in pages.spec.js
+
+const HEADING = 'Someone nearby needs what you have';
+const WAYS = [
+  {
+    title: 'Give money',
+    text: 'Help pay for things like school fees or medical care.',
+    link: 'Explore fundraisers',
+    type: 'fundraising',
+  },
+  {
+    title: 'Give time',
+    text: 'Join a clean-up, teach, or serve food near you.',
+    link: 'Find an event',
+    type: 'participation',
+  },
+  {
+    title: 'Give goods',
+    text: 'Pledge blankets, food or books, and have them collected.',
+    link: 'See what is needed',
+    type: 'goods-donation',
+  },
+  {
+    title: 'Join a community drive',
+    text: 'Give money, goods and time to one cause.',
+    link: 'Find a drive',
+    type: 'community-drive',
+  },
+];
+const panels = (page) =>
+  page.getByRole('region', { name: 'Ways to help' }).getByRole('listitem');
+
+/** No panel is opening or closing any more. */
+const expectStill = (page) =>
+  expect.poll(() => panels(page).evaluateAll((all) =>
+    all.flatMap((panel) => panel.getAnimations({ subtree: true })).length)).toBe(0);
+
+/** Let the list of campaigns have these, whatever other tests are adding. */
+const listOnly = (page, campaigns) =>
+  page.route('**/api/campaign?*', (route) =>
+    route.fulfill({
+      headers: {
+        'Access-Control-Allow-Origin': new URL(page.url()).origin,
+        'Access-Control-Allow-Credentials': 'true',
+      },
+      json: { status: 'success', results: campaigns.length, data: { campaigns } },
+    }));
+
+/** Four panels below each other, each with everything on it and the same size. */
+const expectStacked = async (page) => {
+  await expect(panels(page)).toHaveCount(4);
+  const boxes = [];
+  for (const [i, { title, text, link }] of WAYS.entries()) {
+    const panel = panels(page).nth(i);
+    await panel.scrollIntoViewIfNeeded();
+    // Without pointing at it
+    await expect(panel.getByRole('heading', { name: title })).toBeInViewport();
+    await expect(panel.getByRole('paragraph')).toHaveText(text);
+    await expect(panel.locator('.way-more')).toHaveCSS('opacity', '1');
+    await expect(panel.getByRole('link')).toHaveText(link);
+    await expect(panel.getByRole('link')).toBeInViewport();
+    await expect
+      .poll(() => panel.getByRole('img').evaluate((photo) => photo.naturalWidth))
+      .toBeGreaterThan(0);
+    boxes.push(await panel.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y: y + window.scrollY, width, height };
+    }));
+  }
+  boxes.slice(1).forEach((box, i) => {
+    expect(box).toMatchObject({ x: boxes[0].x, width: boxes[0].width, height: boxes[0].height });
+    expect(box.y).toBeGreaterThan(boxes[i].y + boxes[i].height);
+  });
+  expect(await page.evaluate(() =>
+    document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+};
+
+for (const width of [768, 360]) {
+  test(`the four ways to help are stacked and all open, ${width}px`, async ({ openAs }) => {
+    const page = await openAs();
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await expectStacked(page);
+  });
+}
+
+test('on a wide screen without a mouse, the four ways to help are stacked too', async ({ openAs, browser }) => {
+  const first = await openAs();
+  await first.goto('/');
+  const tablet = await browser.newContext({
+    baseURL: new URL(first.url()).origin, viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true,
+  });
+  const page = await tablet.newPage();
+  await page.goto('/');
+  await expectStacked(page);
+  await tablet.close();
+});
+
+test('with a mouse the ways to help are an accordion', async ({ openAs }) => {
+  const page = await openAs();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  const section = page.getByRole('region', { name: 'Ways to help' });
+  await section.scrollIntoViewIfNeeded();
+  // The totals above are there now, or hidden
+  await expect(page.locator('main [aria-busy=true]')).toHaveCount(0);
+  const measure = () => panels(page).evaluateAll((all) => all.map((panel) => {
+    const { x, y, width, height } = panel.getBoundingClientRect();
+    return { x, y, width: Math.round(width), height, end: Math.round(x + width) };
+  }));
+  const next = page.getByRole('heading', { name: 'Newest campaigns' });
+  const getTop = () => next.evaluate((element) =>
+    Math.round(element.getBoundingClientRect().top + window.scrollY));
+  const nextTop = await getTop();
+
+  const expectOpen = async (open) => {
+    await expect.poll(async () => (await measure()).map(({ width }) => width > 400))
+      .toEqual(WAYS.map((_, i) => i === open));
+    for (const [i, { title, link }] of WAYS.entries()) {
+      const panel = panels(page).nth(i);
+      // The title is there in full, also in a closed panel
+      const heading = panel.getByRole('heading', { name: title });
+      await expect(heading).toBeInViewport({ ratio: 1 });
+      expect(await heading.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().right
+          <= element.closest('li').getBoundingClientRect().right - 8;
+      }), title).toBe(true);
+      await expect(panel.locator('.way-more')).toHaveCSS('opacity', i === open ? '1' : '0');
+      // For screen readers nothing is ever hidden
+      await expect(panel.getByRole('link')).toHaveAccessibleName(link);
+      await expect(panel.getByRole('link')).toHaveCSS('text-decoration-line', 'underline');
+    }
+    expect(await getTop()).toBe(nextTop);
+  };
+
+  await expectOpen(0);
+  for (const i of [2, 1, 3, 0]) {
+    const { x, y, width, height } = await panels(page).nth(i).boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await expectOpen(i);
+  }
+  // The last one stays open
+  await next.hover();
+  await expectOpen(0);
+
+  // With the keyboard
+  await panels(page).nth(0).getByRole('link').focus();
+  for (const i of [1, 2, 3]) {
+    await page.keyboard.press('Tab');
+    await expect(panels(page).nth(i).getByRole('link')).toBeFocused();
+    await expectOpen(i);
+  }
+
+  // While it opens, nothing leaves the row, and it takes 350ms
+  expect(await panels(page).first().evaluate((panel) => getComputedStyle(panel).transitionDuration))
+    .toBe('0.35s');
+  await panels(page).nth(0).getByRole('link').focus();
+  for (let i = 0; i < 6; i += 1) {
+    const all = await measure();
+    expect(all[3].end).toBe(1244);
+  }
+
+  // Nor when a small window gets wide
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect.poll(async () => (await measure())[1].end).toBe(864);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect.poll(async () => (await measure())[3].end, { intervals: [0] }).toBeGreaterThan(900);
+  expect((await measure())[3].end).toBe(1244);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(panels(page)).toHaveCount(4);
+  await expectStill(page);
+  const time = await panels(page).nth(2).evaluate((panel) => new Promise((done) => {
+    const start = performance.now();
+    const check = () => {
+      if (panel.getBoundingClientRect().width > 540) done(performance.now() - start);
+      else requestAnimationFrame(check);
+    };
+    panel.querySelector('a').focus();
+    check();
+  }));
+  // A few frames, not the 350ms
+  expect(time).toBeLessThan(150);
+});
+
+test('in the accordion the text appears once its panel is wide enough', async ({ openAs }) => {
+  const page = await openAs();
+  // At 960px an open panel is only a little wider than the text
+  for (const width of [960, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await panels(page).nth(3).scrollIntoViewIfNeeded();
+    await expectStill(page);
+    for (const i of [3, 1, 2]) {
+      const frames = await panels(page).nth(i).evaluate((panel) => new Promise((done) => {
+        const [title, more, text] = ['.way-title', '.way-more', '.way-more p']
+          .map((part) => panel.querySelector(part));
+        const seen = [];
+        const look = () => {
+          seen.push({
+            opacity: Number(getComputedStyle(more).opacity),
+            room: panel.getBoundingClientRect().right - text.getBoundingClientRect().right,
+            lines: [title, text].map((part) => part.getBoundingClientRect().height).join(),
+          });
+          if (seen.at(-1).opacity < 1) requestAnimationFrame(look);
+          else done(seen);
+        };
+        panel.querySelector('a').focus();
+        look();
+      }));
+      expect(frames[0].opacity).toBe(0);
+      expect(frames.at(-1).opacity).toBe(1);
+      for (const { opacity, room } of frames) if (opacity > 0) expect(room).toBeGreaterThanOrEqual(0);
+      // It never wraps differently, so nothing jumps
+      expect(new Set(frames.map(({ lines }) => lines)).size, `${width}px, ${i}`).toBe(1);
+    }
+  }
+});
+
+test('a panel opens its page with a click anywhere on it, a tap or Enter', async ({ openAs, browser }) => {
+  const page = await openAs();
+  for (const [i, { link, type }] of WAYS.entries()) {
+    await page.goto('/');
+    const panel = panels(page).nth(i);
+    // The photo, far from the text
+    if (i % 2 === 0) {
+      await panel.click({ position: { x: 20, y: 20 } });
+    } else {
+      await panel.getByRole('link', { name: link }).press('Enter');
+    }
+    await expect(page).toHaveURL(`/campaigns?type=${type}`);
+  }
+
+  const phone = await browser.newContext({
+    baseURL: new URL(page.url()).origin, viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true,
+  });
+  const touched = await phone.newPage();
+  await touched.goto('/');
+  await panels(touched).nth(2).tap({ position: { x: 20, y: 20 } });
+  await expect(touched).toHaveURL('/campaigns?type=goods-donation');
+  await phone.close();
+});
+
+test('the text on the photos has enough contrast', async ({ openAs }) => {
+  const page = await openAs();
+  // At 960px an open panel is the narrowest, at 640px the photo is closest to the text
+  for (const width of [1280, 960, 768, 640, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto('/');
+      // What is behind the letters
+      await page.addStyleTag({ content: '.way-text * { opacity: 0 !important }' });
+      const isAccordion = width >= 960;
+      for (const [i, panel] of (await panels(page).all()).entries()) {
+        await panel.scrollIntoViewIfNeeded();
+        await expect
+          .poll(() => panel.locator('img').evaluate((photo) => photo.complete && photo.naturalWidth))
+          .toBeGreaterThan(0);
+        const parts = ['h3', 'h3 svg', 'p', 'a'].map((part) => [part, i]);
+        // Closed, while the next one is open
+        if (isAccordion) parts.unshift(['h3', (i + 1) % 4], ['h3 svg', (i + 1) % 4]);
+        for (const [part, opened] of parts) {
+          if (isAccordion) {
+            await panels(page).nth(opened).getByRole('link').focus();
+            await expect(panels(page).nth(opened)).toHaveAttribute('data-open', 'true');
+            await expectStill(page);
+          }
+          const clip = await panel.locator(part).evaluate((element) => {
+            const range = document.createRange();
+            range.selectNode(element);
+            if (element.firstChild && element.tagName !== 'svg') range.selectNodeContents(element);
+            const { x, y, width: w, height: h } = range.getBoundingClientRect();
+            return { x: x + window.scrollX, y: y + window.scrollY, width: w, height: h };
+          });
+          const picture = (await page.screenshot({ clip, fullPage: true })).toString('base64');
+          const lightest = await page.evaluate(async (data) => {
+            const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+            const image = await createImageBitmap(new Blob([bytes]));
+            const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+            canvas.drawImage(image, 0, 0);
+            const { data: pixels } = canvas.getImageData(0, 0, image.width, image.height);
+            const toLinear = (value) =>
+              (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
+            let most = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+              const [r, g, b] = [...pixels.slice(i, i + 3)].map(toLinear);
+              most = Math.max(most, 0.2126 * r + 0.7152 * g + 0.0722 * b);
+            }
+            return most;
+          }, picture);
+          // White on the lightest point
+          expect(1.05 / (lightest + 0.05), `${width} ${colorScheme} ${part} of ${i}, ${opened} is open`).toBeGreaterThan(4.5);
+        }
+      }
+    }
+  }
+});
+
+test('the sentence goes along to the page that reads it', async ({ openAs }) => {
+  const page = await openAs();
+  const asked = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') asked.push(request.url());
+  });
+  await page.goto('/');
+  const field = page.getByLabel('What do you have?');
+  await page.getByRole('button', { name: 'Find who needs it' }).click();
+  await expect(page.getByText('Write what you have first')).toBeVisible();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(page).toHaveURL('/');
+
+  await page.getByRole('button', { name: 'I have time to help' }).click();
+  await expect(field).toHaveValue('I have time to help');
+  await expect(page.getByText('Write what you have first')).toHaveCount(0);
+  await field.fill('12 warm blankets');
+  await field.press('Enter');
+
+  // Not in the address, and nobody has read it yet
+  await expect(page).toHaveURL('/give');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('What can you give?');
+  await expect(field).toHaveValue('12 warm blankets');
+  await expect(page.getByText('Google Gemini, an AI service, reads your text')).toBeVisible();
+  expect(asked.filter((url) => url.includes('/offers'))).toEqual([]);
+
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await expect(field).toHaveValue('12 warm blankets');
+});
+
+test('the heading is on two even lines, and never ends with a single word', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/');
+  const heading = page.getByRole('heading', { level: 1, name: HEADING });
+  await expect(page.getByText('Give money, goods or time, and see exactly what each campaign still needs.'))
+    .toBeVisible();
+  const getLines = () => heading.evaluate((element) => {
+    const [text] = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
+    const lines = new Map();
+    for (const { index, 0: word } of text.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + word.length);
+      const { top } = range.getBoundingClientRect();
+      lines.set(top, [...(lines.get(top) ?? []), word]);
+    }
+    return [...lines.values()].map((words) => words.join(' '));
+  });
+  for (const width of [280, 320, 360, 390, 430, 520, 640, 768, 900, 960, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const lines = await getLines();
+    if (width >= 960) expect(lines, `${width}px`).toEqual(['Someone nearby', 'needs what you have']);
+    expect(lines.at(-1).split(' ').length, `${width}px`).toBeGreaterThan(1);
+  }
+  // What search engines show
+  await expect(page.locator('meta[name=description]')).toHaveAttribute('content', /money, goods or time/);
+});
+
+test('the totals are one panel with a column for each', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/');
+  const stats = { amountRaised: 35500, activeCampaigns: 11, participants: 1200, itemsCollected: 384 };
+  let answer = stats;
+  await page.route('**/api/stats', (route) => route.fulfill({
+    headers: {
+      'Access-Control-Allow-Origin': new URL(page.url()).origin,
+      'Access-Control-Allow-Credentials': 'true',
+    },
+    json: { status: 'success', data: { stats: answer } },
+  }));
+  const totals = page.getByRole('region', { name: 'Platform statistics' });
+
+  for (const count of [4, 3]) {
+    // Without the people taking part, who are below their minimum
+    answer = count === 4 ? stats : { ...stats, participants: 2 };
+    for (const width of [360, 768, 1280, 1440]) {
+      const size = `${count} at ${width}px`;
+      await page.setViewportSize({ width, height: 900 });
+      await page.reload();
+      await expect(page.getByRole('article').first()).toBeVisible();
+      await expect(totals.getByRole('listitem')).toHaveText([
+        '₹35,500 raised', '384 items collected', '11 active campaigns', '1,200 people taking part',
+      ].slice(0, count));
+
+      const { panel, form, hero, below, items } = await totals.evaluate((section) => {
+        const box = (element) => {
+          const { left, right, top, bottom, width: w, height } = element.getBoundingClientRect();
+          return { left, right, top, bottom, width: w, height };
+        };
+        const look = (element) => {
+          const { backgroundColor, borderTopColor, borderTopWidth, borderTopLeftRadius } = getComputedStyle(element);
+          return { backgroundColor, borderTopColor, borderTopWidth, borderTopLeftRadius };
+        };
+        const start = document.querySelector('main h1').closest('section');
+        return {
+          panel: { ...box(section), look: look(section) },
+          form: { ...box(start.querySelector('form')), look: look(start.querySelector('form')) },
+          hero: { ...box(start), card: box(start.querySelector('article')) },
+          below: box(document.getElementById('ways-heading').closest('section')),
+          items: [...section.querySelectorAll('li')].map((item) => {
+            const { borderLeftWidth, borderTopWidth } = getComputedStyle(item);
+            const [number, label] = ['strong', 'span'].map((part) => {
+              const range = document.createRange();
+              range.selectNodeContents(item.querySelector(part));
+              return box(range);
+            });
+            const icon = item.querySelector('svg');
+            return {
+              ...box(item),
+              lines: [borderLeftWidth, borderTopWidth].map(parseFloat),
+              number,
+              label,
+              // One without room is cut off
+              icon: box(icon).top < box(icon.parentElement).bottom - 1 && {
+                ...box(icon),
+                stroke: parseFloat(getComputedStyle(icon).strokeWidth) * (box(icon).width / 24),
+                color: getComputedStyle(icon).color,
+              },
+            };
+          }),
+        };
+      });
+
+      // As wide as the page, and like the form
+      expect(panel.left, size).toBe(form.left);
+      expect(Math.abs(panel.right - hero.card.right), size).toBeLessThan(1);
+      expect(panel.look, size).toEqual(form.look);
+      expect(Math.round(panel.top - hero.bottom), size).toBe(40);
+      expect(Math.round(below.top - panel.bottom), size).toBe(56);
+
+      const isPhone = width === 360;
+      if (!isPhone) expect(panel.height, size).toBeLessThanOrEqual(105);
+      const inside = panel.width - 2;
+      items.forEach((item, i) => {
+        const isAlone = isPhone && count === 3 && i === 2;
+        const columns = isPhone ? 2 : count;
+        expect(Math.abs(item.width - (isAlone ? inside : inside / columns)), size).toBeLessThan(1);
+        // The lines go from edge to edge
+        const [left, top] = isPhone ? [i % 2, i > 1 ? 1 : 0] : [i ? 1 : 0, 0];
+        expect(item.lines, `${size}, ${i}`).toEqual([left, top]);
+        if (!isPhone) expect(Math.round(item.height), size).toBe(Math.round(panel.height - 2));
+        expect(Math.round(item.number.left - item.left), size).toBe(24 + left);
+        expect(Math.abs(item.label.left - item.number.left), size).toBeLessThan(1.5);
+        // One line each: 20px, a line of 36px, 4px, one of 23px and 20px
+        expect(Math.round(item.height), size).toBe(103 + top);
+        expect(item.label.right, size).toBeLessThan(item.right);
+
+        // Only an icon with enough room is there
+        const hasRoom = isPhone ? isAlone : width > 768 || count === 3;
+        expect(Boolean(item.icon), `${size}, ${i}`).toBe(hasRoom);
+        if (!hasRoom) return;
+        expect([item.icon.width, item.icon.height]).toEqual([28, 28]);
+        expect(item.icon.stroke).toBeCloseTo(1.5, 2);
+        expect(item.icon.color).toBe('rgb(100, 87, 96)');
+        expect(Math.round(item.right - item.icon.right), size).toBe(24);
+        expect(item.icon.left - Math.max(item.number.right, item.label.right), size).toBeGreaterThanOrEqual(16);
+        expect(Math.abs(item.icon.top + 14 - (item.top + top + item.bottom) / 2), size).toBeLessThanOrEqual(0.5);
+      });
+    }
+  }
+
+  const number = totals.getByText('384', { exact: true });
+  await expect(number).toHaveCSS('font-size', '34px');
+  await expect(number).toHaveCSS('font-weight', '600');
+  await expect(number).toHaveCSS('color', 'rgb(35, 26, 32)');
+  const label = totals.getByText('items collected');
+  expect((await label.boundingBox()).y - await number.evaluate((element) =>
+    element.getBoundingClientRect().bottom)).toBe(4);
+  await expect(label).toHaveCSS('font-size', '16px');
+  await expect(label).toHaveCSS('font-weight', '400');
+  await expect(label).toHaveCSS('color', 'rgb(100, 87, 96)');
+
+  // The same icons as for the ways to help. They are nothing to read
+  answer = stats;
+  await page.reload();
+  await expect(totals.getByRole('listitem')).toHaveCount(4);
+  await expect(totals.getByRole('img')).toHaveCount(0);
+  await expect(totals.locator('svg[aria-hidden=true]')).toHaveCount(4);
+  const getIcons = (parts) => parts.locator('svg').evaluateAll((all) => all.map((icon) => icon.innerHTML));
+  const [money, people, box] = await getIcons(panels(page).getByRole('heading'));
+  const [raised, items, active, participants] = await getIcons(totals.getByRole('listitem'));
+  expect([raised, items, participants]).toEqual([money, box, people]);
+  expect([money, box, people]).not.toContain(active);
+
+  // A large amount gets smaller before it leaves its column
+  answer = { ...stats, amountRaised: 123456789 };
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.reload();
+  const amount = totals.getByText('₹12,34,56,789');
+  await expect(amount).toBeVisible();
+  const [end, edge] = await amount.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return [range, element.closest('li')].map((part) => part.getBoundingClientRect().right);
+  });
+  expect(end).toBeLessThan(edge - 8);
+});
+
+test('a sentence leads to all campaigns and to a new one', async ({ openAs }) => {
+  const page = await openAs();
+  const newest = page.getByRole('region', { name: 'Newest campaigns' });
+  const sentence = page.getByRole('main').getByText('You can also');
+  const all = sentence.getByRole('link', { name: 'look through all campaigns', exact: true });
+  // Said in full to a screen reader, because it is also read without the sentence
+  const own = sentence.getByRole('link', { name: 'start your own campaign', exact: true });
+
+  await page.goto('/');
+  await expect(sentence).toHaveCSS('color', 'rgb(100, 87, 96)');
+  await expect(sentence).toHaveText(
+    'You can also look through all campaigns or start your own campaign.');
+  // Its last word is only for them
+  expect((await own.getByText('campaign', { exact: true }).boundingBox()).width).toBe(1);
+  const [form, text] = await Promise.all([page.locator('.give-form'), sentence].map((part) => part.boundingBox()));
+  expect(Math.round(text.y - form.y - form.height)).toBe(16);
+  for (const link of [all, own]) {
+    await expect(link).toHaveCSS('text-decoration-line', 'underline');
+    await expect(link).toHaveCSS('color', 'rgb(35, 26, 32)');
+  }
+
+  for (const link of [all, newest.getByRole('link', { name: 'See all campaigns' })]) {
+    await page.goto('/');
+    await link.click();
+    await expect(page).toHaveURL('/campaigns');
+  }
+
+  // The same as in the header: after logging in the form is open
+  const arrived = [];
+  for (const link of [page.getByRole('banner').getByRole('link', { name: 'Start a campaign' }), own]) {
+    await page.goto('/');
+    await link.click();
+    await expect(page).toHaveURL(/\/login/);
+    // Where the login page leads back to. Each visit has a key of its own
+    arrived.push(await page.evaluate(() => ({ ...window.history.state.usr.from, key: null })));
+  }
+  expect(arrived[1]).toEqual(arrived[0]);
+  expect(arrived[1].pathname).toBe('/create-campaign');
+  const member = await openAs('user');
+  await member.goto('/');
+  await member.getByRole('link', { name: 'start your own campaign' }).click();
+  await expect(member).toHaveURL('/create-campaign');
+});
+
+test('both links in the sentence are easy to tap on a phone', async ({ openAs, browser }) => {
+  const page = await openAs();
+  await page.goto('/');
+  const phone = await browser.newContext({
+    baseURL: new URL(page.url()).origin, viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true,
+  });
+  const touched = await phone.newPage();
+  // Wherever the sentence wraps
+  for (const width of [320, 360, 390, 430, 600]) {
+    await touched.setViewportSize({ width, height: 740 });
+    await touched.goto('/');
+    const sentence = touched.getByRole('main').getByText('You can also');
+    await expect(sentence).toBeVisible();
+    const areas = await sentence.evaluate((text) => {
+      text.scrollIntoView({ block: 'center' });
+      const links = [...text.querySelectorAll('a')];
+      const rects = links.map((link) => [...link.getClientRects()].filter((rect) => rect.width > 2));
+      return {
+        heights: rects.flat().map(({ height }) => height),
+        overlaps: rects[0].some((a) => rects[1].some((b) =>
+          a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)),
+        isReached: rects.every((parts, i) => parts.every(({ left, right, top, bottom }) =>
+          [left + 2, (left + right) / 2, right - 2].every((x) =>
+            [top + 1, (top + bottom) / 2, bottom - 1].every((y) =>
+              document.elementFromPoint(x, y)?.closest('a') === links[i])))),
+      };
+    });
+    for (const height of areas.heights) expect(height, `${width}px`).toBeGreaterThanOrEqual(44);
+    expect(areas, `${width}px`).toMatchObject({ overlaps: false, isReached: true });
+  }
+  await phone.close();
+});
+
+test('the examples are quiet, and easy to tap on a phone', async ({ openAs, browser }) => {
+  const page = await openAs();
+  await page.goto('/');
+  const phone = await browser.newContext({
+    baseURL: new URL(page.url()).origin, viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true,
+  });
+  const touched = await phone.newPage();
+
+  for (const [device, colorScheme, muted, normal, fill, line] of [
+    [page, 'light', 'rgb(100, 87, 96)', 'rgb(35, 26, 32)', 'rgb(236, 231, 234)', 'rgb(218, 210, 215)'],
+    [page, 'dark', 'rgb(189, 176, 183)', 'rgb(243, 237, 240)', 'rgb(58, 48, 54)', 'rgb(71, 60, 66)'],
+    [touched, 'light', 'rgb(100, 87, 96)', 'rgb(35, 26, 32)', 'rgb(236, 231, 234)', 'rgb(218, 210, 215)'],
+  ]) {
+    await device.emulateMedia({ colorScheme });
+    await device.goto('/');
+    const all = device.getByRole('group', { name: 'Examples' }).getByRole('button');
+    await expect(all).toHaveCount(4);
+    for (const example of await all.all()) {
+      expect((await example.boundingBox()).height).toBe(32);
+      for (const [property, value] of [
+        ['font-size', '14px'], ['font-weight', '400'], ['color', muted],
+        ['border-top-width', '1px'], ['border-top-color', line],
+      ]) await expect(example).toHaveCSS(property, value);
+    }
+    for (const act of device === touched ? ['focus'] : ['hover', 'focus']) {
+      await device.getByLabel('What do you have?').press('Tab');
+      await all.nth(1)[act]();
+      await expect(all.nth(1)).toHaveCSS('color', normal);
+      await expect(all.nth(1)).toHaveCSS('background-color', fill);
+      await device.mouse.move(0, 0);
+    }
+  }
+
+  // Over 44px, whole pixels from -22 to 21, a tap reaches this one and no other
+  const reach = await touched.getByRole('group', { name: 'Examples' }).evaluate((group) =>
+    [...group.querySelectorAll('button')].map((button) => {
+      button.scrollIntoView({ block: 'center' });
+      const { left, right, top, bottom } = button.getBoundingClientRect();
+      return [left + 2, (left + right) / 2, right - 2].every((x) =>
+        [-22, 0, 21].every((y) =>
+          document.elementFromPoint(x, (top + bottom) / 2 + y)?.closest('button') === button));
+    }));
+  expect(reach).toEqual([true, true, true, true]);
+  await touched.getByRole('button', { name: 'I can give ₹500' }).tap();
+  await expect(touched.getByLabel('What do you have?')).toHaveValue('I can give ₹500');
+  await phone.close();
+});
+
+test('on a computer the campaign card starts at the top of the heading', async ({ openAs }) => {
+  const page = await openAs();
+  for (const width of [960, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const top = page.getByRole('region', { name: HEADING });
+    const card = top.getByRole('article');
+    await expect(card).toBeVisible();
+    await expect(top.getByRole('heading', { name: 'Open right now' })).toBeInViewport({ ratio: 1 });
+    const heading = await top.getByRole('heading', { level: 1 }).boundingBox();
+    // The letters start 10px below the top of their line
+    expect(Math.abs((await card.boundingBox()).y - heading.y - 10)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('the header, the page and the footer have the same width', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/');
+  for (const [width, left, right] of [
+    [1920, 356, 1564], [1440, 116, 1324], [1280, 36, 1244], [768, 36, 732], [360, 16, 344],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const part of ['banner', 'main', 'contentinfo']) {
+      const sides = await page.getByRole(part).locator('.page-width').evaluate((element) => {
+        const { left: x, right: end } = element.getBoundingClientRect();
+        const { paddingLeft, paddingRight } = getComputedStyle(element);
+        return [x + parseFloat(paddingLeft), end - parseFloat(paddingRight)];
+      });
+      expect(sides, `${part} at ${width}px`).toEqual([left, right]);
+    }
+  }
+});
+
+test('without the AI there is a link instead of the field', async ({ openAs }) => {
+  const page = await openAs();
+  await page.route('**/api/ai/**', (route) => route.abort());
+  await page.goto('/');
+  const main = page.getByRole('main');
+  await main.getByRole('link', { name: 'What can you give?' }).click();
+  await expect(page).toHaveURL('/give');
+  await page.goBack();
+  await expect(main.getByRole('link', { name: 'What can you give?' })).toBeVisible();
+  await expect(page.getByLabel('What do you have?')).toHaveCount(0);
+});
+
+test('the campaign at the top is the furthest along, and live', async ({ openAs }) => {
+  const creator = await openNewcomer(openAs, 'Organiser');
+  const moderator = await openAs('moderator');
+  const make = async (title, type, fields) => {
+    const campaign = await createCampaign(creator, title, type, fields);
+    await moderate(moderator, campaign, 'approve');
+    return campaign;
+  };
+  const quiet = await make('Nobody gave here yet', 'participation');
+  const busy = await make('Halfway to a new well', 'community-drive', DRIVE);
+  const donor = await openNewcomer(openAs, 'Donor');
+  await donate(donor, busy, 500);
+
+  const page = await openAs();
+  await page.goto('/');
+  const latest = await Promise.all([quiet, busy].map(async ({ slug }) =>
+    (await (await page.request.get(`${API}/campaign/${slug}`)).json()).data.campaign));
+  await listOnly(page, latest);
+  await page.reload();
+
+  const top = page.getByRole('region', { name: HEADING });
+  const newest = page.getByRole('region', { name: 'Newest campaigns' });
+  await expect(top.getByRole('article')).toContainText('Halfway to a new well');
+  await expect(top.getByText('₹500 of ₹1,000 raised')).toBeVisible();
+  // Never twice
+  await expect(newest.getByRole('article')).toHaveCount(1);
+  await expect(newest.getByRole('article')).toContainText('Nobody gave here yet');
+
+  const before = await panels(page).first().boundingBox();
+  await donate(moderator, busy, 300);
+  await expect(top.getByText('₹800 of ₹1,000 raised')).toBeVisible({ timeout: 2000 });
+  await expect(top.getByRole('progressbar', { name: 'Money raised' }))
+    .toHaveAttribute('aria-valuenow', '80');
+  expect(await panels(page).first().boundingBox()).toEqual(before);
+
+  await top.getByRole('link', { name: 'Halfway to a new well' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Halfway to a new well');
+  await expect(page.getByText('₹800 raised of ₹1,000, 80%')).toBeVisible();
+});
+
+test('no campaigns, a single one, or no answer', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/');
+  const [one] = (await (await page.request.get(`${API}/campaign?limit=1&sort=createdAt`)).json())
+    .data.campaigns;
+  const newest = page.getByRole('region', { name: 'Newest campaigns' });
+  const ways = page.getByRole('heading', { name: 'Ways to help' });
+
+  await listOnly(page, []);
+  await page.reload();
+  await expect(newest.getByText('No campaigns yet')).toBeVisible();
+  await expect(newest.getByRole('link', { name: 'Start the first one' }))
+    .toHaveAttribute('href', '/create-campaign');
+  await expect(page.getByText('Open right now')).toHaveCount(0);
+  await expect(ways).toBeVisible();
+
+  await page.unrouteAll();
+  await listOnly(page, [one]);
+  await page.reload();
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await expect(newest).toHaveCount(0);
+
+  await page.unrouteAll();
+  await page.route('**/api/campaign?*', (route) => route.abort());
+  await page.reload();
+  await expect(newest.getByRole('alert')).toContainText("The newest campaigns can't be shown");
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await expect(ways).toBeVisible();
+  await page.unrouteAll();
+  await listOnly(page, [one]);
+  await newest.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('article')).toHaveCount(1);
+});

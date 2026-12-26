@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { CampaignCard } from '@/components/campaigns/CampaignCard';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -207,10 +207,9 @@ function Others({
             <Link
               // The place is remembered, see usePlace
               to={`/campaigns?${new URLSearchParams({ near: '1', type, radius })}`}
-              className="hero-cta-secondary mt-4"
+              className="mt-4 inline-block font-semibold underline underline-offset-4 hover:decoration-2"
             >
               See all of them
-              <ArrowRight className="hero-cta-arrow" aria-hidden="true" />
             </Link>
           )}
         </>

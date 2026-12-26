@@ -1,20 +1,31 @@
-import Hero from '@/components/home/Hero';
-import StatsBar from '@/components/home/StatsBar';
-import CampaignTypes from '@/components/home/CampaignTypes';
-import FeaturedCampaigns from '@/components/home/FeaturedCampaigns';
+import { useMemo } from 'react';
+import { Hero } from '@/components/home/Hero';
+import { NewestCampaigns } from '@/components/home/NewestCampaigns';
+import { StatsBar } from '@/components/home/StatsBar';
+import { WaysToHelp } from '@/components/home/WaysToHelp';
+import { useNewestCampaigns } from '@/hooks/useNewestCampaigns';
+import { pickFurthest } from '@/utils/campaigns';
 
 /**
- * Landing page — hero, social-proof stats, campaign-type showcase,
- * and featured campaigns from the live backend.
+ * The home page: say what you have, see one campaign as it is right now, or
+ * choose a way to help. No campaign is on it twice.
  */
 function HomePage() {
+  const { campaigns, error, retry } = useNewestCampaigns();
+  const first = useMemo(() => pickFurthest(campaigns ?? []), [campaigns]);
+
   return (
-    <>
-      <Hero />
+    <div className="space-y-12 pb-10 md:space-y-16">
+      <Hero campaign={first} isLoading={!campaigns && !error} />
       <StatsBar />
-      <CampaignTypes />
-      <FeaturedCampaigns />
-    </>
+      <WaysToHelp />
+      <NewestCampaigns
+        campaigns={campaigns?.filter((campaign) => campaign !== first)}
+        isEmpty={campaigns?.length === 0}
+        error={error}
+        onRetry={retry}
+      />
+    </div>
   );
 }
 

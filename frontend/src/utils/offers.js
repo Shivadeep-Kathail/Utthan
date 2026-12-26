@@ -4,6 +4,12 @@
 export const MAX_ITEMS = 8;
 const MAX_QUANTITY = 1_000_000;
 
+const MIN_LENGTH = 3;
+
+/** What is wrong with the sentence, or '' when it can be read. */
+export const getTextError = (text) =>
+  (text.trim().length < MIN_LENGTH ? 'Write what you have first, such as "10 blankets".' : '');
+
 export const EMPTY_OFFER = { items: [], money: null, time: false };
 
 let lastId = 0;

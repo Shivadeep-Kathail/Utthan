@@ -174,11 +174,12 @@ test('only the right people can open the admin pages', async ({ openAs }) => {
 test('the home page shows real numbers, or none', async ({ openAs }) => {
   const page = await openAs();
   const numbers = page.getByRole('region', { name: 'Platform statistics' });
-  const nextSection = page.getByRole('heading', { name: 'Choose how you make an impact' });
+  const nextSection = page.getByRole('heading', { name: 'Ways to help' });
 
-  // From the real API: at least the three campaigns every test starts with
+  // The real API counts at least the three campaigns every test starts with
   await page.goto('/');
-  await expect(numbers).toContainText(/[3-9]Active campaigns/);
+  const { data: { stats: real } } = await (await page.request.get(`${API}/stats`)).json();
+  expect(real.activeCampaigns).toBeGreaterThanOrEqual(3);
   await expect(page.getByText(/8,500|25L|Cities reached/i)).toHaveCount(0);
 
   const answerWith = async (answer) => {
@@ -199,8 +200,39 @@ test('the home page shows real numbers, or none', async ({ openAs }) => {
     amountRaised: 0, activeCampaigns: 0, participants: 0, itemsCollected: 0,
   };
 
-  await answerWith(send({ ...zero, amountRaised: 1234567, participants: 1 }));
-  await expect(numbers).toHaveText('₹12,34,567Raised1Person taking part');
+  // Its answer with enough campaigns and items to be shown
+  const more = {
+    ...real,
+    activeCampaigns: real.activeCampaigns + 10,
+    itemsCollected: real.itemsCollected + 100,
+  };
+  await answerWith(send(more));
+  await expect(numbers).toContainText(`${more.activeCampaigns} active campaigns`);
+  await expect(numbers).toContainText(`${more.itemsCollected} items collected`);
+
+  await answerWith(send({ ...zero, amountRaised: 1234567, participants: 25 }));
+  await expect(numbers).toHaveText('₹12,34,567 raised25 people taking part');
+
+  // Each from its minimum on, always in this order
+  const least = {
+    amountRaised: 10000, activeCampaigns: 10, participants: 25, itemsCollected: 100,
+  };
+  await answerWith(send(least));
+  await expect(numbers).toHaveText(
+    '₹10,000 raised100 items collected10 active campaigns25 people taking part',
+  );
+  for (const [name, text] of [
+    ['amountRaised', 'raised'], ['activeCampaigns', 'active campaigns'],
+    ['participants', 'people taking part'], ['itemsCollected', 'items collected'],
+  ]) {
+    await answerWith(send({ ...least, [name]: least[name] - 1 }));
+    await expect(numbers.getByRole('listitem')).toHaveCount(3);
+    await expect(numbers).not.toContainText(text);
+  }
+
+  // One alone isn't shown
+  await answerWith(send({ ...zero, amountRaised: 1234567 }));
+  await expect(numbers).toHaveCount(0);
 
   await answerWith(send(zero));
   await expect(numbers).toHaveCount(0);

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useMatches } from 'react-router-dom';
 
 const SITE = 'Utthan';
-const HOME = 'Utthan: give money, goods or time near you';
+const HOME = 'Utthan: someone nearby needs what you have';
 
 const toTitle = (name) => (name ? `${name} - ${SITE}` : HOME);
 

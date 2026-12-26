@@ -47,7 +47,7 @@ function GlobalLayout() {
             )}
             <Navbar />
             <main ref={main} id="content" tabIndex={-1} className="flex-1 scroll-mt-16 outline-none">
-              <div className="mx-auto max-w-[74.5rem] px-4 py-6 md:px-9">
+              <div className="page-width py-6">
                 <Outlet />
               </div>
             </main>

@@ -32,7 +32,7 @@ const openGive = async (page, [longitude, latitude]) => {
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation({ longitude, latitude });
   await page.goto('/');
-  await page.getByRole('main').getByRole('link', { name: 'What can you give?' }).click();
+  await page.getByRole('banner').getByRole('link', { name: 'What can you give?' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('What can you give?');
 };
 const sentence = (page) => page.getByLabel('What do you have?');

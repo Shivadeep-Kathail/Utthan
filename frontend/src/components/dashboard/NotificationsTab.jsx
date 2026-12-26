@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 import {
-  Bell, CheckCheck, CircleCheck, CircleX, Eye, Flag, Heart, Lock, Package, PackageCheck,
+  Bell, CheckCheck, CircleCheck, CircleX, Eye, Flag, Lock, Package, PackageCheck,
   PackageOpen, PackageX, Trash2, Trophy, UserPlus,
 } from 'lucide-react';
 import {
@@ -11,6 +11,7 @@ import {
 } from '@/api/notifications.api';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
+import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useNotifications } from '@/context/notifications';
@@ -23,8 +24,8 @@ const ICONS = {
   'campaign-reinstated': Eye,
   'campaign-closed': Lock,
   'goal-reached': Trophy,
-  'donation-received': Heart,
-  'donation-confirmed': Heart,
+  'donation-received': TYPE_ICONS.fundraising,
+  'donation-confirmed': TYPE_ICONS.fundraising,
   'pledge-received': Package,
   'pledge-changed': Package,
   'pledge-cancelled': PackageX,

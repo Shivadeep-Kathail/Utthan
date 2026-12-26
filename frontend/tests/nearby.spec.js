@@ -71,6 +71,30 @@ test('find campaigns near me, in a list next to a map', async ({ openAs }) => {
   await expect(page).toHaveURL('/campaigns');
 });
 
+test('the markers on the map have the icons of the campaign types', async ({ openAs }) => {
+  const page = await openAs();
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation(WARDHA);
+  await page.goto('/campaigns');
+  await page.getByRole('button', { name: 'Near me' }).click();
+  await page.getByRole('button', { name: 'Search within 200 km' }).click();
+
+  // The map can't use the components, so it has copies of their shapes
+  const getShape = (part) => part.locator('svg').evaluate((icon) =>
+    [...icon.children].map((line) =>
+      [line.localName, ...['d', 'points', 'cx', 'cy', 'r'].map((name) => line.getAttribute(name))].join()));
+  const legend = page.getByRole('list', { name: 'What the markers mean' });
+  for (const type of ['Fundraising', 'Participation', 'Goods Donation', 'Community Drive']) {
+    const shape = await getShape(typeButton(page, type));
+    expect(shape.length, type).toBeGreaterThan(0);
+    expect(await getShape(legend.getByRole('listitem').filter({ hasText: type })), type).toEqual(shape);
+  }
+
+  await typeButton(page, 'Fundraising').click();
+  const marker = page.getByRole('button', { name: 'Books for the village' });
+  expect(await getShape(marker)).toEqual(await getShape(typeButton(page, 'Fundraising')));
+});
+
 test('search for a place when the location is refused', async ({ openAs }) => {
   const page = await openAs(); // refuses everything that wasn't granted
   const addressSearches = watchRequests(page, 'nominatim');

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, Heart, User, AlertCircle, RefreshCw } from 'lucide-react';
+import { Users, User, AlertCircle, RefreshCw } from 'lucide-react';
 
 import { getParticipants, getCampaignDonations } from '@/api/campaigns.api';
 import { CampaignPledges } from '@/components/campaigns/CampaignPledges';
@@ -180,7 +180,7 @@ function ManageDonations({ campaign }) {
   if (donations.length === 0) {
     return (
       <div className="manage-empty-state">
-        <Heart className="size-8 text-muted-foreground/50" aria-hidden="true" />
+        <TYPE_ICONS.fundraising className="size-8 text-muted-foreground opacity-50" aria-hidden="true" />
         <p className="text-sm text-muted-foreground">
           No donations have been received for this campaign yet.
         </p>

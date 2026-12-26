@@ -37,7 +37,7 @@ function Navbar() {
         !hasLine && 'after:opacity-0',
       )}
     >
-      <div className="mx-auto flex h-16 max-w-[74.5rem] items-center gap-2 px-4 md:px-9">
+      <div className="page-width flex h-16 items-center gap-2">
         <Link
           to="/"
           className="mr-auto rounded-sm font-wordmark text-2xl font-semibold min-[56.25rem]:mr-6"

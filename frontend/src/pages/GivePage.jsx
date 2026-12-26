@@ -1,32 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getAiStatus } from '@/api/ai.api';
 import { findMatches, readOffer } from '@/api/offers.api';
 import { ChosenPlace, PlacePicker, RadiusSelect } from '@/components/campaigns/PlacePicker';
 import { PageError } from '@/components/feedback/PageError';
 import { OfferForm } from '@/components/give/OfferForm';
 import { CardsLoading, OfferMatches } from '@/components/give/OfferMatches';
 import { UnderstoodOffer } from '@/components/give/UnderstoodOffer';
+import { useIsAiOffered } from '@/hooks/useIsAiOffered';
 import { useOffer } from '@/hooks/useOffer';
 import { usePlace } from '@/hooks/usePlace';
-import { EMPTY_OFFER, isEmpty, toOffer, toRequest, withItem } from '@/utils/offers';
+import { EMPTY_OFFER, getTextError, isEmpty, toOffer, toRequest, withItem } from '@/utils/offers';
 import { LARGEST_RADIUS } from '@/utils/radius';
 
-const MIN_LENGTH = 3;
 // So that typing "25" doesn't search for 2 first
 const PAUSE = 400;
-
-/** Whether the server can read sentences. True until it says otherwise. */
-function useIsAiOffered() {
-  const [isOffered, setIsOffered] = useState(true);
-  useEffect(() => {
-    let ignore = false;
-    getAiStatus()
-      .then(({ data }) => { if (!ignore) setIsOffered(data.readOffers); })
-      .catch(() => { if (!ignore) setIsOffered(false); });
-    return () => { ignore = true; };
-  }, []);
-  return isOffered;
-}
 
 /**
  * The campaigns for an offer, loaded again when it changes. `request` is null
@@ -115,8 +101,9 @@ function GivePage() {
   const addItem = (item) => changeOffer(withItem(shown, item));
 
   const ask = async () => {
-    if (text.trim().length < MIN_LENGTH) {
-      setError('Write what you have first, such as "10 blankets".');
+    const problem = getTextError(text);
+    if (problem) {
+      setError(problem);
       return;
     }
     if (!place) {

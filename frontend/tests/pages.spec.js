@@ -234,6 +234,8 @@ test('a new page starts at the top, and Back returns to the same place', async (
   await page.setViewportSize({ width: 375, height: 600 });
   await page.goto('/');
   const link = page.getByRole('link', { name: 'Explore fundraisers' });
+  // The campaign and the totals above are there now, or hidden
+  await expect(page.locator('main [aria-busy=true]')).toHaveCount(0);
   await link.scrollIntoViewIfNeeded();
   const before = await scrollY(page);
   expect(before).toBeGreaterThan(300);
@@ -273,7 +275,7 @@ test('a new page starts at the top, and Back returns to the same place', async (
   expect(await scrollY(reader)).toBe(place);
 });
 
-test('featured campaigns are open ones', async ({ openAs }) => {
+test('the home page only shows open campaigns', async ({ openAs }) => {
   const { campaign } = await openCreator(openAs, 'Finisher', 'Already finished drive');
   const moderator = await openAs('moderator');
   await moderate(moderator, campaign, 'approve');
@@ -281,9 +283,9 @@ test('featured campaigns are open ones', async ({ openAs }) => {
 
   const page = await openAs();
   await page.goto('/');
-  const featured = page.getByRole('region', { name: 'Featured Campaigns' });
-  await expect(featured.getByRole('article').first()).toBeVisible();
-  await expect(featured.getByText('Already finished drive')).toHaveCount(0);
+  const newest = page.getByRole('region', { name: 'Newest campaigns' });
+  await expect(newest.getByRole('article').first()).toBeVisible();
+  await expect(page.getByText('Already finished drive')).toHaveCount(0);
 });
 
 test('a campaign is only complete when it has everything', async ({ openAs }) => {

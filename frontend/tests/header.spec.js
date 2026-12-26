@@ -69,7 +69,7 @@ test('with larger text in the browser settings, the menu moves into the drawer',
 test('every page has its own title', async ({ openAs }) => {
   const [guest, admin] = [await openAs(), await openAs('admin')];
   const pages = [
-    [guest, '/', 'Utthan: give money, goods or time near you'],
+    [guest, '/', 'Utthan: someone nearby needs what you have'],
     [guest, '/campaigns', 'Campaigns - Utthan'],
     [guest, '/give', 'What can you give? - Utthan'],
     [guest, '/login', 'Log in - Utthan'],

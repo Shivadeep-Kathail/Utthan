@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { LayoutDashboard, Megaphone, Heart, Bell, Users } from 'lucide-react';
+import { LayoutDashboard, Megaphone, Bell, Users } from 'lucide-react';
 
 import { useAuth } from '@/context/AuthContext';
+import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { MyCampaignsTab } from '@/components/dashboard/MyCampaignsTab';
 import { MyDonationsTab } from '@/components/dashboard/MyDonationsTab';
@@ -70,7 +71,7 @@ function DashboardPage() {
               My Campaigns
             </TabsTrigger>
             <TabsTrigger value="donations">
-              <Heart className="size-4" data-icon="inline-start" aria-hidden="true" />
+              <TYPE_ICONS.fundraising className="size-4" data-icon="inline-start" aria-hidden="true" />
               My Donations
             </TabsTrigger>
             <TabsTrigger value="participation">

@@ -68,13 +68,14 @@ function Need({ campaign, need }) {
  * can have links of their own.
  *
  * - isRow:       the photo is on the left, in a narrow list next to a map
+ * - isShort:     the photo is less high
  * - isActive:    its marker on the map is pointed at
  * - onActivate:  gets [id] when the card is pointed at or has the focus, and []
  *                afterwards. Give it the same function every time, because
  *                other cards then don't have to be drawn again
  */
 const CampaignCard = memo(function CampaignCard({
-  campaign, children, isRow = false, isActive = false, onActivate,
+  campaign, children, isRow = false, isShort = false, isActive = false, onActivate,
 }) {
   const { _id: id, slug, type, title, distance, status, location } = campaign;
   const to = `/campaigns/${slug}`;
@@ -82,7 +83,8 @@ const CampaignCard = memo(function CampaignCard({
   const isOpening = useViewTransitionState(to);
   const TypeIcon = TYPE_ICONS[type];
   const photo = cn(
-    'object-cover', isRow ? 'absolute inset-0 size-full' : 'aspect-4/3 w-full',
+    'object-cover',
+    isRow ? 'absolute inset-0 size-full' : cn('w-full', isShort ? 'aspect-video' : 'aspect-4/3'),
   );
 
   const activate = onActivate && (() => onActivate([id]));

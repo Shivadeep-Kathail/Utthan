@@ -105,6 +105,23 @@ export function getProgress(campaign, need = listNeeds(campaign)[0]) {
   };
 }
 
+const getFurthest = (campaign) =>
+  Math.max(...listNeeds(campaign).map((need) => getProgress(campaign, need).percentage));
+
+/**
+ * The campaign that is furthest along and still needs something, or null
+ * without any. Of equal ones, the first.
+ */
+export function pickFurthest(campaigns) {
+  const open = campaigns.filter((campaign) =>
+    listNeeds(campaign).some((need) => !isNeedComplete(campaign, need)));
+  return (open.length > 0 ? open : campaigns).reduce(
+    (best, campaign) =>
+      (best === null || getFurthest(campaign) > getFurthest(best) ? campaign : best),
+    null,
+  );
+}
+
 /** The campaign with newer totals, as they come over the live connection. */
 export function withProgress(campaign, { items, ...totals }) {
   const updated = { ...campaign, ...totals };
