@@ -11,12 +11,12 @@ import { pickFurthest } from '@/utils/campaigns';
  * choose a way to help. No campaign is on it twice.
  */
 function HomePage() {
-  const { campaigns, error, retry } = useNewestCampaigns();
+  const { campaigns, error, retry, leaveOut } = useNewestCampaigns();
   const first = useMemo(() => pickFurthest(campaigns ?? []), [campaigns]);
 
   return (
     <div className="space-y-12 pb-10 md:space-y-16">
-      <Hero campaign={first} isLoading={!campaigns && !error} />
+      <Hero campaign={first} isLoading={!campaigns && !error} onClosed={leaveOut} />
       <StatsBar />
       <WaysToHelp />
       <NewestCampaigns

@@ -1,12 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { CampaignCard } from '@/components/campaigns/CampaignCard';
 import { useLiveProgress } from '@/context/live';
 import { withProgress } from '@/utils/campaigns';
 
-/** A short card whose numbers and stitches change while somebody gives. */
-function LiveCampaign({ campaign }) {
+/**
+ * A short card whose numbers and stitches change while somebody gives. When the
+ * campaign closes, `onClosed` gets its slug.
+ */
+function LiveCampaign({ campaign, onClosed }) {
   const [progress, setProgress] = useState(null);
-  useLiveProgress(campaign.slug, setProgress);
+  const receive = useCallback((latest) => {
+    if (latest.status === 'closed') onClosed(latest.slug);
+    else setProgress(latest);
+  }, [onClosed]);
+  useLiveProgress(campaign.slug, receive);
   const latest = useMemo(
     () => (progress ? withProgress(campaign, progress) : campaign),
     [campaign, progress],

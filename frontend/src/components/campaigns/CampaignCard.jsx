@@ -67,7 +67,8 @@ function Need({ campaign, need }) {
  * so a click anywhere on it opens the campaign. The children come below, and
  * can have links of their own.
  *
- * - isRow:       the photo is on the left, in a narrow list next to a map
+ * - isRow:       the photo is on the left, in a narrow list next to a map. It is
+ *                too small for the type, which is next to the category then
  * - isShort:     the photo is less high
  * - isActive:    its marker on the map is pointed at
  * - onActivate:  gets [id] when the card is pointed at or has the focus, and []
@@ -118,15 +119,29 @@ const CampaignCard = memo(function CampaignCard({
             </div>
           }
         />
+        {!isRow && (
+          <p
+            // It fades in its own place, and doesn't grow with the photo
+            style={{ viewTransitionName: isOpening ? 'campaign-type' : undefined }}
+            className="absolute top-3 right-3 flex h-7.5 items-center gap-1.5 rounded-md bg-card px-2.5 text-xs font-semibold"
+          >
+            {TypeIcon && <TypeIcon className="size-4 shrink-0" aria-hidden="true" />}
+            {formatLabel(type)}
+          </p>
+        )}
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
         <div>
           <p className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              {TypeIcon && <TypeIcon className="size-4 shrink-0" aria-hidden="true" />}
-              {formatLabel(type)}, {formatLabel(campaign.category)}
-            </span>
+            {isRow ? (
+              <span className="inline-flex items-center gap-1.5">
+                {TypeIcon && <TypeIcon className="size-4 shrink-0" aria-hidden="true" />}
+                {formatLabel(type)}, {formatLabel(campaign.category)}
+              </span>
+            ) : (
+              <span>{formatLabel(campaign.category)}</span>
+            )}
             {distance !== undefined && <span>{formatDistance(distance)}</span>}
             {status === 'closed' && (
               <StatusTag>{CAMPAIGN_STATUS.closed.label}</StatusTag>

@@ -249,12 +249,12 @@ test('a panel opens its page with a click anywhere on it, a tap or Enter', async
   await phone.close();
 });
 
-test('the text on the photos has enough contrast', async ({ openAs }) => {
-  const page = await openAs();
-  // At 960px an open panel is the narrowest, at 640px the photo is closest to the text
-  for (const width of [1280, 960, 768, 640, 360]) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const colorScheme of ['light', 'dark']) {
+for (const colorScheme of ['light', 'dark']) {
+  test(`the text on the photos has enough contrast, ${colorScheme}`, async ({ openAs }) => {
+    const page = await openAs();
+    // At 960px an open panel is the narrowest, at 640px the photo is closest to the text
+    for (const width of [1280, 960, 768, 640, 360]) {
+      await page.setViewportSize({ width, height: 800 });
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.goto('/');
       // What is behind the letters
@@ -302,8 +302,8 @@ test('the text on the photos has enough contrast', async ({ openAs }) => {
         }
       }
     }
-  }
-});
+  });
+}
 
 test('the sentence goes along to the page that reads it', async ({ openAs }) => {
   const page = await openAs();
@@ -637,10 +637,25 @@ test('on a computer the campaign card starts at the top of the heading', async (
     const top = page.getByRole('region', { name: HEADING });
     const card = top.getByRole('article');
     await expect(card).toBeVisible();
-    await expect(top.getByRole('heading', { name: 'Open right now' })).toBeInViewport({ ratio: 1 });
     const heading = await top.getByRole('heading', { level: 1 }).boundingBox();
     // The letters start 10px below the top of their line
     expect(Math.abs((await card.boundingBox()).y - heading.y - 10)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('the card at the top has a name for screen readers, but no label', async ({ openAs }) => {
+  const page = await openAs();
+  const top = page.getByRole('region', { name: HEADING });
+  const card = top.getByRole('article');
+  for (const width of [320, 360, 768, 959, 960, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await expect(card).toBeVisible();
+    const name = await top.getByRole('heading', { name: 'Open right now' }).boundingBox();
+    expect([name.width, name.height], `${width}px`).toEqual([1, 1]);
+    // It leaves no gap: below the text on phones, and next to it from 768px on
+    const [own, around] = await Promise.all([card, card.locator('..')].map((part) => part.boundingBox()));
+    expect(own.y, `${width}px`).toBe(around.y);
   }
 });
 
@@ -712,6 +727,45 @@ test('the campaign at the top is the furthest along, and live', async ({ openAs 
   await top.getByRole('link', { name: 'Halfway to a new well' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Halfway to a new well');
   await expect(page.getByText('₹800 raised of ₹1,000, 80%')).toBeVisible();
+});
+
+test('when the campaign at the top closes, an open one takes its place', async ({ openAs }) => {
+  const creator = await openNewcomer(openAs, 'Closing organiser');
+  const moderator = await openAs('moderator');
+  const [next, last] = await Promise.all(['Benches by the lake', 'Shade for the market'].map(async (title) => {
+    const campaign = await createCampaign(creator, title, 'participation');
+    await moderate(moderator, campaign, 'approve');
+    return campaign;
+  }));
+  const page = await openAs();
+  await page.goto('/');
+  const latest = await Promise.all([last, next].map(async ({ slug }) =>
+    (await (await page.request.get(`${API}/campaign/${slug}`)).json()).data.campaign));
+  await listOnly(page, latest);
+  await page.reload();
+
+  const card = page.getByRole('region', { name: HEADING }).getByRole('article');
+  await expect(card).toContainText('Shade for the market');
+  await expect(page.getByRole('article')).toHaveCount(2);
+  // Not even for a moment
+  await page.evaluate(() => {
+    window.wasClosed = false;
+    new MutationObserver(() => {
+      window.wasClosed ||= document.querySelector('main').innerText.includes('Closed');
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await moderate(moderator, last, 'close');
+  await expect(card).toContainText('Benches by the lake');
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await expect(page.getByText('Shade for the market')).toHaveCount(0);
+  expect(await page.evaluate(() => window.wasClosed)).toBe(false);
+
+  // Back doesn't bring it back
+  await card.getByRole('link').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Benches by the lake');
+  await page.goBack();
+  await expect(card).toContainText('Benches by the lake');
+  await expect(page.getByText('Shade for the market')).toHaveCount(0);
 });
 
 test('no campaigns, a single one, or no answer', async ({ openAs }) => {

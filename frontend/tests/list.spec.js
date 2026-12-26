@@ -141,6 +141,10 @@ test('a card and its marker belong together', async ({ openAs }) => {
   await page.goto('/campaigns');
   await page.getByRole('button', { name: 'Near me' }).click();
 
+  // Next to a map the photo is too small for the type, so it is in the text
+  await expect(cardOf(page, near).getByText('Participation, Education', { exact: true })).toBeVisible();
+  await expect(cardOf(page, near).getByText('Participation', { exact: true })).toHaveCount(0);
+
   const linkOf = ({ title }) => page.getByRole('link', { name: title });
   const markerOf = ({ title }) => page.getByRole('button', { name: title });
   const textColour = await page.evaluate(() => getComputedStyle(document.body).color);
@@ -175,6 +179,55 @@ test('a card and its marker belong together', async ({ openAs }) => {
   await expectActive(null);
   await markerOf(near).hover();
   await expectActive(near);
+});
+
+test('the type of a campaign is a chip on its photo', async ({ openAs }) => {
+  const page = await openAs();
+  const card = cardOf(page, { title: 'Rice for the kitchen' });
+  const chip = card.getByText('Goods Donation', { exact: true });
+  for (const [width, colorScheme, fill, text] of [
+    [360, 'light', 'rgb(255, 255, 255)', 'rgb(35, 26, 32)'],
+    [768, 'dark', 'rgb(39, 32, 36)', 'rgb(243, 237, 240)'],
+    [1280, 'light', 'rgb(255, 255, 255)', 'rgb(35, 26, 32)'],
+  ]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme });
+    await page.goto(OLDEST_FIRST);
+    await expect(chip).toHaveCSS('background-color', fill);
+    await expect(chip).toHaveCSS('color', text);
+    await expect(chip).toHaveCSS('font-size', '14px');
+    await expect(chip).toHaveCSS('font-weight', '600');
+    await expect(chip).toHaveCSS('border-radius', '10px');
+    await expect(chip.locator('svg[aria-hidden=true]')).toHaveCount(1);
+    const place = await chip.evaluate((element) => {
+      const [own, photo] = [element, element.parentElement].map((part) => part.getBoundingClientRect());
+      return [own.height, own.top - photo.top, photo.right - own.right].map(Math.round);
+    });
+    expect(place, `${width}px`).toEqual([30, 12, 12]);
+    // The type isn't there twice
+    await expect(card.getByText('Education', { exact: true })).toBeVisible();
+    await expect(card.getByText(/Goods Donation/)).toHaveCount(1);
+  }
+
+  // It isn't a link, but the card opens where it is, too. While it does, the
+  // type stays where it is, and isn't a part of the photo that moves
+  await page.evaluate(() => {
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = (change) => {
+      const transition = start(change);
+      window.layers = transition.ready.then(() =>
+        document.getAnimations().map(({ effect }) => effect.pseudoElement));
+      return transition;
+    };
+  });
+  await expect(card.getByRole('link')).toHaveCount(1);
+  const { x, y, width, height } = await chip.boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rice for the kitchen');
+  const layers = await page.evaluate(() => window.layers);
+  expect(layers).toContain('::view-transition-group(campaign-photo)');
+  expect(layers).toContain('::view-transition-old(campaign-type)');
+  expect(layers).not.toContain('::view-transition-group(campaign-type)');
 });
 
 test('opening a card shows the campaign at once, and nothing moves later', async ({ openAs }) => {

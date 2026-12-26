@@ -9,9 +9,10 @@ const LINK = 'text-foreground underline underline-offset-4 hover:decoration-2';
 
 /**
  * What Utthan is for, the field to begin with, and one campaign as it is right
- * now. `campaign` is null when there is none to show.
+ * now. `campaign` is null when there is none to show. `onClosed` gets its slug
+ * when it closes while the page is open.
  */
-function Hero({ campaign, isLoading }) {
+function Hero({ campaign, isLoading, onClosed }) {
   const hasCard = isLoading || campaign;
 
   return (
@@ -52,16 +53,17 @@ function Hero({ campaign, isLoading }) {
       </div>
 
       {hasCard && (
-        // On a computer the card starts where the letters of the heading start,
-        // so its title is on the photo
+        // On a computer the card starts where the letters of the heading start
         <div
           className="relative max-w-md md:max-w-none min-[60rem]:mt-2.5"
           aria-busy={isLoading}
         >
-          <h2 className="pointer-events-none mb-2 text-sm font-semibold min-[60rem]:absolute min-[60rem]:top-3 min-[60rem]:left-3 min-[60rem]:z-10 min-[60rem]:mb-0 min-[60rem]:rounded-md min-[60rem]:bg-card min-[60rem]:px-2 min-[60rem]:py-0.5">
-            Open right now
-          </h2>
-          {isLoading ? <CardSkeleton isShort /> : <LiveCampaign key={campaign._id} campaign={campaign} />}
+          <h2 className="sr-only">Open right now</h2>
+          {isLoading ? (
+            <CardSkeleton isShort />
+          ) : (
+            <LiveCampaign key={campaign._id} campaign={campaign} onClosed={onClosed} />
+          )}
         </div>
       )}
     </section>

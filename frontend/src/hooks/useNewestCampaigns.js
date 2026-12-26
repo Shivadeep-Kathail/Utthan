@@ -16,6 +16,7 @@ let remembered = null;
  *   campaigns  a list, or null while there is no answer
  *   error      why there is none
  *   retry      ask again after an error
+ *   leaveOut   take one out by its slug, because it has closed
  */
 export function useNewestCampaigns() {
   const [state, setState] = useState({ campaigns: remembered?.campaigns ?? null, error: null });
@@ -41,5 +42,11 @@ export function useNewestCampaigns() {
     setAttempt((number) => number + 1);
   }, []);
 
-  return { ...state, retry };
+  const leaveOut = useCallback((slug) => {
+    const isOther = (campaign) => campaign.slug !== slug;
+    if (remembered) remembered = { ...remembered, campaigns: remembered.campaigns.filter(isOther) };
+    setState((now) => ({ ...now, campaigns: now.campaigns?.filter(isOther) ?? null }));
+  }, []);
+
+  return { ...state, retry, leaveOut };
 }
