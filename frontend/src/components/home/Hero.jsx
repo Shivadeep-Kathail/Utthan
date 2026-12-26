@@ -53,9 +53,10 @@ function Hero({ campaign, isLoading, onClosed }) {
       </div>
 
       {hasCard && (
-        // On a computer the card starts where the letters of the heading start
+        // On a computer the card starts where the letters of the heading start.
+        // It never gets wider than the page for a line that the card cuts off
         <div
-          className="relative max-w-md md:max-w-none min-[60rem]:mt-2.5"
+          className="relative max-w-md min-w-0 md:max-w-none min-[60rem]:mt-2.5"
           aria-busy={isLoading}
         >
           <h2 className="sr-only">Open right now</h2>

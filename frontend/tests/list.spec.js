@@ -674,7 +674,7 @@ test('category and place are in one line, and the right end is never cut off', a
       'Ahmedabad, Gujarat', false, []],
     ['It has ended', { category: 'community-development', address: LONG, status: 'closed' },
       `Community Development · ${LONG}`, true, ['Closed']],
-    ['With a distance', { category: 'community-development', address: LONG, distance: 123.4 },
+    ['With a distance', { category: 'community-development', address: LONG, distance: 123.4, amountRaised: 200 },
       `Community Development · ${LONG}`, true, ['123 km away']],
   ];
   const campaigns = CASES.map(([title, { address, ...fields }], i) => ({
@@ -733,14 +733,22 @@ test('category and place are in one line, and the right end is never cut off', a
     await expectNothingTooWide(page);
   }
 
-  // The card at the top of the home page has the same line
+  // The home page has the same line, also on the card at the top. That is the
+  // one furthest along, and its long line doesn't make the page wider
   await page.goto('/');
+  for (const width of [1440, 1280, 768, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(cards(page).first(), `${width}px`).toContainText(LONG);
+    await expect(cards(page).first().getByRole('heading')).toHaveText('With a distance');
+    await expectNothingTooWide(page);
+  }
   for (const [title, , text] of CASES) {
     await expect(cardOf(page, { title }).getByText(text, { exact: true }), title).toBeVisible();
   }
   await expect(pins).toHaveCount(0);
 
   // The narrow row next to the map still has two lines, and the pin
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation({ longitude: 83.37, latitude: 26.76 });
   await page.goto('/campaigns');
