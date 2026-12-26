@@ -30,9 +30,16 @@ function SelectValue({
   );
 }
 
+const TRIGGER_LOOKS = {
+  outline: "gap-1.5 rounded-lg border-[1.5px] border-input bg-card py-2 pr-2.5 pl-3 text-base data-[size=default]:h-11.5",
+  // Only text and an arrow
+  quiet: "gap-1 rounded-lg px-2 text-sm data-[size=default]:h-11",
+}
+
 function SelectTrigger({
   className,
   size = "default",
+  variant = "outline",
   children,
   ...props
 }) {
@@ -41,7 +48,8 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-fit items-center justify-between gap-1.5 rounded-lg border-[1.5px] border-input bg-card py-2 pr-2.5 pl-3 text-base text-foreground whitespace-nowrap transition-colors select-none hover:bg-accent disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 aria-invalid:border-destructive data-placeholder:text-muted-foreground data-[size=default]:h-11.5 data-[size=sm]:h-11 data-[size=sm]:text-sm md:data-[size=sm]:h-9 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        TRIGGER_LOOKS[variant],
+        "flex w-fit items-center justify-between text-foreground whitespace-nowrap transition-colors select-none hover:bg-accent disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 aria-invalid:border-destructive data-placeholder:text-muted-foreground data-[size=sm]:h-11 data-[size=sm]:text-sm md:data-[size=sm]:h-9 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}>

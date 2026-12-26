@@ -66,10 +66,10 @@ function ChosenPlace({ place, onChange }) {
   );
 }
 
-function RadiusSelect({ value, onChange, className }) {
+function RadiusSelect({ value, onChange, variant, className = 'w-44' }) {
   return (
     <Select items={RADIUS_OPTIONS} value={value} onValueChange={onChange}>
-      <SelectTrigger className={cn('w-44', className)} aria-label="Distance">
+      <SelectTrigger variant={variant} className={className} aria-label="Distance">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

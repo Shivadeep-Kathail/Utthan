@@ -8,7 +8,7 @@ function CardSkeleton({ isShort = false }) {
       className="overflow-hidden rounded-[14px] border border-border bg-card"
       aria-hidden="true"
     >
-      <Skeleton className={cn('w-full rounded-none', isShort ? 'aspect-video' : 'aspect-4/3')} />
+      <Skeleton className={cn('w-full rounded-none', isShort ? 'aspect-video' : 'aspect-3/2')} />
       <div className="space-y-3 p-4">
         <Skeleton className="h-4 w-2/5" />
         <Skeleton className="h-6 w-4/5" />

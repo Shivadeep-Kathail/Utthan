@@ -318,7 +318,7 @@ test('the filter still works when the list of tags cannot be loaded', async ({ o
   await page.goto('/campaigns');
   const filter = page.getByRole('combobox', { name: 'Filter by tag' });
   await expect(page.getByRole('article').first()).toBeVisible();
-  await expect(filter).toBeDisabled();
+  await expect(filter).toHaveCount(0);
   await page.goto('/campaigns?tag=no-such-tag');
   await expect(filter).toContainText('#no-such-tag');
   await expect(page.getByText('No campaigns match your current filters')).toBeVisible();

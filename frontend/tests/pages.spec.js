@@ -221,8 +221,8 @@ test('turning the pages of the campaign list', async ({ openAs }) => {
 test('an unknown filter in the address is left out', async ({ openAs }) => {
   const page = await openAs();
   await page.goto('/campaigns?type=nonsense&category=nonsense&sort=nonsense');
-  await expect(typeButton(page)).toHaveCount(4);
-  await expect(page.getByRole('button', { pressed: true })).toHaveCount(0);
+  await expect(typeButton(page)).toHaveCount(5);
+  await expect(page.getByRole('button', { pressed: true })).toHaveText('All');
   await expect(page.getByLabel('Filter by category')).toContainText('All categories');
   await expect(page.getByLabel('Sort campaigns')).toContainText('Newest first');
   await expect(page.getByRole('article').first()).toBeVisible();

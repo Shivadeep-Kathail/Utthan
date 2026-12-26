@@ -256,7 +256,9 @@ for (const colorScheme of ['light', 'dark']) {
     for (const width of [1280, 960, 768, 640, 360]) {
       await page.setViewportSize({ width, height: 800 });
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-      await page.goto('/');
+      // What is above the photos can move them, until it is loaded
+      await Promise.all([page.waitForResponse('**/api/stats'), page.goto('/')]);
+      await expect(page.getByRole('article').first()).toBeVisible();
       // What is behind the letters
       await page.addStyleTag({ content: '.way-text * { opacity: 0 !important }' });
       const isAccordion = width >= 960;

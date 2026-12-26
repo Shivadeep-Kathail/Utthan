@@ -85,7 +85,7 @@ const CampaignCard = memo(function CampaignCard({
   const TypeIcon = TYPE_ICONS[type];
   const photo = cn(
     'object-cover',
-    isRow ? 'absolute inset-0 size-full' : cn('w-full', isShort ? 'aspect-video' : 'aspect-4/3'),
+    isRow ? 'absolute inset-0 size-full' : cn('w-full', isShort ? 'aspect-video' : 'aspect-3/2'),
   );
 
   const activate = onActivate && (() => onActivate([id]));

@@ -208,7 +208,7 @@ export async function chooseInAccount(page, name) {
   await page.getByRole('dialog', { name: 'Account' }).getByRole(role, { name }).click();
 }
 
-/** The four buttons above a list of campaigns: 'Goods Donation'. */
+/** One of the buttons above a list of campaigns: 'Goods Donation', or on a computer also 'All'. */
 export const typeButton = (page, name) =>
   page.getByRole('group', { name: 'Type' }).getByRole('button', { name });
 

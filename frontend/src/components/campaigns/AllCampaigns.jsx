@@ -3,7 +3,6 @@ import { SearchX } from 'lucide-react';
 import { getCampaigns } from '@/api/campaigns.api';
 import { Pager } from '@/components/admin/Pager';
 import { CampaignCard } from '@/components/campaigns/CampaignCard';
-import { SortSelect } from '@/components/campaigns/CampaignFilters';
 import { ResultBar } from '@/components/campaigns/ResultBar';
 import { CardSkeleton } from '@/components/feedback/CardSkeleton';
 import { EmptyState } from '@/components/feedback/EmptyState';
@@ -16,11 +15,10 @@ const PAGE_LIMIT = 12;
  * Every public campaign that matches the filters, page by page. While others
  * are loading, the last ones stay and are dimmed.
  *
- * `bar` is for the ResultBar. Without `onSortChange`, the order is chosen
- * somewhere else. `onTotal` hears how many there are.
+ * `bar` is for the ResultBar. `onTotal` hears how many there are.
  */
 function AllCampaigns({
-  filters, bar, sort, onSortChange, page, onPageChange, onTotal,
+  filters, bar, sort, page, onPageChange, onTotal,
 }) {
   const { type, category, tag } = filters;
   const [found, setFound] = useState(null);
@@ -66,15 +64,14 @@ function AllCampaigns({
     return () => { ignore = true; };
   }, [type, category, tag, sort, page, attempt, onPageChange, onTotal]);
 
-  let text = 'Loading campaigns…';
+  // Next to the chosen filters it is not wider than a number
+  let text = <>Loading<span className="min-[60rem]:sr-only"> campaigns</span>…</>;
   if (found) text = `${found.total} ${found.total === 1 ? 'campaign' : 'campaigns'}`;
   if (error) text = 'No campaigns loaded';
 
   return (
     <section aria-label="All campaigns">
-      <ResultBar {...bar} text={text}>
-        {onSortChange && <SortSelect value={sort} onChange={onSortChange} />}
-      </ResultBar>
+      <ResultBar {...bar} text={text} numberSpace="min-w-28" />
 
       {error && <PageError error={error} onRetry={retry} />}
       {!found && isLoading && <CardsLoading />}

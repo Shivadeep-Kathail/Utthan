@@ -883,7 +883,7 @@
 .campaigns-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
+    gap: 2rem 1.5rem;
 }
 
 @media (min-width: 40rem) {
@@ -923,6 +923,18 @@
 ::view-transition-old(*),
 ::view-transition-new(*) {
     animation-duration: 0.25s;
+}
+
+/* The photo is less high on a card than on the campaign page. Both fill the
+   frame that moves from one to the other, or they would look double */
+::view-transition-group(campaign-photo) {
+    overflow: clip;
+}
+
+::view-transition-old(campaign-photo),
+::view-transition-new(campaign-photo) {
+    height: 100%;
+    object-fit: cover;
 }
 
 /* The same words in two sizes would look double while one fades into the other */

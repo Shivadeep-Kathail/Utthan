@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { Toggle } from '@base-ui/react/toggle';
 import { SlidersHorizontal } from 'lucide-react';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
 import { Button } from '@/components/ui/button';
@@ -28,11 +29,51 @@ function TypeToggles({ value, onChange, className }) {
   );
 }
 
+const ALL = 'all';
+
+/** The same as one control, in which "All" stands for no type. From 960px on. */
+function TypeControl({ value, onChange }) {
+  const choose = (next) => {
+    const type = next === ALL ? '' : next;
+    if (type !== value) onChange(type);
+  };
+
+  return (
+    <ToggleGroup
+      aria-label="Type"
+      value={value || ALL}
+      onValueChange={choose}
+      // The outline is above the options, so the fill of one reaches its middle
+      className="relative flex-nowrap gap-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-lg after:border-[1.5px] after:border-input"
+    >
+      {[{ value: ALL, label: 'All' }, ...TYPE_OPTIONS].map((option) => {
+        const Icon = TYPE_ICONS[option.value];
+        return (
+          <Toggle
+            key={option.value}
+            value={option.value}
+            className="relative inline-flex h-11 cursor-pointer items-center gap-2 px-3.5 text-sm whitespace-nowrap text-muted-foreground transition-colors select-none first:rounded-l-lg last:rounded-r-lg hover:text-foreground focus-visible:z-10 focus-visible:rounded-lg data-pressed:bg-accent data-pressed:font-semibold data-pressed:text-foreground"
+          >
+            {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
+            {/* As wide as in semibold, so the others stay where they are */}
+            <span
+              data-text={option.label}
+              className="grid after:invisible after:h-0 after:font-semibold after:content-[attr(data-text)]"
+            >
+              {option.label}
+            </span>
+          </Toggle>
+        );
+      })}
+    </ToggleGroup>
+  );
+}
+
 /** One filter with a list. Its options can be wider than the field. */
-function FilterSelect({ label, options, className, ...props }) {
+function FilterSelect({ label, options, variant, className, ...props }) {
   return (
     <Select items={options} {...props}>
-      <SelectTrigger className={cn('w-44', className)} aria-label={label}>
+      <SelectTrigger variant={variant} className={className} aria-label={label}>
         <SelectValue className="block! truncate" />
       </SelectTrigger>
       <SelectContent className="w-max max-w-(--available-width) min-w-(--anchor-width)">
@@ -44,6 +85,7 @@ function FilterSelect({ label, options, className, ...props }) {
   );
 }
 
+/** As long as no campaign has a tag, there is no filter for it. */
 const getSelects = ({ filters, categoryOptions, tagOptions, onChange }) => [
   {
     title: 'Category',
@@ -52,43 +94,45 @@ const getSelects = ({ filters, categoryOptions, tagOptions, onChange }) => [
     value: filters.category,
     onValueChange: (category) => onChange({ category }),
   },
-  {
+  tagOptions.length > 1 && {
     title: 'Tag',
     label: 'Filter by tag',
     options: tagOptions,
     value: filters.tag,
     onValueChange: (tag) => onChange({ tag }),
-    // As long as no campaign has a tag
-    disabled: tagOptions.length === 1,
   },
-];
+].filter(Boolean);
 
-function SortSelect({ value, onChange, className }) {
+function SortSelect({ value, onChange, ...props }) {
   return (
     <FilterSelect
       label="Sort campaigns"
       options={SORT_OPTIONS}
       value={value}
       onValueChange={(sort) => onChange({ sort })}
-      className={className}
+      {...props}
     />
   );
 }
 
-/** Type, category and tag next to each other, from 960px on. */
-function FilterRow(props) {
-  const { filters, onChange } = props;
+/**
+ * Category, tag and order as quiet menus next to the number of results, from
+ * 960px on. Without `sort`, the order can't be chosen.
+ */
+function FilterMenus(props) {
+  const { sort, onChange } = props;
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
-      <TypeToggles
-        value={filters.type}
-        onChange={(type) => onChange({ type })}
-        className="mr-auto"
-      />
+    <>
       {getSelects(props).map(({ title, ...select }) => (
-        <FilterSelect key={title} {...select} />
+        <FilterSelect
+          key={title}
+          variant="quiet"
+          className={cn(select.value && 'font-semibold')}
+          {...select}
+        />
       ))}
-    </div>
+      {sort && <SortSelect value={sort} onChange={onChange} variant="quiet" />}
+    </>
   );
 }
 
@@ -137,4 +181,4 @@ function FilterDrawer(props) {
   );
 }
 
-export { FilterDrawer, FilterRow, SortSelect };
+export { FilterDrawer, FilterMenus, TypeControl };

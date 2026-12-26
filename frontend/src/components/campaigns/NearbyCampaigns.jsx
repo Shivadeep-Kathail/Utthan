@@ -4,7 +4,7 @@ import { getNearbyCampaigns } from '@/api/campaigns.api';
 import { CardsLoading } from '@/components/campaigns/AllCampaigns';
 import { CampaignCard } from '@/components/campaigns/CampaignCard';
 import { ChosenPlace, PlacePicker, RadiusSelect } from '@/components/campaigns/PlacePicker';
-import { ResultBar } from '@/components/campaigns/ResultBar';
+import { MenuRow, ResultBar } from '@/components/campaigns/ResultBar';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { PageError } from '@/components/feedback/PageError';
 import { Button } from '@/components/ui/button';
@@ -52,18 +52,21 @@ function NearbyCampaigns({
   location, filters, bar, params, isWide, onChange, onTotal,
 }) {
   const { place, status, locate, choose } = location;
-  if (!place) return <PlacePicker status={status} onLocate={locate} onChoose={choose} />;
+  if (!place) {
+    return (
+      <>
+        {isWide && <div className="mt-6 flex justify-end"><MenuRow>{bar.children}</MenuRow></div>}
+        <PlacePicker status={status} onLocate={locate} onChoose={choose} />
+      </>
+    );
+  }
 
   const radius = readOption(params, 'radius', RADIUS_OPTIONS) || DEFAULT_RADIUS;
   const view = params.get('view') === 'map' ? 'map' : 'list';
 
   const chosenPlace = <ChosenPlace place={place} onChange={() => choose(null)} />;
-  const radiusSelect = (className) => (
-    <RadiusSelect
-      value={radius}
-      onChange={(value) => onChange({ radius: value })}
-      className={className}
-    />
+  const radiusSelect = (look) => (
+    <RadiusSelect value={radius} onChange={(value) => onChange({ radius: value })} {...look} />
   );
 
   return (
@@ -72,7 +75,7 @@ function NearbyCampaigns({
         <div className="mt-4 space-y-2">
           {chosenPlace}
           <div className="flex flex-wrap gap-2">
-            {radiusSelect('max-w-44 flex-1 basis-36')}
+            {radiusSelect({ className: 'w-44 max-w-44 flex-1 basis-36' })}
             <ToggleGroup
               aria-label="View"
               value={view}
@@ -98,10 +101,12 @@ function NearbyCampaigns({
         bar={{
           ...bar,
           children: isWide && (
-            <div className="flex items-center gap-4">
-              {chosenPlace}
-              {radiusSelect()}
-            </div>
+            <>
+              {bar.children}
+              {/* Like the words of a menu */}
+              <div className="min-w-0 pl-2">{chosenPlace}</div>
+              {radiusSelect({ variant: 'quiet', className: '' })}
+            </>
           ),
         }}
         view={isWide ? 'both' : view}
@@ -170,7 +175,14 @@ function Results({ place, radius, filters, bar, view, onWiden, onTotal }) {
 
   return (
     <>
-      <ResultBar {...bar} text={text} />
+      <ResultBar
+        {...bar}
+        text={text}
+        numberSpace="min-w-68"
+        // Narrower than this, the menus always have a row of their own. So the
+        // campaigns don't move when a filter is chosen
+        menusClassName="max-[75rem]:basis-full"
+      />
 
       {error && <PageError error={error} onRetry={retry} />}
       {!found && isLoading && <CardsLoading count={isBoth ? 2 : 3} />}

@@ -62,6 +62,363 @@ test('every filter works with the keyboard', async ({ openAs }) => {
   await expect(page.getByRole('button', { name: 'Clear filters' })).toHaveCount(0);
 });
 
+/** Answer the question for all tags with these. */
+const answerTags = (page, tags) =>
+  page.route('**/api/campaign/tags', (route) => route.fulfill({
+    headers: {
+      'Access-Control-Allow-Origin': new URL(page.url()).origin,
+      'Access-Control-Allow-Credentials': 'true',
+    },
+    json: { status: 'success', data: { tags: tags.map((tag) => ({ tag, count: 1 })) } },
+  }));
+
+test('on a computer the type is one control, above quiet menus', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/campaigns');
+  await answerTags(page, ['winter-relief']);
+  const type = page.getByRole('main').getByRole('group', { name: 'Type' });
+  const nearMe = page.getByRole('button', { name: 'Near me' });
+  const status = page.getByRole('region', { name: 'All campaigns' }).getByRole('status');
+  const [category, tag, sort] = ['Filter by category', 'Filter by tag', 'Sort campaigns']
+    .map((name) => page.getByLabel(name));
+  const boxOf = (part) => part.boundingBox();
+
+  for (const width of [960, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/campaigns');
+    await expect(cards(page).first()).toBeVisible();
+    await expect(type.getByRole('button')).toHaveText(
+      ['All', 'Fundraising', 'Participation', 'Goods Donation', 'Community Drive']);
+    await expect(typeButton(page, 'All').locator('svg')).toHaveCount(0);
+    await expect(type.locator('svg[aria-hidden=true]')).toHaveCount(4);
+    await expect(type.getByRole('button', { pressed: true })).toHaveText('All');
+    await expect(tag).toBeVisible();
+
+    // The first row: as high as each other, from edge to edge
+    const [control, near, grid] = await Promise.all(
+      [type, nearMe, page.locator('.campaigns-grid')].map(boxOf));
+    expect([control.height, near.height], `${width}px`).toEqual([44, 44]);
+    expect(near.y).toBe(control.y);
+    expect(control.x).toBe(grid.x);
+    expect(near.x + near.width).toBeCloseTo(grid.x + grid.width, 0);
+
+    // The second: 24px below, 16px between the menus, the last arrow above the
+    // edge of the cards
+    const menus = await Promise.all([category, tag, sort].map(boxOf));
+    const count = await boxOf(status);
+    for (const menu of menus) {
+      expect(menu.height, `${width}px`).toBe(44);
+      expect(Math.round(menu.y - control.y - control.height), `${width}px`).toBe(24);
+    }
+    expect(Math.round(menus[1].x - menus[0].x - menus[0].width)).toBe(16);
+    expect(Math.round(menus[2].x - menus[1].x - menus[1].width)).toBe(16);
+    expect(Math.round(menus[2].x + menus[2].width - 8)).toBe(Math.round(grid.x + grid.width));
+    expect(count.x).toBe(grid.x);
+    expect(Math.abs(count.y + count.height / 2 - menus[0].y - 22)).toBeLessThanOrEqual(1);
+    await expectNothingTooWide(page);
+  }
+
+  // One outline around all, and none around a menu
+  expect(await type.evaluate((element) => {
+    const { borderTopWidth, borderTopLeftRadius } = getComputedStyle(element, '::after');
+    return [borderTopWidth, borderTopLeftRadius];
+  })).toEqual([expect.stringMatching(/^1(\.5)?px$/), '10px']);
+  for (const part of [...await type.getByRole('button').all(), category, tag, sort]) {
+    await expect(part).toHaveCSS('border-top-width', '0px');
+  }
+  for (const menu of [category, tag, sort]) {
+    await expect(menu).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(menu).toHaveCSS('font-weight', '400');
+  }
+  await category.hover();
+  await expect(category).toHaveCSS('background-color', 'rgb(236, 231, 234)');
+  await page.keyboard.press('Tab');
+  await category.focus();
+  await expect(category).toHaveCSS('outline-width', '2px');
+
+  // Choosing moves nothing in the first row
+  const goods = typeButton(page, 'Goods Donation');
+  await expect(goods).toHaveCSS('font-weight', '400');
+  await expect(goods).toHaveCSS('color', 'rgb(100, 87, 96)');
+  const places = await Promise.all((await type.getByRole('button').all()).map(boxOf));
+  await goods.click();
+  await expect(page).toHaveURL('/campaigns?type=goods-donation');
+  await expect(goods).toHaveCSS('font-weight', '600');
+  await expect(goods).toHaveCSS('color', 'rgb(35, 26, 32)');
+  await page.mouse.move(0, 0);
+  await expect(goods).toHaveCSS('background-color', 'rgb(236, 231, 234)');
+  expect(await Promise.all((await type.getByRole('button').all()).map(boxOf))).toEqual(places);
+
+  // A chosen category is semibold, and its chip is in the same row
+  await category.press('Enter');
+  await page.getByRole('option', { name: 'Education' }).click();
+  await expect(category).toHaveCSS('font-weight', '600');
+  await expect(tag).toHaveCSS('font-weight', '400');
+  const chips = page.getByRole('list', { name: 'Chosen filters' });
+  await expect(chips.getByRole('listitem')).toHaveText(['Education']);
+  const [row, chosen] = await Promise.all([category, chips].map(boxOf));
+  expect(chosen.y + chosen.height / 2).toBe(row.y + row.height / 2);
+
+  // "All" only takes back the type, and pressed again it changes nothing
+  const all = typeButton(page, 'All');
+  await all.press('Enter');
+  await expect(page).toHaveURL('/campaigns?category=education');
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/campaigns?category=education&sort=title');
+  await expect(cards(page).first()).toBeVisible();
+  await all.click();
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL('/campaigns?category=education&sort=title');
+});
+
+const LONG_TAG = 'winter-relief-for-flood-family';
+const inTheMiddle = ({ y, height }) => Math.round(y + height / 2);
+const endOf = ({ x, width }) => Math.round(x + width);
+
+test('the chosen filters are next to the number, and move nothing', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/campaigns');
+  await answerTags(page, ['winter-relief', LONG_TAG]);
+  const region = page.getByRole('region', { name: 'All campaigns' });
+  const status = region.getByRole('status');
+  const chip = (name) => region.getByRole('button', { name: `Remove filter ${name}`, exact: true });
+  const clear = region.getByRole('button', { name: 'Clear filters' });
+  const [category, sort] = ['Filter by category', 'Sort campaigns'].map((name) => page.getByLabel(name));
+  const list = page.locator('.campaigns-grid');
+  const boxOf = (part) => part.boundingBox();
+
+  // As many campaigns as this, when it isn't null
+  let total = null;
+  let isAllowed = Promise.resolve();
+  await page.route('**/api/campaign?*', async (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.delete('category');
+    url.searchParams.delete('tags');
+    const response = await route.fetch({ url: url.href });
+    const json = await response.json();
+    await isAllowed;
+    await route.fulfill({ response, json: { ...json, total: total ?? json.total } });
+  });
+
+  for (const width of [960, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    total = null;
+    await page.goto('/campaigns');
+    await expect(cards(page).first()).toBeVisible();
+    const top = (await boxOf(list)).y;
+
+    // One filter, then two
+    for (const [address, names] of [
+      ['/campaigns?category=education', ['Education']],
+      ['/campaigns?category=education&tag=winter-relief', ['Education', '#winter-relief']],
+    ]) {
+      total = 888;
+      await page.goto(address);
+      await expect(status).toHaveText('888 campaigns');
+      const at = `${width}px, ${address}`;
+      const [number, last, menu, end, ...chips] = await Promise.all(
+        [status, clear, category, sort, ...names.map(chip)].map(boxOf));
+      // 16px after the number, which has some room to spare, 8px between chips
+      expect(Math.round(chips[0].x) - endOf(number), at).toBeGreaterThanOrEqual(16);
+      expect(Math.round(chips[0].x) - endOf(number), at).toBeLessThanOrEqual(18);
+      if (chips[1]) expect(Math.round(chips[1].x) - endOf(chips[0]), at).toBe(8);
+      // The words of the link start 4px after its box
+      expect(Math.round(last.x) + 4 - endOf(chips.at(-1)), at).toBe(16);
+      for (const part of [last, menu, end, ...chips]) {
+        expect(Math.abs(inTheMiddle(part) - inTheMiddle(number)), at).toBeLessThanOrEqual(1);
+      }
+      expect((await boxOf(list)).y, at).toBe(top);
+      await expectNothingTooWide(page);
+    }
+
+    // The number of digits moves no chip, and neither does loading
+    const { x } = await boxOf(chip('Education'));
+    total = 1;
+    let letGo;
+    isAllowed = new Promise((resolve) => { letGo = resolve; });
+    await page.goto('/campaigns?category=education&tag=winter-relief');
+    await expect(status).toHaveText('Loading campaigns…');
+    expect((await boxOf(chip('Education'))).x, `${width}px, loading`).toBe(x);
+    letGo();
+    await expect(status).toHaveText('1 campaign');
+    expect((await boxOf(chip('Education'))).x, `${width}px, one digit`).toBe(x);
+
+    // A long tag is cut off, but not for screen readers. Without room for it, the
+    // chips go below the number, and the menus stay where they are
+    const { y, ...before } = await boxOf(sort);
+    await page.goto(`/campaigns?category=education&tag=${LONG_TAG}`);
+    await expect(status).toHaveText('1 campaign');
+    const long = chip(`#${LONG_TAG}`);
+    await expect(long).toBeVisible();
+    const [number, first, cut, link, menu] = await Promise.all(
+      [status, chip('Education'), long, clear, sort].map(boxOf));
+    expect(cut.width).toBe(200);
+    await expect(long.locator('.truncate')).toHaveCSS('text-overflow', 'ellipsis');
+    expect(menu).toEqual({ y, ...before });
+    expect(inTheMiddle(first)).toBe(inTheMiddle(cut));
+    expect(inTheMiddle(link)).toBe(inTheMiddle(cut));
+    if (width === 960) {
+      expect(first.x).toBe(number.x);
+      expect(first.y).toBeGreaterThanOrEqual(menu.y + menu.height);
+    } else {
+      expect(Math.abs(inTheMiddle(first) - inTheMiddle(number))).toBeLessThanOrEqual(1);
+      expect((await boxOf(list)).y).toBe(top);
+    }
+    await expectNothingTooWide(page);
+  }
+});
+
+test('after a chip is removed, the next one has the focus', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/campaigns');
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ longitude: 79.0882, latitude: 21.1458 });
+  const chip = (name) => page.getByRole('button', { name: `Remove filter ${name}` });
+  const statusOf = (region) => page.getByRole('region', { name: region }).getByRole('status');
+
+  for (const isNear of [false, true]) {
+    const status = statusOf(isNear ? 'Campaigns near you' : 'All campaigns');
+    const open = async () => {
+      await page.goto('/campaigns?category=education&tag=winter-relief');
+      if (isNear) await page.getByRole('button', { name: 'Near me' }).click();
+      await expect(status).toHaveText(isNear ? /within 25 km$/ : /^\d+ campaigns?$/);
+    };
+    await open();
+
+    // From the last one there is no next
+    await chip('#winter-relief').press('Enter');
+    await expect(chip('#winter-relief')).toHaveCount(0);
+    await expect(status).toBeFocused();
+
+    await open();
+    await chip('Education').press('Space');
+    await expect(chip('Education')).toHaveCount(0);
+    await expect(page).not.toHaveURL(/category/);
+    await expect(chip('#winter-relief')).toBeFocused();
+    await expect(chip('#winter-relief')).toHaveCSS('outline-width', '2px');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('list', { name: 'Chosen filters' })).toHaveCount(0);
+    await expect(status).toBeFocused();
+  }
+
+  // On a phone it is the number, as before
+  await page.setViewportSize(PHONE);
+  await page.goto('/campaigns?category=education&tag=winter-relief');
+  await chip('Education').press('Enter');
+  await expect(chip('Education')).toHaveCount(0);
+  await expect(statusOf('All campaigns')).toBeFocused();
+});
+
+test('near me has the chosen filters next to the number too', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/campaigns');
+  await answerTags(page, ['winter-relief']);
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ longitude: 79.0882, latitude: 21.1458 });
+  await page.goto('/campaigns');
+  await page.getByRole('button', { name: 'Near me' }).click();
+  const region = page.getByRole('region', { name: 'Campaigns near you' });
+  const status = region.getByRole('status');
+  const list = region.locator('.dims-while-busy');
+  const category = page.getByLabel('Filter by category');
+  const boxOf = (part) => part.boundingBox();
+
+  for (const width of [960, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(status).toHaveText(/within 25 km$/);
+    const top = (await boxOf(list)).y;
+    await category.click();
+    await page.getByRole('option', { name: 'Education' }).click();
+    const chip = region.getByRole('button', { name: 'Remove filter Education' });
+    await expect(chip).toBeVisible();
+    await expect(list).toBeVisible();
+    const [number, chosen, menu, distance] = await Promise.all(
+      [status, chip, category, page.getByLabel('Distance')].map(boxOf));
+    expect(Math.abs(inTheMiddle(chosen) - inTheMiddle(number)), `${width}px`).toBeLessThanOrEqual(1);
+    expect(chosen.x).toBeGreaterThanOrEqual(number.x + 272 + 16);
+    expect(distance.y).toBe(menu.y);
+    // On a narrow window the menus always have a row of their own
+    if (width === 960) expect(menu.y).toBeGreaterThanOrEqual(chosen.y + chosen.height);
+    else expect(inTheMiddle(menu)).toBe(inTheMiddle(chosen));
+    expect((await boxOf(list)).y, `${width}px`).toBe(top);
+    await expectNothingTooWide(page);
+    await chip.click();
+    await expect(chip).toHaveCount(0);
+  }
+});
+
+test('the filter for tags is only there when a campaign has one', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/campaigns');
+  const tag = page.getByLabel('Filter by tag');
+  const filters = page.getByRole('button', { name: /^Filters/ });
+  let hasTag = false;
+  await page.route('**/api/campaign/tags', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response, json: { status: 'success', data: { tags: hasTag ? [{ tag: 'books', count: 1 }] : [] } },
+    });
+  });
+
+  for (const { width, height } of [{ width: 1280, height: 800 }, PHONE]) {
+    const isPhone = width === PHONE.width;
+    await page.setViewportSize({ width, height });
+    for (const [address, tagged, isThere] of [
+      ['/campaigns', false, false],
+      ['/campaigns', true, true],
+      ['/campaigns?tag=from-an-old-link', false, true],
+    ]) {
+      hasTag = tagged;
+      const answered = page.waitForResponse('**/api/campaign/tags');
+      await page.goto(address);
+      await answered;
+      if (isPhone) await filters.click();
+      await expect(page.getByLabel('Filter by category')).toBeVisible();
+      await expect(tag, `${width}px, ${address}, ${tagged}`).toHaveCount(isThere ? 1 : 0);
+    }
+    await expect(tag).toContainText('#from-an-old-link');
+  }
+});
+
+test('near me has the same quiet menus, also before there is a place', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/campaigns');
+  await answerTags(page, ['winter-relief']);
+  await page.goto('/campaigns?near=1');
+  await expect(page.getByRole('heading', { name: 'Where do you want to help?' })).toBeVisible();
+  const category = page.getByLabel('Filter by category');
+  await category.click();
+  await page.getByRole('option', { name: 'Community Development' }).click();
+  await expect(page).toHaveURL('/campaigns?near=1&category=community-development');
+  await expect(page.getByLabel('Sort campaigns')).toHaveCount(0);
+
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ longitude: 79.0882, latitude: 21.1458 });
+  await page.getByRole('button', { name: 'Use my location' }).click();
+  const distance = page.getByLabel('Distance');
+  const status = page.getByRole('region', { name: 'Campaigns near you' }).getByRole('status');
+  await expect(status).toContainText('within 25 km');
+  for (const [width, isOneRow] of [[1280, true], [960, false]]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [count, first, last, showAll, type] = await Promise.all([
+      status, category, distance, page.getByRole('button', { name: 'Show all campaigns' }),
+      page.getByRole('main').getByRole('group', { name: 'Type' }),
+    ].map((part) => part.boundingBox()));
+    expect([first.height, last.height, showAll.height]).toEqual([44, 44, 44]);
+    expect(showAll.y, `${width}px`).toBe(type.y);
+    expect(last.y, `${width}px`).toBe(first.y);
+    if (isOneRow) {
+      expect(first.x).toBeGreaterThan(count.x + count.width);
+    } else {
+      // Below the number, and in line with it
+      expect(first.y).toBeGreaterThanOrEqual(count.y + count.height);
+      expect(first.x + 8).toBe(count.x);
+    }
+    await expect(distance).toHaveCSS('border-top-width', '0px');
+    await expectNothingTooWide(page);
+  }
+});
+
 test('on a phone the filters are in a drawer', async ({ openAs }) => {
   const page = await openAs();
   await page.setViewportSize(PHONE);
@@ -228,6 +585,83 @@ test('the type of a campaign is a chip on its photo', async ({ openAs }) => {
   expect(layers).toContain('::view-transition-group(campaign-photo)');
   expect(layers).toContain('::view-transition-old(campaign-type)');
   expect(layers).not.toContain('::view-transition-group(campaign-type)');
+});
+
+test('cards in a grid have photos of 3:2, and nothing jumps when they come', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/campaigns');
+  /** Its photo, or what is there instead of one. */
+  const photosIn = (grid) => grid.evaluate((element) =>
+    [...element.children]
+      .filter((card) => card.offsetWidth > 0)
+      .map((card) => card.firstElementChild.getBoundingClientRect())
+      .map(({ x, y, width, height }) => ({ x, y: y + window.scrollY, width, height })));
+  const expectShape = async (grid, place) => {
+    await expect(grid, place).toHaveCSS('column-gap', '24px');
+    await expect(grid, place).toHaveCSS('row-gap', '32px');
+    const photos = await photosIn(grid);
+    for (const { width, height } of photos) expect(width / height, place).toBeCloseTo(1.5, 1);
+    return photos;
+  };
+
+  for (const [width, columns] of [[360, 1], [768, 2], [1280, 3], [1440, 3]]) {
+    await page.setViewportSize({ width, height: 800 });
+    // First the skeletons, then the campaigns in the same places
+    const letGo = await hold(page, /\/api\/campaign\?/);
+    await page.goto(OLDEST_FIRST);
+    const loading = page.locator('.campaigns-grid:has([data-slot=skeleton])');
+    await expect(loading).toBeVisible();
+    const before = await expectShape(loading, `${width}px, loading`);
+    letGo();
+    await expect(cards(page).first()).toBeVisible();
+    await expect(loading).toHaveCount(0);
+    const photos = await expectShape(page.locator('.campaigns-grid'), `${width}px`);
+    expect(new Set(photos.map(({ x }) => x)).size, `${width}px`).toBe(columns);
+    expect(photos.slice(0, columns)).toEqual(before.slice(0, columns));
+    await expectNothingTooWide(page);
+    await page.unrouteAll({ behavior: 'wait' });
+
+    // On the home page the card at the top keeps its own shape
+    await page.goto('/');
+    const newest = page.getByRole('region', { name: 'Newest campaigns' });
+    await expect(newest.getByRole('article').first()).toBeVisible();
+    await expectShape(newest.locator('.campaigns-grid'), `${width}px, home`);
+    const top = await cards(page).first().locator('> div').first().boundingBox();
+    expect(top.width / top.height).toBeCloseTo(16 / 9, 1);
+  }
+
+  // Those that need what somebody has
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ longitude: 79.0882, latitude: 21.1458 });
+  await page.goto('/give');
+  await page.getByLabel('What do you have?').fill('something else');
+  await page.getByRole('button', { name: 'Use my location' }).click();
+  await expect(page.getByText('Near your location')).toBeVisible();
+  await page.getByRole('button', { name: 'Find who needs it' }).click();
+  await page.getByRole('button', { name: 'Rice', exact: true }).click();
+  await expect(cardOf(page, { title: 'Rice for the kitchen' })).toBeVisible();
+  await expectShape(page.locator('.campaigns-grid').first(), 'give');
+
+  // The campaign page has a higher photo. On the way there, both fill the frame
+  await page.goto(OLDEST_FIRST);
+  await page.evaluate(() => {
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = (change) => {
+      const transition = start(change);
+      window.photo = transition.ready.then(() =>
+        ['group', 'old', 'new'].map((part) => {
+          const { height, objectFit } = getComputedStyle(
+            document.documentElement, `::view-transition-${part}(campaign-photo)`);
+          return { height: Math.round(parseFloat(height)), objectFit };
+        }));
+      return transition;
+    };
+  });
+  await page.getByRole('link', { name: 'Rice for the kitchen' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rice for the kitchen');
+  const [group, old, next] = await page.evaluate(() => window.photo);
+  expect(old).toEqual({ height: group.height, objectFit: 'cover' });
+  expect(next).toEqual(old);
 });
 
 test('opening a card shows the campaign at once, and nothing moves later', async ({ openAs }) => {
