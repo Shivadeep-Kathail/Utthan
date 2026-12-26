@@ -31,8 +31,8 @@ const WAYS = [
     text: 'Help pay for things like school fees or medical care.',
     link: 'Explore fundraisers',
     photo: [fundraisingSmall, fundraisingLarge],
-    alt: 'A lesson in a village classroom',
-    crop: { phone: '50% 82%', side: '50% 24%', open: '50% 30%', closed: '55% 50%' },
+    alt: 'A doctor examining an older patient',
+    crop: { phone: '50% 15%', side: '50% 15%', open: '60% 30%', closed: '72% 50%' },
   },
   {
     type: 'participation',
@@ -54,13 +54,12 @@ const WAYS = [
   },
   {
     type: 'community-drive',
-    // On two lines in the accordion, and never "drive" alone
-    title: 'Join a community\u00a0drive',
+    title: 'Join a drive',
     text: 'Give money, goods and time to one cause.',
     link: 'Find a drive',
     photo: [driveSmall, driveLarge],
-    alt: 'Women cooking together outdoors',
-    crop: { phone: '50% 62%', side: '50% 62%', open: '65% 62%', closed: '45% 50%' },
+    alt: 'Four people planting a tree together',
+    crop: { phone: '50% 30%', side: '50% 30%', open: '88% 50%', closed: '50% 50%' },
   },
 ];
 

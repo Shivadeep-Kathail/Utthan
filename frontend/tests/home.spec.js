@@ -27,7 +27,7 @@ const WAYS = [
     type: 'goods-donation',
   },
   {
-    title: 'Join a community drive',
+    title: 'Join a drive',
     text: 'Give money, goods and time to one cause.',
     link: 'Find a drive',
     type: 'community-drive',
@@ -190,6 +190,38 @@ test('with a mouse the ways to help are an accordion', async ({ openAs }) => {
   }));
   // A few frames, not the 350ms
   expect(time).toBeLessThan(150);
+});
+
+test('the titles are on one line, and at the same height on all closed panels', async ({ openAs }) => {
+  const page = await openAs();
+  for (const width of [360, 960, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    for (const open of width === 360 ? [0] : [0, 3]) {
+      const at = `${width}px, ${open} open`;
+      await panels(page).nth(open).getByRole('link').focus();
+      await expectStill(page);
+      const all = await panels(page).evaluateAll((items) => items.map((panel) => {
+        const heading = panel.querySelector('h3');
+        const words = document.createRange();
+        words.selectNode(heading.lastChild);
+        const { top, height } = words.getBoundingClientRect();
+        const { bottom } = panel.getBoundingClientRect();
+        return {
+          isOpen: panel.dataset.open === 'true',
+          // One line is 25px high
+          isOneLine: height < 40,
+          icon: Math.round(bottom - panel.querySelector('h3 svg').getBoundingClientRect().top),
+          title: Math.round(bottom - top),
+        };
+      }));
+      expect(all.map(({ isOneLine }) => isOneLine), at).toEqual([true, true, true, true]);
+      if (width === 360) continue;
+      const closed = all.filter(({ isOpen }) => !isOpen);
+      expect(closed, at).toHaveLength(3);
+      for (const panel of closed) expect(panel, at).toEqual(closed[0]);
+    }
+  }
 });
 
 test('in the accordion the text appears once its panel is wide enough', async ({ openAs }) => {
