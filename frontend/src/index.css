@@ -124,6 +124,7 @@
     --color-card-foreground: var(--card-foreground);
     --color-popover: var(--popover);
     --color-popover-foreground: var(--popover-foreground);
+    --color-shade: rgb(0 0 0 / var(--shade));
     --color-primary: var(--primary);
     --color-primary-foreground: var(--primary-foreground);
     --color-primary-hover: var(--primary-hover);
@@ -174,6 +175,7 @@
     --background: #F6F5F7;
     --card: #FFFFFF;
     --popover: #FFFFFF;
+    --shade: 25%;                    /* black over the page, behind the account menu */
 
     --foreground: #231A20;           /* 15.6 / 16.9 */
     --card-foreground: #231A20;
@@ -224,6 +226,7 @@
     --background: #1C171A;
     --card: #272024;
     --popover: #272024;
+    --shade: 55%;
 
     --foreground: #F3EDF0;           /* 15.3 / 13.8 */
     --card-foreground: #F3EDF0;
@@ -300,7 +303,7 @@
         outline: none;
     }
     html {
-        @apply font-sans;
+        @apply bg-background font-sans;
     }
     body {
         @apply bg-background text-base text-foreground;
@@ -872,6 +875,37 @@
     ::view-transition-new(*) {
         animation: none !important;
     }
+}
+
+/* The menu under the name in the header. Its shadow is stronger than that of
+   other popovers. In the dark a shadow is hard to see, so there the menu is
+   also lighter than a card, with a clear outline.
+   What is chosen gets a lighter fill too, or it couldn't be seen on it */
+.account-menu {
+    box-shadow: 0 16px 40px rgb(0 0 0 / 0.25);
+}
+
+.dark .account-menu {
+    --popover: #322A2E;
+    --accent: #473C42;               /* the text has 12.1 on the menu, 9.1 on this */
+    border-color: var(--input);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.7);
+}
+
+.account-menu :is(a, button):focus-visible {
+    background-color: var(--accent);
+}
+
+/* The page doesn't scroll while the account menu is open, so its scrollbar is
+   gone and only its place is left, on Windows for example. No layer can cover
+   that place, it always has the background colour of <html>. So this makes it
+   as dark as the page, with the same fade as in ui/popover.jsx */
+html:has([data-slot="popover-shade"]) {
+    transition: background-color 200ms ease;
+}
+
+html:has([data-slot="popover-shade"][data-open]) {
+    background-color: color-mix(in srgb, #000 var(--shade), var(--background));
 }
 
 /* The map is light in both themes, so what is on it doesn't change either */

@@ -275,6 +275,7 @@ test('unsaved details stay when another section is opened, and passwords do not'
   await page.setViewportSize({ width: 360, height: 800 });
   await picker(page).press('Enter');
   await expect(page.getByRole('option', { name: 'Your details not saved' })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Password' })).toBeFocused(); // or the key comes too early
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
   await expect(name).toHaveValue('Halfway There');
