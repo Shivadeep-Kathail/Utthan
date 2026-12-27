@@ -614,6 +614,30 @@ test('the save bar never covers what has the focus', async ({ openAs }) => {
   expect((await getCovered()).px).toBe(0);
 });
 
+test('the save bar is quiet when its page closes after saving', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Saved and gone');
+  const { address } = await openEdit(page, { status: 'closed' });
+  await page.getByLabel('UPI ID').fill('other@testbank');
+  await expect(unsaved(page)).toBeVisible();
+
+  // The browser can report a new size when the bar is gone, but before the page
+  // has stopped listening. This makes it happen every time instead of rarely.
+  // The test fails by itself when the page reports an error, see helpers.js
+  await page.evaluate(() => {
+    const bar = document.querySelector('main form > :last-child');
+    window.sizesAfterBar = 0;
+    new MutationObserver((_, observer) => {
+      if (bar.isConnected) return;
+      observer.disconnect();
+      window.sizesAfterBar += 1;
+      window.dispatchEvent(new Event('resize'));
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await save(page);
+  await expectSaved(page, address);
+  expect(await page.evaluate(() => window.sizesAfterBar)).toBe(1);
+});
+
 test('a rejected campaign can be sent again without a change', async ({ openAs }) => {
   const [admin, page] = await Promise.all([openAs('admin'), openNewcomer(openAs, 'Once more')]);
   const campaign = await createCampaign(page, TITLE, 'community-drive', DRIVE);

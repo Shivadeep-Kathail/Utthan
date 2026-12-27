@@ -21,6 +21,7 @@ export function useClearOfBar(bar, isSticky) {
     let isPressing = false;
 
     const makeRoom = () => {
+      if (!bar.current) return; // the page is closing, for example after saving
       page.style.scrollPaddingBottom = `${bar.current.offsetHeight + GAP}px`;
       const field = document.activeElement;
       if (isPressing || !form.contains(field) || bar.current.contains(field)) return;
