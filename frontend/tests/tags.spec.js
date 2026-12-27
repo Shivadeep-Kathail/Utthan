@@ -43,13 +43,25 @@ test('the AI suggests a category and tags, and the creator chooses', async ({ op
   await expect(suggestedTags(page)).toContainText('Tags');
   await expect(suggestedTags(page).getByRole('button')).toHaveText(['#river-clean-up', '#volunteers']);
 
-  await suggestedCategory(page).getByRole('button', { name: 'Environment' }).click();
+  // What is chosen is only in its field. The focus goes on, also with the keyboard
+  await suggestedCategory(page).getByRole('button', { name: 'Environment' }).press('Enter');
   await expect(category).toContainText('Environment');
-  await suggestedTags(page).getByRole('button', { name: '#river-clean-up' }).click();
-  await suggestedTags(page).getByRole('button', { name: '#volunteers' }).click();
+  await expect(suggestedCategory(page)).toHaveCount(0);
+  await expect(suggestButton(page)).toBeFocused();
+  const offered = suggestedTags(page).getByRole('button');
+  await offered.filter({ hasText: '#river-clean-up' }).press('Enter');
+  await expect(offered).toHaveText(['#volunteers']);
+  await expect(offered).toBeFocused();
+  await offered.press('Enter');
+  await expect(suggestedTags(page)).toHaveCount(0);
+  await expect(suggestButton(page)).toBeFocused();
+  await expect(page.getByText('You have everything that was suggested.')).toBeVisible();
   await expect(addedTags(page)).toHaveText(['#river-clean-up', '#volunteers']);
-  await suggestedTags(page).getByRole('button', { name: '#volunteers' }).click();
+
+  // What is taken out there is offered again
+  await page.getByRole('button', { name: 'Remove tag volunteers' }).click();
   await expect(addedTags(page)).toHaveText(['#river-clean-up']);
+  await expect(offered).toHaveText(['#volunteers']);
 
   // Still in the field when the form is sent, and saved all the same
   await tagField(page).fill('Nag River');
@@ -70,7 +82,7 @@ test('the AI suggests a category and tags, and the creator chooses', async ({ op
     await route.fulfill({ response, json });
   });
   await suggestButton(page).click();
-  await expect(suggestedCategory(page).getByRole('button', { name: 'Medical', pressed: false }))
+  await expect(suggestedCategory(page).getByRole('button', { name: 'Medical' }))
     .toBeVisible();
   await expect(category).toContainText('Environment');
 });
@@ -87,15 +99,26 @@ test('an empty category is filled in by the AI, a chosen one is not', async ({ o
   await suggestButton(page).click();
   await expect(category).toContainText('Environment');
   await expect(filledIn).toBeVisible();
-  await expect(chip).toHaveAttribute('aria-pressed', 'true');
-  await expect(suggestedTags(page).getByRole('button', { pressed: false })).toHaveCount(2);
+  await expect(suggestedCategory(page)).toHaveCount(0); // it is set already
+  await expect(suggestedTags(page).getByRole('button')).toHaveCount(2);
   await expect(addedTags(page)).toHaveCount(0);
 
-  // It can be taken back
-  await chip.click();
-  await expect(category).toContainText('Select a category');
-  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  // With another one it is offered, and it can be taken back
+  await category.click();
+  await page.getByRole('option', { name: 'Education' }).click();
+  await expect(chip).toBeVisible();
   await expect(filledIn).toHaveCount(0);
+  await chip.click();
+  await expect(category).toContainText('Environment');
+  await expect(chip).toHaveCount(0);
+});
+
+test('a category that is chosen while the AI thinks stays', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Quick decision');
+  await page.goto('/create-campaign');
+  await page.getByLabel('Title').fill('Clean the river on Sunday');
+  await page.getByLabel('Description').fill('We meet every Sunday to pick up plastic. '.repeat(2));
+  const category = categoryField(page);
 
   // Google takes a moment. What somebody does in the meantime counts
   let answer;
@@ -104,21 +127,8 @@ test('an empty category is filled in by the AI, a chosen one is not', async ({ o
     await route.fallback();
   });
   const isAsked = () => expect.poll(() => typeof answer).toBe('function');
-  await suggestButton(page).click();
-  await isAsked();
-  await category.click();
-  await page.getByRole('option', { name: 'Medical' }).click();
-  answer();
-  await expect(suggestButton(page)).toBeEnabled();
-  await expect(category).toContainText('Medical');
-  await expect(chip).toHaveAttribute('aria-pressed', 'false');
-  await expect(filledIn).toHaveCount(0);
 
   // Also a form that was sent too early
-  await chip.click();
-  await chip.click();
-  await expect(category).toContainText('Select a category');
-  answer = undefined;
   await suggestButton(page).click();
   await isAsked();
   await page.getByRole('button', { name: 'Next' }).click();
@@ -127,6 +137,17 @@ test('an empty category is filled in by the AI, a chosen one is not', async ({ o
   answer();
   await expect(category).toContainText('Environment');
   await expect(missing).toHaveCount(0);
+
+  answer = undefined;
+  await suggestButton(page).click();
+  await isAsked();
+  await category.click();
+  await page.getByRole('option', { name: 'Medical' }).click();
+  answer();
+  await expect(suggestButton(page)).toBeEnabled();
+  await expect(category).toContainText('Medical');
+  await expect(suggestedCategory(page).getByRole('button')).toHaveText(['Environment']);
+  await expect(page.getByText(/^We set the category/)).toHaveCount(0);
 });
 
 test('the form works without the AI', async ({ openAs }) => {

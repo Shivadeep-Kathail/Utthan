@@ -38,7 +38,7 @@ test('create a campaign and approve it', async ({ openAs }) => {
   });
   await creator.getByRole('button', { name: 'Change place and photos' }).click();
   await creator.locator('#campaign-photos').setInputFiles([PHOTO, PHOTO]);
-  await creator.getByRole('button', { name: 'Back to check' }).click();
+  await creator.getByRole('button', { name: 'Done', exact: true }).click();
   await sendCampaign(creator);
   await expect(creator.getByRole('heading', { level: 1 })).toHaveText(title);
   const address = new URL(creator.url()).pathname;
@@ -89,7 +89,7 @@ test('place a campaign on the map when the address search is down', async ({ ope
   // What is typed after that counts too
   await page.getByRole('button', { name: 'Change place and photos' }).click();
   await address.fill('Behind the old temple, Wardha');
-  await page.getByRole('button', { name: 'Back to check' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByRole('button', { name: 'Send for review' }).click();
   await expect.poll(() => sent.location.address).toBe('Behind the old temple, Wardha');
   expect(sent.location.coordinates).toHaveLength(2);

@@ -3,6 +3,7 @@ import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { DollarSign, HeartHandshake, Users, Package } from 'lucide-react';
 
+import { DigitsInput } from '@/components/ui/digits-input';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
@@ -342,11 +343,8 @@ function CampaignForm({
             <label htmlFor="campaign-amount" className="form-label">
               Amount Needed (₹)
             </label>
-            <Input
+            <DigitsInput
               id="campaign-amount"
-              type="number"
-              min="1"
-              step="1"
               placeholder="Enter the target amount"
               aria-invalid={!!errors.amountNeeded}
               disabled
@@ -480,11 +478,8 @@ function CampaignForm({
             <label htmlFor="campaign-participants" className="form-label">
               Participant Goal
             </label>
-            <Input
+            <DigitsInput
               id="campaign-participants"
-              type="number"
-              min="1"
-              step="1"
               placeholder="How many participants do you need?"
               aria-invalid={!!errors.participantGoal}
               disabled
@@ -540,11 +535,8 @@ function CampaignForm({
                   >
                     Qty Needed
                   </label>
-                  <Input
+                  <DigitsInput
                     id={`item-needed-${index}`}
-                    type="number"
-                    min="1"
-                    step="1"
                     placeholder="1"
                     aria-invalid={!!errors.items?.[index]?.needed}
                     disabled

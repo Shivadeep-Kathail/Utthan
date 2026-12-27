@@ -23,7 +23,7 @@ import { Thanks } from '@/components/campaigns/Thanks';
 import { FieldError } from '@/components/feedback/FieldError';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { DigitsInput } from '@/components/ui/digits-input';
 
 const PRESETS = [100, 500, 1000, 5000];
 
@@ -260,15 +260,10 @@ function DonateForm({
               className="pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
             />
-            <Input
+            <DigitsInput
               ref={field}
               id={id}
-              type="number"
-              inputMode="numeric"
-              min="1"
-              step="1"
-              // Without the browser's small arrows
-              className="h-11.25 [appearance:textfield] border-0 bg-transparent pl-9 text-lg font-semibold disabled:bg-transparent [&::-webkit-inner-spin-button]:appearance-none"
+              className="h-11.25 border-0 bg-transparent pl-9 text-lg font-semibold disabled:bg-transparent"
               value={amount}
               onFocus={prepare}
               onChange={(event) => change(event.target.value)}

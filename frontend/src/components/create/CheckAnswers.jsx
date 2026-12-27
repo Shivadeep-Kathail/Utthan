@@ -87,7 +87,11 @@ function CheckAnswers({ answers, cover, images, isBusy, onChange }) {
         <Answer label="Description"><p className="whitespace-pre-line">{story.description}</p></Answer>
         <Answer label="Category">{formatLabel(story.category)}</Answer>
         <Answer label="Tags">
-          {story.tags.length > 0 ? story.tags.map((tag) => `#${tag}`).join(' ') : 'None'}
+          {story.tags.length > 0 ? (
+            <ul className="tag-list">
+              {story.tags.map((tag) => <li key={tag} className="tag">#{tag}</li>)}
+            </ul>
+          ) : 'None'}
         </Answer>
       </Answers>
 

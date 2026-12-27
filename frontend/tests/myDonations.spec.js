@@ -322,7 +322,7 @@ test('the donate box and the card stand on the columns of the row above', async 
     }
 
     // No small arrows. Whatever the line below it says, the box stays as high
-    expect(await amount.evaluate((one) => getComputedStyle(one).appearance)).toBe('textfield');
+    await expect(amount).toHaveAttribute('type', 'text');
     await expect(amount).toHaveAccessibleDescription(
       'Any amount from ₹1 You pay in the Razorpay window that opens next.',
     );

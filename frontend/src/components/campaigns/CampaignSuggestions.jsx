@@ -1,5 +1,5 @@
-import { useEffect, useId, useState } from 'react';
-import { Check, Plus, Sparkles } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Plus, Sparkles } from 'lucide-react';
 import { getAiStatus, suggestTags } from '@/api/ai.api';
 import { Button } from '@/components/ui/button';
 import { formatLabel } from '@/utils/format';
@@ -12,7 +12,8 @@ const MIN_DESCRIPTION = 50;
 /**
  * CampaignSuggestions — asks the AI for a category and tags that fit the title
  * and description. Only an empty category is filled in by itself. Everything
- * else is a button, so nothing the creator chose is ever replaced.
+ * else is a button, so nothing the creator chose is ever replaced. What the
+ * form has already isn't offered, and comes back when it is taken out there.
  *
  * It shows nothing when the server doesn't offer this, or can't say so. The
  * form around it works the same without it.
@@ -20,7 +21,7 @@ const MIN_DESCRIPTION = 50;
  * Props:
  *   title, description — what is in the form right now
  *   category, tags     — what is chosen right now
- *   onCategory         — called with the chosen category, or '' for none
+ *   onCategory         — called with the chosen category
  *   onTags             — called with the new list of tags
  *   fillCategory       — called with the suggested category. Fills it in when
  *                        there is none yet, and returns whether it did
@@ -34,6 +35,7 @@ export function CampaignSuggestions({
   const [suggestions, setSuggestions] = useState(null);
   const [isFilledIn, setIsFilledIn] = useState(false);
   const [error, setError] = useState('');
+  const askButton = useRef(null);
 
   useEffect(() => {
     let ignore = false;
@@ -68,11 +70,20 @@ export function CampaignSuggestions({
     }
   };
 
-  const toggle = (tag) =>
-    onTags(tags.includes(tag) ? tags.filter((other) => other !== tag) : [...tags, tag]);
-
+  const newTags = suggestions?.tags.filter((tag) => !tags.includes(tag)) ?? [];
   const isChosen = !!suggestions && category === suggestions.category;
+  const hasNewCategory = !!suggestions?.category && !isChosen;
   const isEmpty = suggestions && !suggestions.category && suggestions.tags.length === 0;
+
+  /** The button that was pressed goes, and the focus with it. */
+  const moveFocus = (next) => (next ?? askButton.current).focus({ preventScroll: true });
+
+  const chooseTag = (tag, { nextElementSibling, previousElementSibling }) => {
+    // With the last possible tag, the others can't be pressed any more
+    const isFull = tags.length + 1 >= MAX_TAGS;
+    moveFocus(isFull ? null : nextElementSibling ?? previousElementSibling);
+    onTags([...tags, tag]);
+  };
 
   let message = '';
   if (askedTooEarly && !isReady) {
@@ -83,15 +94,25 @@ export function CampaignSuggestions({
     message = 'There are no suggestions for this text. Choose the category and tags yourself.';
   } else if (isFilledIn && isChosen) {
     message = `We set the category to ${formatLabel(category)}. Change it if it doesn't fit${
-      suggestions.tags.length > 0 ? ', and choose the tags you want.' : '.'}`;
-  } else if (suggestions) {
+      newTags.length > 0 ? ', and choose the tags you want.' : '.'}`;
+  } else if (hasNewCategory || newTags.length > 0) {
     message = 'Choose what fits.';
+  } else if (suggestions) {
+    message = 'You have everything that was suggested.';
   }
 
   return (
     <div className="suggestions">
       <div className="suggestions-ask">
-        <Button type="button" variant="outline" loading={isAsking} onClick={ask}>
+        <Button
+          ref={askButton}
+          type="button"
+          variant="outline"
+          // With very large text on a phone it needs two lines
+          className="h-auto min-h-11 max-w-full py-1.5 whitespace-normal"
+          loading={isAsking}
+          onClick={ask}
+        >
           <Sparkles className="size-4" aria-hidden="true" />
           Suggest category and tags
         </Button>
@@ -104,25 +125,26 @@ export function CampaignSuggestions({
         {message}
       </p>
 
-      {suggestions?.category && (
+      {hasNewCategory && (
         <SuggestionRow label="Category">
           <Suggestion
-            isUsed={isChosen}
-            onClick={() => onCategory(isChosen ? '' : suggestions.category)}
+            onClick={() => {
+              moveFocus();
+              onCategory(suggestions.category);
+            }}
           >
             {formatLabel(suggestions.category)}
           </Suggestion>
         </SuggestionRow>
       )}
 
-      {suggestions?.tags.length > 0 && (
+      {newTags.length > 0 && (
         <SuggestionRow label="Tags">
-          {suggestions.tags.map((tag) => (
+          {newTags.map((tag) => (
             <Suggestion
               key={tag}
-              isUsed={tags.includes(tag)}
-              disabled={!tags.includes(tag) && tags.length >= MAX_TAGS}
-              onClick={() => toggle(tag)}
+              disabled={tags.length >= MAX_TAGS}
+              onClick={(event) => chooseTag(tag, event.currentTarget)}
             >
               #{tag}
             </Suggestion>
@@ -147,18 +169,16 @@ function SuggestionRow({ label, children }) {
   );
 }
 
-function Suggestion({ isUsed, children, ...props }) {
-  const Icon = isUsed ? Check : Plus;
+function Suggestion({ children, ...props }) {
   return (
     <Button
       type="button"
       size="sm"
-      variant={isUsed ? 'secondary' : 'outline'}
+      variant="outline"
       className="h-auto min-h-7 max-w-full shrink text-left wrap-anywhere whitespace-normal"
-      aria-pressed={isUsed}
       {...props}
     >
-      <Icon className="size-3.5" aria-hidden="true" />
+      <Plus className="size-3.5" aria-hidden="true" />
       {children}
     </Button>
   );

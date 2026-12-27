@@ -1,6 +1,6 @@
 import {
-  API, createCampaign, donate, DRIVE, expect, fillPledge, findDay, inDays, itemRow, moderate, openApproved,
-  openCreator, openNewcomer, pledgeRice, quantityOf, submitLogin, test,
+  API, createCampaign, donate, DRIVE, expect, expectOnlyDigits, fillPledge, findDay, inDays, itemRow,
+  moderate, openApproved, openCreator, openNewcomer, pledgeRice, quantityOf, submitLogin, test,
 } from './helpers.js';
 
 // The campaign page. No campaign may await review for longer than a moment,
@@ -417,6 +417,18 @@ test('a pledge has a second step, and only "Confirm pledge" sends it', async ({ 
   await send.press('Enter');
   await expect(page.getByText('Pledged 3 × Blankets, 15 pairs Socks — thank you!')).toBeVisible();
   expect(sent).toHaveLength(1);
+});
+
+test('only typing changes the amount of a donation', async ({ openAs }) => {
+  const { campaign } = await openApproved(openAs, 'Bricklayer', 'Bricks for the market', 'fundraising');
+  const page = await openNewcomer(openAs, 'Generous scroller');
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, campaign);
+  const amount = page.getByLabel('Amount in whole rupees');
+  await expectOnlyDigits(page, amount);
+  await amount.fill('');
+  await page.keyboard.insertText('₹500.00');
+  await expect(page.getByRole('button', { name: 'Donate ₹500', exact: true })).toBeVisible();
 });
 
 test('the pickup day can be chosen with the keyboard, on a small phone', async ({ openAs }) => {

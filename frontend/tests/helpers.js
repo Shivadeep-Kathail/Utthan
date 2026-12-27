@@ -62,6 +62,22 @@ const ADDRESSES = [
 ];
 
 /**
+ * Wait until the page is drawn with its new sizes. With less motion everything
+ * has a transition of 0.01ms (index.css), so a part gets its new place a few
+ * frames later. A test can be faster than that, and would measure the old one.
+ *
+ * The end of one transition can start the next ones, in the parts inside. So
+ * nothing may change for five frames in a row.
+ */
+export const settle = (page) =>
+  page.evaluate(async () => {
+    for (let still = 0; still < 5; still += 1) {
+      await new Promise((done) => { requestAnimationFrame(done); });
+      if (document.getAnimations().some((one) => one instanceof CSSTransition)) still = -1;
+    }
+  });
+
+/**
  * Gives a test `openAs(name)`: a new browser window with that person logged
  * in, or logged out without a name. A test also fails when a page crashes or
  * reports an error.
@@ -103,6 +119,11 @@ export const test = base.extend({
       );
 
       const page = await context.newPage();
+      const setSize = page.setViewportSize.bind(page);
+      page.setViewportSize = async (size) => {
+        await setSize(size);
+        await settle(page);
+      };
       page.on('pageerror', (error) => problems.push(error.message));
       page.on('console', (message) => {
         const isOwn = !message.text().startsWith('Failed to load resource');
@@ -199,7 +220,45 @@ export async function goNext(page, heading) {
 
 /** The checkbox for 'Money', 'Goods' or 'Volunteers'. */
 export const needBox = (page, name) =>
-  page.getByRole('group', { name: 'What do you need?' }).getByRole('checkbox', { name });
+  page.getByRole('group', { name: 'Choose one or more' }).getByRole('checkbox', { name });
+
+/**
+ * A field for a whole number takes digits only, and nothing but typing changes
+ * it. The page has to be long enough to scroll with the field in view.
+ */
+export async function expectOnlyDigits(page, field) {
+  await field.fill('');
+  await field.pressSequentially('1a0-00.e00');
+  await expect(field).toHaveValue('100000');
+
+  // The wheel moves the page, also while the field has the focus
+  await field.scrollIntoViewIfNeeded();
+  await field.hover();
+  await expect(field).toBeFocused();
+  const top = () => page.evaluate(() => window.scrollY);
+  for (const down of [250, -250]) {
+    const before = await top();
+    await page.mouse.wheel(0, down);
+    await expect.poll(async () => Math.sign(await top() - before)).toBe(Math.sign(down));
+    await expect(field).toHaveValue('100000');
+  }
+  await field.press('ArrowUp');
+  await field.press('ArrowDown');
+  await field.press('ArrowDown');
+  await expect(field).toHaveValue('100000');
+
+  // In the middle, where the cursor has to stay
+  for (let i = 0; i < 5; i += 1) await field.press('ArrowLeft');
+  await field.pressSequentially('.x25');
+  await expect(field).toHaveValue('12500000');
+
+  // All at once, as when it is pasted. Paise don't become rupees
+  for (const [text, value] of [['1,00,000', '100000'], ['₹ 2,500.50', '2500'], ['Rs. 750/-', '750'], ['ten', '']]) {
+    await field.fill('');
+    await page.keyboard.insertText(text);
+    await expect(field).toHaveValue(value);
+  }
+}
 
 /** The second step, for a campaign that asks for money. */
 export async function fillMoney(page) {

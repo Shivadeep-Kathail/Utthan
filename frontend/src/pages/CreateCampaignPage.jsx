@@ -91,7 +91,7 @@ function CreateCampaignPage() {
   return (
     <div ref={page} className="pt-2">
       <h1 className="text-3xl font-semibold md:text-4xl">Start a campaign</h1>
-      <div className="mt-6 grid gap-x-12 min-[60rem]:grid-cols-[14rem_minmax(0,42rem)]">
+      <div className="mt-6 grid min-[60rem]:grid-cols-[max-content_minmax(0,42rem)]">
         <StepList
           steps={STEPS}
           current={view.step}
@@ -117,10 +117,10 @@ function CreateCampaignPage() {
                   >
                     <Fields form={forms[key]} photos={photos} />
                     <StepButtons
-                      // "Back" next to "Back to check" would be hard to tell apart
+                      // After "Change" there is one way: back to the last step
                       onBack={index > 0 && reached < CHECK && (() => goTo(index - 1))}
                     >
-                      <Button type="submit">{reached === CHECK ? 'Back to check' : 'Next'}</Button>
+                      <Button type="submit">{reached === CHECK ? 'Done' : 'Next'}</Button>
                     </StepButtons>
                   </form>
                 ) : (

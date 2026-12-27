@@ -49,10 +49,11 @@ function PayoutFields({ form }) {
               field.onChange(next);
               clearErrors('payoutDetails');
             }}
-            className={cn(JOINED, 'mt-3 w-fit')}
+            // With very large text on a phone they are below each other
+            className={cn(JOINED, 'mt-3 w-fit max-w-full flex-wrap')}
           >
             {METHODS.map(({ value, label }) => (
-              <Toggle key={value} value={value} className={JOINED_OPTION}>
+              <Toggle key={value} value={value} className={cn(JOINED_OPTION, 'h-auto min-h-11 whitespace-normal')}>
                 <JoinedLabel text={label} />
               </Toggle>
             ))}

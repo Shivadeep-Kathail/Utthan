@@ -1,6 +1,6 @@
 import {
-  API, chooseInAccount, expect, fillMoney, fillNewCampaign, fillStory, goNext, needBox,
-  openNewcomer, PHOTO, test,
+  API, chooseInAccount, expect, expectOnlyDigits, fillMoney, fillNewCampaign, fillStory,
+  finishSteps, goNext, needBox, openNewcomer, PHOTO, settle, test,
 } from './helpers.js';
 
 // The form for a new campaign. Nothing is saved here: journeys.spec.js counts
@@ -112,7 +112,7 @@ test('every answer to what is needed sends the right type and data', async ({ op
     for (const name of Object.keys(goals)) await needBox(page, name).setChecked(needs.includes(name));
     await expect(page.getByText(line, { exact: true })).toBeVisible();
     await expect(page.getByText("You can't change what you need after you send the campaign")).toBeVisible();
-    await button(page, 'Back to check').click();
+    await button(page, 'Done').click();
     // Only what is chosen is there to check
     for (const [name, text] of [['Money', '₹5,000'], ['Goods', '10 kg Rice'], ['Volunteers', '20 people']]) {
       await expect(page.getByRole('definition').filter({ hasText: text }))
@@ -131,7 +131,7 @@ test('every answer to what is needed sends the right type and data', async ({ op
   await page.getByLabel("Account holder's name").fill(' Asha Rao ');
   await page.getByLabel('Account number').fill('123456789012');
   await page.getByLabel('IFSC code').fill('hdfc0001234');
-  await button(page, 'Back to check').click();
+  await button(page, 'Done').click();
   refusal.status = undefined;
   refusal.json = undefined;
   await send(page);
@@ -183,7 +183,7 @@ test('each step is checked by itself, and the first wrong field gets the focus',
   await needBox(page, 'Money').uncheck();
   await needBox(page, 'Money').check();
   await expect(errors(page)).toHaveCount(3);
-  await amountField(page).fill('10.5');
+  await amountField(page).fill('0');
   await page.getByLabel('UPI ID').fill('creator@testbank');
   await itemField(page).fill('Rice');
   await quantityField(page).fill('10');
@@ -193,7 +193,7 @@ test('each step is checked by itself, and the first wrong field gets the focus',
   await quantityField(page).nth(1).fill('5');
   await page.getByRole('button', { name: 'Increase Number of people' }).click();
   await button(page, 'Next').click();
-  await expect(errors(page)).toHaveText(['Enter a whole number', 'This item is already listed']);
+  await expect(errors(page)).toHaveText(['Amount needed must be at least 1', 'This item is already listed']);
   await amountField(page).fill('10');
   await button(page, 'Remove item 2').click();
   await expect(button(page, 'Add another item')).toBeFocused();
@@ -224,16 +224,16 @@ test('each step is checked by itself, and the first wrong field gets the focus',
   // Going back to change something, with an error in a step after it
   await button(page, 'Change what you need').click();
   await expect(heading(page)).toBeFocused();
-  await expect(button(page, 'Back')).toHaveCount(0); // too much like "Back to check"
+  await expect(button(page, 'Back')).toHaveCount(0); // only "Done"
   await amountField(page).fill('');
   await stepList(page).getByRole('button', { name: 'Your story' }).click();
-  await button(page, 'Back to check').click();
+  await button(page, 'Done').click();
   await expect(heading(page)).toHaveText('What you need');
   await expect(amountField(page)).toBeFocused();
   await amountField(page).fill('750');
-  await button(page, 'Back to check').click();
+  await button(page, 'Done').click();
   await expect(heading(page)).toHaveText('Check and send');
-  await expect(page.getByText('₹750')).toBeVisible();
+  await expect(page.getByRole('definition').filter({ hasText: '₹750' })).toBeVisible();
   expect(sent).toHaveLength(0);
 });
 
@@ -461,7 +461,7 @@ test('a photo that fails while it is sent opens its step again, and eight are th
     await route.abort();
   });
   await page.locator('#campaign-photos').setInputFiles(PHOTO);
-  await button(page, 'Back to check').click();
+  await button(page, 'Done').click();
   await send(page);
   await expect(page.getByText('Uploading photos…').first()).toBeVisible();
   stop();
@@ -498,7 +498,7 @@ test('what the server refuses is said at its field', async ({ openAs }) => {
     await expect(heading(page)).toHaveText(step);
     await expect(field).toBeFocused();
     await expect(errors(page)).toHaveText(message);
-    await button(page, 'Back to check').click();
+    await button(page, 'Done').click();
     await expect(heading(page)).toHaveText('Check and send');
   }
 
@@ -609,11 +609,15 @@ for (const colorScheme of ['light', 'dark']) {
       for (const [width, size] of [[320, 100], [360, 100], [768, 100], [960, 100], [1280, 100], [360, 200], [1280, 200]]) {
         await page.setViewportSize({ width, height: 800 });
         await page.evaluate((value) => { document.documentElement.style.fontSize = `${value}%`; }, size);
+        await settle(page);
         const wide = await page.evaluate(() =>
           [...document.querySelectorAll('main *')]
             .filter((one) => !one.closest('.leaflet-container, .sr-only') && one.getBoundingClientRect().right > window.innerWidth + 0.5)
             .map((one) => one.outerHTML.slice(0, 120)));
-        expect(wide, `${await heading(page).textContent()} at ${width}px and ${size}%`).toEqual([]);
+        const where = `${await heading(page).textContent()} at ${width}px and ${size}%`;
+        expect(wide, where).toEqual([]);
+        // Nor a word that is longer than its box
+        expect(await page.getByRole('main').evaluate((main) => main.scrollWidth - main.clientWidth), where).toBe(0);
       }
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
@@ -669,4 +673,233 @@ test('the map has its size when its step is opened again', async ({ openAs }) =>
     const [outer, inner] = [await map.boundingBox(), await marker.boundingBox()];
     return Math.abs(inner.x + inner.width / 2 - (outer.x + outer.width / 2));
   }).toBeLessThan(3);
+});
+
+test('only typing changes the amount, which is written out below it', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Mouse user');
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // places are measured here
+  await fillStory(page, 'Blankets for the winter');
+  await goNext(page, 'What you need');
+  await needBox(page, 'Money').check();
+  const amount = amountField(page);
+  await expect(amount).toHaveAccessibleDescription('');
+  // Both at the same moment, because the part slides in
+  const distance = () => amount.evaluate((field) =>
+    document.getElementById('payout-upiId').getBoundingClientRect().y - field.getBoundingClientRect().y);
+  const before = await distance();
+  for (const [text, written] of [['1', '₹1'], ['100000', '₹1,00,000'], ['12500000', '₹1,25,00,000']]) {
+    await amount.fill(text);
+    await expect(amount).toHaveAccessibleDescription(written);
+  }
+  expect(await distance()).toBeCloseTo(before, 1); // nothing moved
+  await expectOnlyDigits(page, amount);
+
+  // The fields with − and + don't listen to the wheel either
+  await needBox(page, 'Goods').check();
+  await quantityField(page).fill('100000');
+  await quantityField(page).hover();
+  await page.mouse.wheel(0, 200);
+  await page.mouse.wheel(0, -100);
+  await expect(quantityField(page)).toHaveValue('100000');
+});
+
+test('from 768px every item is one line, with the labels once', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Shopkeeper');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // places are measured here
+  await page.setViewportSize({ width: 768, height: 800 });
+  await fillStory(page, 'Blankets for the winter');
+  await goNext(page, 'What you need');
+  await needBox(page, 'Goods').check();
+  await button(page, 'Add another item').click();
+  await button(page, 'Add another item').click();
+  const items = page.getByRole('group', { name: /^Item \d$/ });
+  await expect(items).toHaveCount(3);
+
+  /** How many of these words are on the screen, without those for screen readers only. */
+  const countSeen = (text) =>
+    page.getByRole('group', { name: 'Goods' }).getByText(text, { exact: true }).evaluateAll((all) =>
+      all.filter((one) => one.getBoundingClientRect().width > 1).length);
+  const partsOf = (item) => [
+    item.getByLabel('Item', { exact: true }),
+    item.locator('[data-slot=quantity-field] [role=group]'),
+    item.getByRole('combobox', { name: 'Unit' }),
+  ];
+
+  for (const width of [768, 960, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const label of ['Item', 'Quantity', 'Unit']) expect(await countSeen(label)).toBe(1);
+    expect(await countSeen('Item 1')).toBe(0);
+    const lefts = [];
+    for (let index = 0; index < 3; index += 1) {
+      const item = items.nth(index);
+      await expect(item.getByLabel('Quantity', { exact: true })).toBeVisible();
+      const remove = item.getByRole('button', { name: `Remove item ${index + 1}` });
+      const boxes = await Promise.all([...partsOf(item), remove].map((part) => part.boundingBox()));
+      for (const { y, height } of boxes) {
+        expect(y).toBeCloseTo(boxes[0].y, 0);
+        expect(height).toBeCloseTo(46, 0);
+      }
+      lefts.push(boxes.map(({ x }) => Math.round(x)).join());
+    }
+    expect(new Set(lefts).size).toBe(1); // columns
+  }
+
+  // Below that, each has its own labels and number
+  await page.setViewportSize({ width: 767, height: 800 });
+  for (const label of ['Item', 'Quantity', 'Unit']) expect(await countSeen(label)).toBe(3);
+  expect(await countSeen('Item 1')).toBe(1);
+
+  await page.setViewportSize({ width: 768, height: 800 });
+  await itemField(page).nth(2).fill('Rice');
+  await button(page, 'Remove item 1').click();
+  await expect(button(page, 'Add another item')).toBeFocused();
+  await expect(itemField(page).nth(1)).toHaveValue('Rice');
+  await button(page, 'Remove item 1').click();
+  await expect(page.getByRole('button', { name: /^Remove item/ })).toHaveCount(0); // one has to stay
+});
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`an empty checkbox is only a border, ${colorScheme}`, async ({ openAs }) => {
+    const page = await openNewcomer(openAs, 'Box ticker');
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await fillStory(page, 'Blankets for the winter');
+    await goNext(page, 'What you need');
+    const box = needBox(page, 'Money');
+    const tick = box.locator('xpath=following-sibling::*');
+    const text = await page.locator('body').evaluate((body) => getComputedStyle(body).color);
+
+    await expect(box).toHaveCSS('appearance', 'none');
+    await expect(box).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(box).toHaveCSS('border-top-width', /^1(\.5)?px$/);
+    await expect(tick).toHaveCSS('opacity', '0');
+    await box.check();
+    await expect(box).toHaveCSS('background-color', text);
+    await expect(tick).toHaveCSS('opacity', '1');
+  });
+}
+
+test('the description grows, the steps are in line, and tags stay whole', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Careful reader');
+  await page.goto('/create-campaign');
+  const description = page.getByLabel('Description');
+  const heightOf = async () => (await description.boundingBox()).height;
+  expect(await heightOf()).toBeCloseTo(160, 0);
+  await description.fill('A line.\n'.repeat(10));
+  const grown = await heightOf();
+  expect(grown).toBeGreaterThan(200);
+  expect(grown).toBeLessThan(400);
+  await description.fill('A line.\n'.repeat(60));
+  expect(await heightOf()).toBeCloseTo(400, 0);
+
+  // The circles below the first letter of the title, the first one next to the heading
+  const middle = ({ y, height }) => y + height / 2;
+  const expectInLine = async () => {
+    const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+    const circles = stepList(page).locator('span[aria-hidden]');
+    for (const circle of await circles.all()) {
+      const { x, width } = await circle.boundingBox();
+      expect(x).toBeCloseTo(title.x, 0);
+      expect(width).toBeCloseTo(28, 0);
+    }
+    const first = middle(await circles.first().boundingBox());
+    expect(Math.abs(first - middle(await heading(page).boundingBox()))).toBeLessThan(1);
+  };
+  for (const width of [960, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expectInLine();
+  }
+  await description.fill('');
+  await button(page, 'Next').click();
+  await expect(stepList(page).getByText('has errors')).toHaveCount(1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectInLine();
+
+  await fillStory(page, 'Blankets for the winter');
+  const tags = ['winter-blankets-for-children', 'flood-relief', 'nagpur', 'warm-clothes-for-the-night', 'help'];
+  await page.getByLabel('Tags (optional)').fill(`${tags.join(',')},`);
+  await finishSteps(page);
+  const chips = page.getByRole('definition').getByRole('listitem').filter({ hasText: '#' });
+  await expect(chips).toHaveText(tags.map((tag) => `#${tag}`));
+  for (const width of [320, 360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const chip of await chips.all()) expect((await chip.boundingBox()).height).toBeLessThan(30);
+  }
+});
+
+test('a divider stands between the steps and the form, as long as the steps', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Line drawer');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // places are measured here
+  await page.goto('/profile');
+  const colour = await page.locator('[data-slot=divider]').evaluate((one) => getComputedStyle(one).backgroundColor);
+
+  const divider = stepList(page).locator('[data-slot=divider]');
+  const circles = stepList(page).locator('span[aria-hidden]');
+  const boxOf = (locator) => locator.boundingBox();
+  const lengths = new Set();
+
+  const expectLayout = async () => {
+    for (const [width, column, space] of [[960, 200, 32], [1199, 200, 32], [1200, 256, 56], [1440, 256, 56]]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const place of ['top', 'bottom']) {
+        await page.evaluate((at) => window.scrollTo(0, at === 'top' ? 0 : document.body.scrollHeight), place);
+        await expect(divider).toBeInViewport({ ratio: 1 });
+        const [title, line, first, last, form] = await Promise.all([
+          boxOf(page.getByRole('heading', { level: 1 })), boxOf(divider),
+          boxOf(circles.first()), boxOf(circles.last()), boxOf(heading(page)),
+        ]);
+        expect(line.width).toBe(1);
+        expect(line.x - title.x).toBeCloseTo(column + space, 0);
+        expect(form.x - line.x - 1).toBeCloseTo(space, 0);
+        expect(form.width).toBeLessThanOrEqual(672);
+        if (width >= 1200) expect(form.width).toBeCloseTo(672, 0);
+        // From the first circle to the last one, also after scrolling
+        expect(line.y).toBeCloseTo(first.y, 0);
+        expect(line.y + line.height).toBeCloseTo(last.y + last.height, 0);
+        lengths.add(Math.round(line.height));
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    }
+    // Above the form there are no steps, and no divider
+    for (const width of [360, 768, 959]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(divider).toBeHidden();
+    }
+    await page.setViewportSize({ width: 1440, height: 800 });
+  };
+
+  await page.goto('/create-campaign');
+  await expect(divider).toHaveCSS('background-color', colour);
+  await button(page, 'Next').click(); // with errors
+  await expect(errors(page)).toHaveCount(3);
+  await expectLayout();
+  await fillStory(page, 'Blankets for the winter');
+  await goNext(page, 'What you need');
+  await needBox(page, 'Goods').check();
+  await button(page, 'Add another item').click();
+  await button(page, 'Add another item').click();
+  await button(page, 'Next').click();
+  await expect(errors(page)).toHaveCount(6);
+  await expectLayout();
+
+  // The goods still fit on one line where the form is narrowest
+  await page.setViewportSize({ width: 960, height: 800 });
+  for (const item of await page.getByRole('group', { name: /^Item \d$/ }).all()) {
+    const name = await boxOf(item.getByLabel('Item', { exact: true }));
+    const remove = await boxOf(item.getByRole('button', { name: /^Remove/ }));
+    expect(remove.y).toBeCloseTo(name.y, 0);
+  }
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await needBox(page, 'Goods').uncheck();
+  await fillMoney(page);
+  await goNext(page, 'Place and photos');
+  await expect(page.locator('.location-picker-map')).toBeVisible();
+  await expectLayout();
+  await page.locator('#campaign-cover').setInputFiles(PHOTO);
+  await page.getByLabel('Address').fill('Nagpur');
+  await page.getByLabel('Address').press('Enter');
+  await page.getByRole('button', { name: 'Nagpur, India' }).click();
+  await goNext(page, 'Check and send');
+  await expectLayout();
+  expect(lengths.size).toBe(1);
 });

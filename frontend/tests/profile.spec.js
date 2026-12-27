@@ -233,6 +233,8 @@ test('the open section is in the address, and is chosen with the keyboard', asyn
   await picker(page).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('option')).toHaveText(['Your details', 'Password', 'Delete account']);
+  // The keys start from the open section, once the list has marked it
+  await expect(page.getByRole('option', { name: 'Password' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/profile?section=delete');

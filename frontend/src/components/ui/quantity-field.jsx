@@ -7,10 +7,11 @@ import { cn } from "@/lib/utils"
 import { withUnit } from "@/utils/units"
 
 const STEP =
-  "relative flex size-11.5 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground transition-colors select-none hover:bg-accent focus-visible:z-10 active:bg-accent data-disabled:cursor-default data-disabled:text-input data-disabled:hover:bg-transparent [&_svg]:size-5"
+  "relative flex size-11.5 min-w-[44px] cursor-pointer items-center justify-center rounded-lg text-foreground transition-colors select-none hover:bg-accent focus-visible:z-10 active:bg-accent data-disabled:cursor-default data-disabled:text-input data-disabled:hover:bg-transparent [&_svg]:size-5"
 
 /**
- * How many of something, with − and + and a number that can be typed.
+ * How many of something, with − and + and a number that can be typed. With very
+ * large text on a phone it gets narrower, so it stays inside its place.
  *
  * - name:          what is counted, such as "Blankets". Names all three parts
  * - value:         a whole number
@@ -29,7 +30,7 @@ function QuantityField({
   const hint = value > 0 && value === max && "That is all that is still needed."
 
   return (
-    <div data-slot="quantity-field" className={cn("flex w-min flex-col gap-1.5 [overflow-wrap:anywhere]", className)}>
+    <div data-slot="quantity-field" className={cn("flex w-min max-w-full flex-col gap-1.5 [overflow-wrap:anywhere]", className)}>
       <NumberField.Root
         value={value}
         onValueChange={(next) => onChange(next ?? 0)}
@@ -42,7 +43,7 @@ function QuantityField({
       >
         <NumberField.Group
           className={cn(
-            "flex w-fit items-center rounded-lg border-[1.5px] border-input bg-card data-disabled:bg-muted data-disabled:opacity-60",
+            "flex w-fit max-w-full items-center rounded-lg border-[1.5px] border-input bg-card data-disabled:bg-muted data-disabled:opacity-60",
             problem && "border-destructive"
           )}
         >
@@ -50,7 +51,7 @@ function QuantityField({
             <Minus aria-hidden="true" />
           </NumberField.Decrement>
           <NumberField.Input
-            className="h-11.5 w-14 rounded-none border-x border-border bg-transparent text-center text-lg font-semibold focus-visible:z-10 disabled:cursor-not-allowed"
+            className="h-11.5 w-14 min-w-0 rounded-none border-x border-border bg-transparent text-center text-lg font-semibold focus-visible:z-10 disabled:cursor-not-allowed"
             aria-label={unit && unit !== "pieces" ? `${name}, in ${unit}` : name}
             // A number that is typed replaces the one that is there. By itself
             // the field moves the cursor behind it, and 5 becomes 05

@@ -6,11 +6,12 @@ import { ItemFields } from '@/components/create/ItemFields';
 import { PayoutFields } from '@/components/create/PayoutFields';
 import { FieldError } from '@/components/feedback/FieldError';
 import { Notice } from '@/components/feedback/Notice';
+import { Checkbox } from '@/components/ui/checkbox';
+import { DigitsInput } from '@/components/ui/digits-input';
 import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { QuantityField } from '@/components/ui/quantity-field';
 import { DRIVE, getTypeOfNeeds, NEEDS } from '@/utils/needs';
-import { formatLabel } from '@/utils/format';
+import { formatCurrency, formatLabel } from '@/utils/format';
 
 const OPTIONS = {
   money: { label: 'Money', hint: 'People donate online' },
@@ -35,8 +36,9 @@ function describeType(needs) {
 function NeedOptions({ value, onChange, error }) {
   return (
     <fieldset>
-      <legend className="mb-2 text-sm font-semibold">What do you need?</legend>
-      <div className="grid gap-2.5 sm:grid-cols-3">
+      <legend className="mb-2 text-sm font-semibold">Choose one or more</legend>
+      {/* Next to each other, or below each other when very large text needs the room */}
+      <div className="grid gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))]">
         {NEEDS.map((need) => {
           const { label, hint } = OPTIONS[need];
           const Icon = getIcon(need);
@@ -45,9 +47,9 @@ function NeedOptions({ value, onChange, error }) {
               key={need}
               className="flex cursor-pointer items-center gap-2.5 rounded-lg border-[1.5px] border-input bg-card p-3 transition-colors hover:bg-accent has-checked:border-foreground has-checked:bg-accent has-checked:shadow-[inset_0_0_0_0.5px_var(--foreground)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
             >
-              <input
-                type="checkbox"
-                className="size-4.5 shrink-0 accent-foreground outline-none"
+              <Checkbox
+                // The box around it shows the focus
+                className="[&>input]:outline-none"
                 checked={value.includes(need)}
                 onChange={() => onChange(need)}
                 aria-invalid={Boolean(error)}
@@ -97,7 +99,7 @@ function NeedFields({ form }) {
   const {
     control, register, clearErrors, getFieldState, getValues, setValue, formState: { errors },
   } = form;
-  const needs = useWatch({ control, name: 'needs' });
+  const [needs, amount] = useWatch({ control, name: ['needs', 'amountNeeded'] });
 
   const toggle = (need) => {
     const chosen = getValues('needs');
@@ -123,7 +125,8 @@ function NeedFields({ form }) {
           <Field
             id="campaign-amount"
             label="How much do you need?"
-            hint="In whole rupees"
+            // An empty line keeps the place, so nothing moves with the first digit
+            hint={amount ? formatCurrency(Number(amount)) : '\u00a0'}
             error={errors.amountNeeded?.message}
           >
             {(props) => (
@@ -132,13 +135,8 @@ function NeedFields({ form }) {
                   className="pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-muted-foreground"
                   aria-hidden="true"
                 />
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  min="1"
-                  step="1"
-                  // Without the browser's small arrows
-                  className="[appearance:textfield] pl-9 text-lg font-semibold [&::-webkit-inner-spin-button]:appearance-none"
+                <DigitsInput
+                  className="pl-9 text-lg font-semibold"
                   {...props}
                   {...register('amountNeeded')}
                 />

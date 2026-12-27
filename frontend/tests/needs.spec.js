@@ -31,7 +31,7 @@ async function openDrive(openAs, title, fields = EVERYTHING) {
 test('a creator makes a drive, and a moderator approves it', async ({ openAs }) => {
   const title = 'Relief camp by the river';
   const page = await openNewcomer(openAs, 'Camp leader');
-  const needs = page.getByRole('group', { name: 'What do you need?' });
+  const needs = page.getByRole('group', { name: 'Choose one or more' });
   await fillNewCampaign(page, title, {
     fillNeeds: async () => {
       // Only what is ticked has fields
@@ -74,9 +74,10 @@ test('a creator makes a drive, and a moderator approves it', async ({ openAs }) 
 
   // It can be edited, but not what it asks for
   await page.goto(`${new URL(page.url()).pathname}/edit`);
-  await expect(needs.getByLabel('Goods')).toBeChecked();
-  await expect(needs.getByLabel('Money')).not.toBeChecked();
-  await expect(needs.getByLabel('Money')).toBeDisabled();
+  const locked = page.getByRole('group', { name: 'What do you need?' });
+  await expect(locked.getByLabel('Goods')).toBeChecked();
+  await expect(locked.getByLabel('Money')).not.toBeChecked();
+  await expect(locked.getByLabel('Money')).toBeDisabled();
   await page.getByLabel('Campaign Title').fill('Relief camp by the lake');
   await page.getByRole('button', { name: 'Save Changes' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Relief camp by the lake');

@@ -1,4 +1,5 @@
 import { FieldError } from "@/components/feedback/FieldError"
+import { cn } from "@/lib/utils"
 
 /**
  * A field of a form with its label above it, and below it a hint, or what is
@@ -7,13 +8,15 @@ import { FieldError } from "@/components/feedback/FieldError"
  *   <Field id="name" label="Full name" error={errors.name?.message}>
  *     {(props) => <Input {...props} {...register('name')} />}
  *   </Field>
+ *
+ * `labelClassName` is for a label that only screen readers need.
  */
-function Field({ id, label, hint, error, children }) {
+function Field({ id, label, labelClassName, hint, error, children }) {
   const below = `${id}-note`
 
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-semibold">{label}</label>
+      <label htmlFor={id} className={cn("block text-sm font-semibold", labelClassName)}>{label}</label>
       {children({
         id,
         "aria-invalid": Boolean(error),

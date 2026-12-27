@@ -47,7 +47,8 @@ function StoryFields({ form }) {
         {(props) => (
           <>
             <Textarea
-              className="min-h-40"
+              // As high as its text, but not higher than 400px
+              className="field-sizing-content max-h-100 min-h-40"
               {...props}
               // The example stays when there is an error, so it is read as well
               aria-describedby={`campaign-example ${props['aria-describedby']}`}
