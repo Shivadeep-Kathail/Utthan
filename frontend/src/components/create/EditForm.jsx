@@ -5,19 +5,23 @@ import { NeedAnswers } from '@/components/create/Answer';
 import { LeaveQuestion } from '@/components/create/LeaveQuestion';
 import { PayoutFields } from '@/components/create/PayoutFields';
 import { PlaceFields } from '@/components/create/PlaceFields';
+import { SaveBar } from '@/components/create/SaveBar';
 import { StoryFields } from '@/components/create/StoryFields';
-import { ErrorSummary, FieldError } from '@/components/feedback/FieldError';
+import { ErrorSummary } from '@/components/feedback/FieldError';
 import { Notice } from '@/components/feedback/Notice';
-import { Button } from '@/components/ui/button';
 import { useEditForm } from '@/hooks/useEditForm';
 import { cn } from '@/lib/utils';
 import { asksFor } from '@/utils/needs';
 
+const SAVED_AT_ONCE = 'Your changes will be saved immediately.';
+
 /** What the creator should know before saving, by the status of the campaign. */
 const SAVE_NOTES = {
   pending: 'Your campaign will be reviewed before going live.',
-  active: 'Location and payout details are saved right away. Any other change is reviewed again.',
+  active: '', // the text below the title says it
   rejected: 'Saving will submit your campaign for review again.',
+  flagged: SAVED_AT_ONCE,
+  closed: SAVED_AT_ONCE,
 };
 
 // On a computer the form is where it is on the page for a new campaign, with
@@ -45,7 +49,7 @@ function LockedNeeds({ campaign }) {
     <div className={CARD}>
       <p className="flex items-start gap-2 text-sm">
         <Lock className="mt-0.75 size-4 shrink-0" aria-hidden="true" />
-        This can&apos;t be changed after sending.
+        This can&apos;t be changed.
       </p>
       <dl className="mt-4 space-y-3 border-t border-border pt-4">
         <NeedAnswers campaign={campaign} />
@@ -65,7 +69,10 @@ function Payout({ form, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
             : 'Leave the fields empty to keep them, or enter new ones.'}
         </Notice>
       )}
-      <PayoutFields form={form} isOrganiser={isOrganiser} />
+      <PayoutFields
+        form={form}
+        note={`Only ${isOrganiser ? 'you' : 'the organiser'} and Utthan's admins can see this.`}
+      />
     </div>
   );
 }
@@ -81,7 +88,8 @@ function Payout({ form, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
  */
 function EditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
   const {
-    page, form, photos, submit, state, isWaiting, problems, attempt, error, review, leaving,
+    page, form, photos, submit, state, isWaiting, isChanged, canSave, problems, attempt, error,
+    review, leaving,
   } = useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown });
 
   const payout = (
@@ -92,28 +100,19 @@ function EditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
       isPayoutUnknown={isPayoutUnknown}
     />
   );
-  const end = (
-    <div className="space-y-4">
+  const note = isOrganiser ? SAVE_NOTES[campaign.status] : SAVED_AT_ONCE;
+  const end = (problems.length > 0 || note) && (
+    <div className="space-y-4 pb-3">
       {problems.length > 0 && <ErrorSummary key={attempt} errors={problems} />}
-      <FieldError>{error}</FieldError>
-      <p>{(isOrganiser && SAVE_NOTES[campaign.status]) || 'Your changes will be saved immediately.'}</p>
-      <Button
-        type="submit"
-        className="max-sm:w-full"
-        state={state}
-        sendingLabel={isWaiting ? 'Uploading photos…' : 'Saving…'}
-        doneLabel="Saved"
-      >
-        Save changes
-      </Button>
+      {note && <p>{note}</p>}
     </div>
   );
 
   return (
     <>
-      <form ref={page} noValidate onSubmit={submit}>
+      <form ref={page} noValidate onSubmit={submit} className={cn(isPayoutOnly && 'max-w-2xl')}>
         {isPayoutOnly ? (
-          <div className="max-w-2xl space-y-6">
+          <div className="space-y-6">
             {payout}
             {end}
           </div>
@@ -127,11 +126,22 @@ function EditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
               </div>
             </Section>
             <Section title="Place and photos"><PlaceFields form={form} photos={photos} /></Section>
-            <div className={cn(COLUMNS, 'border-t border-border pt-8')}>
-              <div className="min-w-0 min-[60rem]:col-start-2">{end}</div>
-            </div>
+            {end && (
+              <div className={cn(COLUMNS, 'border-t border-border pt-8')}>
+                <div className="min-w-0 min-[60rem]:col-start-2">{end}</div>
+              </div>
+            )}
           </>
         )}
+        <SaveBar
+          isChanged={isChanged}
+          canSave={canSave}
+          state={state}
+          sendingLabel={isWaiting ? 'Uploading photos…' : 'Saving…'}
+          error={error}
+          hasLine={!end}
+          columns={isPayoutOnly ? '' : COLUMNS}
+        />
       </form>
 
       <ConfirmDialog

@@ -25,28 +25,30 @@ function FieldError({ children, className, ...props }) {
   );
 }
 
+/** Show a field and give it the focus. False when there is none. */
+function goTo(id) {
+  const field = id && document.getElementById(id);
+  if (!field) return false;
+  field.scrollIntoView({ block: 'center' });
+  field.focus({ preventScroll: true });
+  return true;
+}
+
 /**
- * Everything that is wrong with a form, above its button. It takes the focus
- * when it appears, and each line goes to its field.
+ * Everything that is wrong with a form, above its button. When it appears, the
+ * first field gets the focus, and each line goes to its field.
  *
  * `errors`: a list of { id, message }, where `id` is that of the field. Leave
- * it out when there is no field to go to. Give the summary a new `key` for
- * every attempt, so it takes the focus again.
+ * it out when there is no field to go to. Then the summary gets the focus. Give
+ * it a new `key` for every attempt, so the focus is moved again.
  */
 function ErrorSummary({ title = 'Please check these fields', errors }) {
   const box = useRef(null);
+  const first = useRef(errors[0].id);
 
   useEffect(() => {
-    box.current?.focus();
+    if (!goTo(first.current)) box.current.focus();
   }, []);
-
-  const goTo = (event, id) => {
-    const field = document.getElementById(id);
-    if (!field) return;
-    event.preventDefault();
-    field.scrollIntoView({ block: 'center' });
-    field.focus({ preventScroll: true });
-  };
 
   return (
     <div
@@ -64,7 +66,7 @@ function ErrorSummary({ title = 'Please check these fields', errors }) {
               {id ? (
                 <a
                   href={`#${id}`}
-                  onClick={(event) => goTo(event, id)}
+                  onClick={(event) => { if (goTo(id)) event.preventDefault(); }}
                   className="underline underline-offset-3 hover:decoration-2"
                 >
                   {message}

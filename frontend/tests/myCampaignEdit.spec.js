@@ -1,11 +1,13 @@
 import {
-  API, chooseInAccount, chooseInMenu, createCampaign, DRIVE, expect, openNewcomer, PHOTO, settle, test,
+  API, chooseInAccount, chooseInMenu, createCampaign, DRIVE, expect, moderate, openNewcomer, PHOTO,
+  settle, test,
 } from './helpers.js';
 
 // The page to edit a campaign. Its campaigns await review. journeys.spec.js
 // counts them, so the name of this file has to come after it.
 
 const TITLE = 'Rebuild homes after the flood';
+const OTHER_TITLE = 'Rebuild every home after the flood';
 const BANK = {
   method: 'bank', accountHolderName: 'Asha Rao', accountNumber: '123456789012', ifsc: 'HDFC0001234',
 };
@@ -21,6 +23,9 @@ const expectSaved = async (page, address) => {
   await expect(page).toHaveURL(address);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITLE);
 };
+/** The row with the button. While something is changed, it is the bar. */
+const row = (page) => page.locator('main form > :last-child');
+const unsaved = (page) => row(page).getByText('Unsaved changes', { exact: true });
 const campaignsLink = (page) => page.getByRole('link', { name: 'Campaigns', exact: true }).first();
 
 /**
@@ -63,7 +68,7 @@ test('all sections are on one page, and what is needed is locked', async ({ open
 
   // Locked, without anything to press or type in
   const needs = section(page, 'What you need');
-  await expect(needs.getByText("This can't be changed after sending.")).toBeVisible();
+  await expect(needs.getByText("This can't be changed.", { exact: true })).toBeVisible();
   await expect(needs.getByRole('term')).toHaveText(['Type', 'Money', 'Goods', 'Volunteers']);
   await expect(needs.getByRole('definition'))
     .toHaveText(['Community Drive', '₹1,000', '10 kg Rice', '5 people']);
@@ -72,7 +77,7 @@ test('all sections are on one page, and what is needed is locked', async ({ open
 
   // The payout details can be changed, and are only in this form
   const payout = needs.getByRole('group', { name: 'Where should we send the money?' });
-  await expect(payout).toContainText("Only you and Utthan's admins can see this. You can change it later.");
+  await expect(payout.getByText("Only you and Utthan's admins can see this.", { exact: true })).toBeVisible();
   await expect(needs.getByRole('textbox')).toHaveCount(3);
   await expect(button(page, 'Bank account')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Account number')).toHaveValue(BANK.accountNumber);
@@ -112,7 +117,8 @@ test('what is wrong is listed above the button, and leads to its field', async (
   await expect(summary(page)).toHaveCount(0); // not before they try
 
   await save(page);
-  await expect(summary(page)).toBeFocused();
+  await expect(title).toBeFocused(); // the first one
+  await expect(title).toBeInViewport({ ratio: 1 });
   const lines = summary(page).getByRole('link');
   await expect(lines).toHaveText([
     'Title must be at least 10 characters',
@@ -143,16 +149,24 @@ test('what is wrong is listed above the button, and leads to its field', async (
   await page.locator('#campaign-cover').setInputFiles(PHOTO);
   await expect(summary(page)).toHaveCount(0);
 
-  // It doesn't take the focus from somebody who is typing
+  // The list stays away while somebody is typing
   await title.fill('Short');
   await expect(title).toHaveAttribute('aria-invalid', 'true');
   await expect(title).toBeFocused();
   await expect(summary(page)).toHaveCount(0);
   await title.press('Enter');
-  await expect(summary(page)).toBeFocused();
-  await title.focus();
-  await title.press('Enter'); // and again for the next try
-  await expect(summary(page)).toBeFocused();
+  await expect(summary(page)).toBeVisible();
+  await button(page, 'Save changes').focus();
+  await page.keyboard.press('Enter'); // and again for the next try
+  await expect(title).toBeFocused();
+
+  // One in the middle of the page
+  await title.fill(TITLE);
+  await page.getByLabel('UPI ID').fill('nonsense');
+  await save(page);
+  await expect(page.getByLabel('UPI ID')).toBeFocused();
+  await expect(page.getByText('Enter a valid UPI ID (e.g. name@bank)').first()).toBeInViewport({ ratio: 1 });
+  await page.getByLabel('UPI ID').fill('creator@testbank');
   expect(sent).toHaveLength(0);
 
   await title.fill(TITLE);
@@ -166,6 +180,7 @@ test('what the server refuses is said at its field, or next to the button', asyn
   const page = await openNewcomer(openAs, 'Refused');
   const { sent, answer, address } = await openEdit(page);
   const refuse = (status, message) => Object.assign(answer, { status, json: { status: 'fail', message } });
+  await page.getByLabel('Title').fill(OTHER_TITLE);
 
   for (const [message, field] of [
     ['Campaign title cannot exceed 100 characters', page.getByLabel('Title')],
@@ -174,14 +189,13 @@ test('what the server refuses is said at its field, or next to the button', asyn
   ]) {
     refuse(400, `Invalid input data, ${message}`);
     await save(page);
-    await expect(summary(page)).toBeFocused();
-    await expect(summary(page).getByRole('listitem')).toHaveText([message]);
-    await expect(field).toHaveAttribute('aria-invalid', 'true');
-    await summary(page).getByRole('link').click();
     await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(summary(page).getByRole('listitem')).toHaveText([message]);
   }
 
-  // Not about a field of this page. The button can be pressed again
+  // Not about a field of this page, so it is in the bar. It can be read from
+  // everywhere, and the button can be pressed again
   for (const [status, message] of [
     [409, 'This campaign was just reviewed. Reload it and try again.'],
     [400, 'Invalid input data, Amount needed must be at least 1'],
@@ -189,6 +203,8 @@ test('what the server refuses is said at its field, or next to the button', asyn
     refuse(status, message);
     await save(page);
     await expect(page.getByRole('main').getByRole('alert')).toHaveText(message);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(row(page).getByRole('alert')).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Save changes')).toBeFocused();
   }
   delete answer.status;
@@ -222,12 +238,12 @@ test('saving waits for photos, and says when one fails', async ({ openAs }) => {
   await save(page);
   await expect(page.getByRole('button', { name: /^Save changes/ })).toBeDisabled();
   await expect(page.getByText('Uploading photos…').first()).toBeVisible();
-  await page.getByLabel('Title').fill('Rebuild every home after the flood');
+  await page.getByLabel('Title').fill(OTHER_TITLE);
   await campaignsLink(page).click();
   await leaveDialog(page).getByRole('button', { name: 'Stay' }).click();
   await expect(leaveDialog(page)).toHaveCount(0);
   uploads.forEach((answer) => answer(false));
-  await expect(summary(page)).toBeFocused();
+  await expect(cover).toBeFocused();
   const again = "Try the photo that wasn't uploaded again, or remove it";
   await expect(summary(page).getByRole('link')).toHaveText([again, again]);
   for (const [index, box] of [cover, more].entries()) {
@@ -246,7 +262,7 @@ test('saving waits for photos, and says when one fails', async ({ openAs }) => {
   await expectSaved(page, address);
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({
-    title: 'Rebuild every home after the flood', images: ['https://example.com/b.png'],
+    title: OTHER_TITLE, images: ['https://example.com/b.png'],
   });
   expect(sent[0].coverImage).toMatch(/^\/uploads\//);
 });
@@ -322,9 +338,24 @@ test('a live campaign asks before it is reviewed again', async ({ openAs }) => {
   const page = await openNewcomer(openAs, 'Live and well');
   const { sent, answer, address } = await openEdit(page, { status: 'active' });
   const dialog = reviewDialog(page);
-  await expect(page.getByText('Location and payout details are saved right away. Any other change is reviewed again.')).toBeVisible();
+  // Plain text between the title and the form
+  const note = page.getByText('This campaign is live. Changing the story or photos hides it until a moderator approves it again.', { exact: true });
+  await expect(note).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const spaces = await note.evaluate((element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      return [
+        top - document.querySelector('h1').getBoundingClientRect().bottom,
+        document.querySelector('main form').getBoundingClientRect().top - bottom,
+      ].map(Math.round);
+    });
+    expect(spaces, `${width}px`).toEqual([8, 40]);
+  }
+  await expect(page.getByText(/saved (right away|immediately)/)).toHaveCount(0);
 
-  await page.getByLabel('Title').fill('Rebuild every home after the flood');
+  await page.getByLabel('Title').fill(OTHER_TITLE);
   await save(page);
   await expect(dialog).toContainText("it will be hidden and won't accept contributions until a moderator approves it.");
   await dialog.getByRole('button', { name: 'Keep editing' }).click();
@@ -337,9 +368,9 @@ test('a live campaign asks before it is reviewed again', async ({ openAs }) => {
   await save(page);
   await dialog.getByRole('button', { name: 'Save and send for review' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(summary(page)).toBeFocused();
+  await expect(page.getByLabel('Title')).toBeFocused();
   await expect(summary(page).getByRole('link')).toHaveText(['Campaign title is not allowed']);
-  await expect(page.getByLabel('Title')).toHaveValue('Rebuild every home after the flood');
+  await expect(page.getByLabel('Title')).toHaveValue(OTHER_TITLE);
 
   // As it was, only the payout details changed. Those need no review
   delete answer.status;
@@ -371,9 +402,13 @@ test('a flagged or closed campaign only has its payout details', async ({ openAs
     await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(1);
     await expect(page.getByText('Your changes will be saved immediately.')).toBeVisible();
 
+    await expect(page.getByText('This campaign is live.')).toHaveCount(0);
+    await expect(button(page, 'Save changes')).toBeDisabled();
     await page.getByLabel('UPI ID').fill('nonsense');
+    await expect(unsaved(page)).toBeVisible();
     await save(page);
-    await expect(summary(page)).toBeFocused();
+    await expect(page.getByLabel('UPI ID')).toBeFocused();
+    await expect(summary(page)).toBeVisible();
     await campaignsLink(page).click();
     await leaveDialog(page).getByRole('button', { name: 'Stay' }).click();
     await page.getByLabel('UPI ID').fill('other@testbank');
@@ -403,7 +438,9 @@ test('an admin can change everything of others, and reads who sees the payout de
     await expect(payout).not.toContainText('Only you');
     await expect(admin.getByLabel('UPI ID')).toHaveValue('creator@testbank');
     await expect(admin.getByText('Your changes will be saved immediately.')).toBeVisible();
-    await admin.getByLabel('Title').fill('Rebuild every home after the flood');
+    await expect(admin.getByText('This campaign is live.')).toHaveCount(0);
+    await expect(button(admin, 'Save changes')).toBeDisabled();
+    await admin.getByLabel('Title').fill(OTHER_TITLE);
     await save(admin);
     await expectSaved(admin, address);
     await expect(reviewDialog(admin)).toHaveCount(0);
@@ -414,6 +451,199 @@ test('an admin can change everything of others, and reads who sees the payout de
   await openEdit(admin, { status: 'flagged' });
   await expect(admin.getByText('only its payout details can be changed')).toBeVisible();
   await expect(admin.getByText("Only you and Utthan's admins can see this.")).toBeVisible();
+});
+
+test('the save bar is there while something is changed', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Second thoughts');
+  const { sent } = await openEdit(page, { fields: { ...DRIVE, tags: ['winter', 'rice'] } });
+  const title = page.getByLabel('Title');
+  const saveButton = button(page, 'Save changes');
+  const upi = button(page, 'UPI');
+  await expect(page.locator('.location-picker-map')).toBeVisible();
+  /** Where the row is on the page, and how high the page is. */
+  const measure = () => row(page).evaluate((element) => {
+    window.scrollTo(0, document.body.scrollHeight);
+    const { top, bottom } = element.getBoundingClientRect();
+    return [top + window.scrollY, bottom + window.scrollY, document.body.scrollHeight].map(Math.round);
+  });
+  /** The row is in its own place, and there is nothing to save. */
+  const expectAtRest = async () => {
+    await expect(saveButton).toBeDisabled();
+    await expect(unsaved(page)).toHaveCount(0);
+    await expect(row(page)).toHaveCSS('position', 'static');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(saveButton).not.toBeInViewport();
+  };
+
+  for (const [width, height] of [[360, 640], [768, 900], [1440, 800]]) {
+    await page.setViewportSize({ width, height });
+    await expectAtRest();
+    const place = await measure();
+    await title.press('Enter'); // nothing to send
+    await title.pressSequentially('x');
+    await expect(unsaved(page)).toBeVisible();
+    await expect(saveButton).toBeEnabled();
+    await expect(saveButton).toHaveCount(1);
+    expect(await measure(), 'nothing moves').toEqual(place);
+
+    // At the bottom of the screen everywhere, and in its own place at the end
+    const bottoms = await row(page).evaluate((element) => [0, 300, 600, 900].map((top) => {
+      window.scrollTo(0, top);
+      return window.innerHeight - element.getBoundingClientRect().bottom;
+    }));
+    expect(bottoms).toEqual([0, 0, 0, 0]);
+    const look = await row(page).evaluate((element) => {
+      const { backgroundColor, borderTopWidth, borderTopColor, boxShadow } = getComputedStyle(element);
+      const divider = getComputedStyle(document.querySelector('section + section'));
+      return {
+        isPage: backgroundColor === getComputedStyle(document.body).backgroundColor,
+        isDivider: borderTopColor === divider.borderTopColor && borderTopWidth === divider.borderTopWidth,
+        borderTopWidth,
+        boxShadow,
+      };
+    });
+    expect(look).toEqual({ isPage: true, isDivider: true, borderTopWidth: '1px', boxShadow: 'none' });
+    const [text, press] = await Promise.all([unsaved(page).boundingBox(), saveButton.boundingBox()]);
+    expect(text.x).toBeGreaterThan(press.x + press.width);
+    expect(Math.abs(text.y + text.height / 2 - press.y - press.height / 2)).toBeLessThan(1);
+    await title.press('Backspace');
+    await expectAtRest();
+  }
+
+  // Every other change can be undone by hand as well
+  const chooseCategory = async (name) => {
+    await page.getByRole('combobox', { name: 'Category' }).click();
+    await page.getByRole('option', { name }).click();
+  };
+  for (const [change, undo] of [
+    [() => button(page, 'Bank account').click(), () => upi.click()],
+    [() => chooseCategory('Medical'), () => chooseCategory('Education')],
+    [() => page.getByLabel('Address').fill('Agra'), () => page.getByLabel('Address').fill('Delhi')],
+    [() => button(page, 'Remove tag rice').click(), async () => {
+      await page.getByLabel('Tags (optional)').fill('rice');
+      await button(page, 'Add').click();
+    }],
+  ]) {
+    await change();
+    await expect(unsaved(page)).toBeVisible();
+    await undo();
+    await expectAtRest();
+  }
+  await saveButton.focus();
+  await page.keyboard.press('Enter');
+  expect(sent).toHaveLength(0);
+});
+
+test('the save bar never covers what has the focus', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Keyboard only');
+  await openEdit(page, { fields: { ...DRIVE, tags: ['winter'], images: ['https://example.com/a.png'] } });
+  const title = page.getByLabel('Title');
+  await expect(page.locator('.location-picker-map')).toBeVisible();
+  /** How far the field with the focus is behind the bar, or null outside of the form. */
+  const getCovered = () => page.evaluate(() => {
+    const field = document.activeElement;
+    const bar = document.querySelector('main form > :last-child');
+    if (!field.closest('main form') || bar.contains(field)) return null;
+    const { top, bottom, height } = (field.type === 'file' ? field.closest('label') : field).getBoundingClientRect();
+    const end = bar.getBoundingClientRect().top;
+    // One that is higher than the screen can only begin there
+    const isTooHigh = height > end - document.querySelector('header').offsetHeight - 16;
+    return { name: field.outerHTML.slice(0, 90), px: Math.max(0, isTooHigh ? top + 40 - end : bottom - end) };
+  });
+
+  // With the keyboard, forwards and back. The third one is a phone while it
+  // shows its keys, or on its side
+  for (const [width, height] of [[360, 640], [768, 700], [360, 400], [1440, 700]]) {
+    await page.setViewportSize({ width, height });
+    await title.fill(OTHER_TITLE);
+    await expect(unsaved(page)).toBeVisible();
+    const seen = [];
+    for (const key of ['Tab', 'Shift+Tab']) {
+      await (key === 'Tab' ? title : button(page, 'Save changes')).focus();
+      for (;;) {
+        await page.keyboard.press(key);
+        const covered = await getCovered();
+        if (!covered) break;
+        seen.push(covered);
+      }
+    }
+    expect(seen.length).toBeGreaterThan(24);
+    expect(seen.filter(({ px }) => px > 0), `${width} × ${height}`).toEqual([]);
+  }
+
+  // It appears while somebody types at the bottom of the screen
+  await page.setViewportSize({ width: 360, height: 640 });
+  for (const field of [
+    page.getByLabel('Description'), page.getByLabel('Tags (optional)'),
+    page.getByLabel('UPI ID'), page.getByLabel('Address'),
+  ]) {
+    await title.fill(TITLE);
+    await expect(unsaved(page)).toHaveCount(0);
+    await field.evaluate((element) => {
+      element.focus({ preventScroll: true });
+      element.setSelectionRange(element.value.length, element.value.length);
+      window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 2);
+    });
+    await page.keyboard.type('x');
+    await expect(unsaved(page)).toBeVisible();
+    await expect.poll(async () => (await getCovered()).px).toBe(0);
+    await page.keyboard.press('Backspace');
+  }
+
+  // A click on what is half behind it still counts, and brings it into view
+  await title.fill(OTHER_TITLE);
+  for (const field of [page.getByLabel('UPI ID'), button(page, 'Bank account')]) {
+    await field.evaluate((element) => {
+      const bar = document.querySelector('main form > :last-child').getBoundingClientRect();
+      const { top, height } = element.getBoundingClientRect();
+      window.scrollBy(0, top + height / 2 - bar.top);
+    });
+    const { x, y } = await field.boundingBox();
+    await page.mouse.click(x + 20, y + 8);
+    await expect(field).toBeFocused();
+    await expect.poll(async () => (await getCovered()).px).toBe(0);
+  }
+  await expect(button(page, 'Bank account')).toHaveAttribute('aria-pressed', 'true');
+
+  // The first field with an error, also on a low screen
+  await page.setViewportSize({ width: 360, height: 400 });
+  await button(page, 'Remove cover photo').click();
+  await button(page, 'UPI').click();
+  await save(page);
+  await expect(page.locator('#campaign-cover')).toBeFocused();
+  expect((await getCovered()).px).toBe(0);
+});
+
+test('a rejected campaign can be sent again without a change', async ({ openAs }) => {
+  const [admin, page] = await Promise.all([openAs('admin'), openNewcomer(openAs, 'Once more')]);
+  const campaign = await createCampaign(page, TITLE, 'community-drive', DRIVE);
+  await moderate(admin, campaign, 'reject', { reason: 'Please add more about the place.' });
+  const getStatus = async () => {
+    const response = await page.request.get(`${API}/campaign/${campaign.slug}`);
+    return (await response.json()).data.campaign.status;
+  };
+  expect(await getStatus()).toBe('rejected');
+
+  // Only its creator sends it again. For an admin there is nothing to save
+  await admin.goto(`/campaigns/${campaign.slug}/edit`);
+  await expect(admin.getByText('Your changes will be saved immediately.')).toBeVisible();
+  await expect(button(admin, 'Save changes')).toBeDisabled();
+
+  await page.goto(`/campaigns/${campaign.slug}/edit`);
+  await expect(page.getByText('Saving will submit your campaign for review again.')).toBeVisible();
+  await expect(page.getByText('This campaign is live.')).toHaveCount(0);
+  await expect(button(page, 'Save changes')).toBeEnabled();
+  await expect(unsaved(page)).toHaveCount(0);
+  await expect(row(page)).toHaveCSS('position', 'static');
+  await page.getByLabel('Title').fill(OTHER_TITLE);
+  await expect(unsaved(page)).toBeVisible();
+  await expect(row(page)).toHaveCSS('position', 'sticky');
+  await page.getByLabel('Title').fill(TITLE);
+  await expect(unsaved(page)).toHaveCount(0);
+  await save(page);
+  await expect(page.getByText('Changes saved. Your campaign will be public once it has been reviewed.')).toBeVisible();
+  await expectSaved(page, `/campaigns/${campaign.slug}`);
+  expect(await getStatus()).toBe('pending');
 });
 
 test('somebody else sees no form, and one that cannot be loaded can be tried again', async ({ openAs }) => {
@@ -493,6 +723,7 @@ for (const colorScheme of ['light', 'dark']) {
 
     const long = 'verylongword'.repeat(6);
     await openEdit(page, {
+      status: 'active', // with the text below the title
       fields: { ...DRIVE, payoutDetails: BANK, items: [{ name: long, needed: 10, unit: 'kg' }], images: ['https://example.com/a.png'] },
     });
     await expect(page.locator('.location-picker-map')).toBeVisible();

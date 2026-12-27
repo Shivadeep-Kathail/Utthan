@@ -58,6 +58,7 @@ function EditCampaign({ slug }) {
           <strong>{title}</strong> is {status}, so only its payout details can be changed.
         </>
       )}
+      isLive={isOrganiser && status === 'active'}
     >
       <EditForm
         campaign={campaign}
@@ -69,12 +70,20 @@ function EditCampaign({ slug }) {
   );
 }
 
-function Page({ note, children }) {
+/** `isLive`: its creator should know what a change does to it. */
+function Page({ note, isLive, children }) {
   return (
     <div className="pt-2">
       <h1 className="text-3xl font-semibold md:text-4xl">Edit campaign</h1>
       {note && <p className="mt-2 max-w-2xl [overflow-wrap:anywhere]">{note}</p>}
-      <div className="mt-8">{children}</div>
+      {isLive && (
+        <p className="mt-2 text-pretty text-muted-foreground">
+          <strong className="font-semibold text-foreground">This campaign is live.</strong>
+          {' '}
+          Changing the story or photos hides it until a moderator approves it again.
+        </p>
+      )}
+      <div className={isLive ? 'mt-10' : 'mt-8'}>{children}</div>
     </div>
   );
 }

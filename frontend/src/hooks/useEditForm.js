@@ -46,6 +46,8 @@ const isChanged = (value, before) => JSON.stringify(value) !== JSON.stringify(be
  *              and asks before a live campaign has to be reviewed again
  *   state      of its button, see Button
  *   isWaiting  for photos, before it is sent
+ *   isChanged  something is different from what is saved
+ *   canSave    also without a change when that sends it for review again
  *   problems   what is wrong, as { id, message } for ErrorSummary. It is empty
  *              until somebody tried to save
  *   attempt    a new number for every try with something wrong
@@ -59,7 +61,7 @@ export function useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnkno
   const form = useForm({
     resolver: zodResolver(schema),
     defaultValues: toAnswers(campaign),
-    shouldFocusError: false, // ErrorSummary gets the focus
+    shouldFocusError: false, // ErrorSummary does it, also for photos
   });
   const photos = usePhotos(form);
   const [cover, images] = useWatch({ control: form.control, name: ['coverImage', 'images'] });
@@ -74,6 +76,8 @@ export function useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnkno
 
   const { errors, isDirty } = form.formState;
   const isUnfinished = isDirty && !isSaved;
+  // The server sends a rejected campaign of theirs for review with every save
+  const canSave = isDirty || (isOrganiser && campaign.status === 'rejected');
   const leaving = useLeaveQuestion({
     isUnfinished,
     // Once the server is asked, leaving doesn't stop it any more
@@ -147,7 +151,7 @@ export function useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnkno
 
   const submit = async (event) => {
     event.preventDefault();
-    if (isWaiting || isSaved || sending.state !== 'idle') return;
+    if (!canSave || isWaiting || isSaved || sending.state !== 'idle') return;
     setError('');
     const answers = await finish();
     if (!answers) {
@@ -177,6 +181,8 @@ export function useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnkno
     submit,
     state: getState(),
     isWaiting,
+    isChanged: isDirty,
+    canSave,
     problems: attempt > 0 ? [...problems.values()] : [],
     attempt,
     error,

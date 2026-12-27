@@ -27,20 +27,18 @@ const FIELDS = {
  * Where the donations go. These answers are only in this form: they are never
  * stored in the browser, and it is asked not to remember them either.
  *
- * `isOrganiser` is false for an admin who edits the campaign of somebody else.
+ * `note` says who sees them.
  */
-function PayoutFields({ form, isOrganiser = true }) {
+function PayoutFields({
+  form, note = "Only you and Utthan's admins can see this. You can change it later.",
+}) {
   const { control, register, clearErrors, formState: { errors } } = form;
   const method = useWatch({ control, name: 'payoutDetails.method' });
 
   return (
     <div role="group" aria-labelledby="payout-title" aria-describedby="payout-note">
       <p id="payout-title" className="font-semibold">Where should we send the money?</p>
-      <p id="payout-note" className="text-sm text-muted-foreground">
-        {isOrganiser
-          ? "Only you and Utthan's admins can see this. You can change it later."
-          : "Only the organiser and Utthan's admins can see this."}
-      </p>
+      <p id="payout-note" className="text-sm text-muted-foreground">{note}</p>
       <Controller
         name="payoutDetails.method"
         control={control}
