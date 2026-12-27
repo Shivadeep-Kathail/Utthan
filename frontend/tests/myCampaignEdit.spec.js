@@ -646,6 +646,203 @@ test('a rejected campaign can be sent again without a change', async ({ openAs }
   expect(await getStatus()).toBe('pending');
 });
 
+// ── How far an approved campaign can be moved ─────────────────
+
+const TOO_FAR = 'Choose a place within 10 km of the original location.';
+const LIMIT_HINT = 'You can move it up to 10 km from the original location.';
+const PLACE = [79.08, 21.14];
+const MUMBAI = [72.8777, 19.076];
+const picker = (page) => page.locator('.location-picker');
+const circle = (page) => page.locator('.location-picker-circle');
+const tooFar = (page) => page.locator('.location-picker-map-wrap').getByRole('alert');
+const pin = (page) => page.locator('.location-picker-map .leaflet-marker-icon');
+
+/**
+ * A campaign that was approved, and waits for another review because its title
+ * was changed. So it isn't in the lists that other tests look at.
+ */
+async function createApproved(owner, moderator) {
+  const location = { type: 'Point', coordinates: PLACE, address: 'Old town' };
+  const campaign = await createCampaign(owner, OTHER_TITLE, 'community-drive', { ...DRIVE, location });
+  await moderate(moderator, campaign, 'approve');
+  const edited = await owner.request.patch(`${API}/campaign/${campaign.slug}`, { data: { title: TITLE } });
+  expect((await edited.json()).data.campaign.status).toBe('pending');
+  return campaign;
+}
+
+const openMap = async (page, campaign) => {
+  await page.goto(`/campaigns/${campaign.slug}/edit`);
+  await expect(pin(page)).toBeVisible();
+  await page.locator('.location-picker-map').scrollIntoViewIfNeeded();
+};
+
+/** A point east of the original place, where 1 is on the circle. */
+const eastOf = async (page, share) => {
+  const { x, y, width, height } = await circle(page).boundingBox();
+  return [x + (width / 2) * (1 + share), y + height / 2];
+};
+/** Where the pin points at. */
+const tipOf = async (page) => {
+  const { x, y, width, height } = await pin(page).boundingBox();
+  return [x + width / 2, y + height];
+};
+const expectPinAt = async (page, [x, y]) => {
+  await expect.poll(async () => {
+    const [left, top] = await tipOf(page);
+    return Math.hypot(left - x, top - y);
+  }).toBeLessThan(3);
+};
+const dragPin = async (page, [x, y]) => {
+  const [left, top] = await tipOf(page);
+  await page.mouse.move(left, top - 25);
+  await page.mouse.down();
+  await page.mouse.move((left + x) / 2, (top + y) / 2 - 25, { steps: 5 });
+  await page.mouse.move(x, y - 25, { steps: 5 });
+  await page.mouse.up();
+};
+
+test('an approved campaign stays within the circle on the map', async ({ openAs }) => {
+  const [moderator, page] = await Promise.all([openAs('moderator'), openNewcomer(openAs, 'Near the old town')]);
+  const campaign = await createApproved(page, moderator);
+  await page.route('**/*nominatim*/**', (route) => route.fulfill({ json: [
+    { place_id: 1, display_name: 'Mumbai, India', lat: '19.076', lon: '72.8777' },
+    { place_id: 2, display_name: 'New town, India', lat: '21.18', lon: '79.08' },
+  ] }));
+  await openMap(page, campaign);
+  const address = page.getByLabel('Address');
+  await expect(circle(page)).toBeVisible();
+  await expect(picker(page).getByText(LIMIT_HINT)).toBeVisible();
+  await expect(tooFar(page)).toHaveCount(0);
+  const start = await eastOf(page, 0);
+  await expectPinAt(page, start);
+
+  // With a click
+  await page.mouse.click(...await eastOf(page, 1.1));
+  await expect(tooFar(page)).toHaveText(TOO_FAR);
+  await expectPinAt(page, start);
+  await expect(address).toHaveValue('Old town');
+  await expect(unsaved(page)).toHaveCount(0);
+  const inside = await eastOf(page, 0.9);
+  await page.mouse.click(...inside);
+  await expect(tooFar(page)).toHaveCount(0);
+  await expectPinAt(page, inside);
+  await expect(unsaved(page)).toBeVisible();
+
+  // With the pin itself, twice, because the message is already there then
+  for (const share of [1.2, 1.4]) {
+    await dragPin(page, await eastOf(page, share));
+    await expect(tooFar(page)).toHaveText(TOO_FAR);
+    await expectPinAt(page, inside);
+  }
+  const nearer = await eastOf(page, 0.5);
+  await dragPin(page, nearer);
+  await expect(tooFar(page)).toHaveCount(0);
+  await expectPinAt(page, nearer);
+
+  // With the search. Its words are in the field for the address until then
+  const choose = async (name) => {
+    await address.fill('town');
+    await address.press('Enter');
+    await button(page, name).click();
+  };
+  for (let i = 0; i < 2; i += 1) {
+    await choose('Mumbai, India');
+    await expect(tooFar(page)).toHaveText(TOO_FAR);
+    await expect(address).toHaveValue('Old town');
+    await expectPinAt(page, nearer);
+  }
+  await choose('New town, India');
+  await expect(tooFar(page)).toHaveCount(0);
+  await expect(address).toHaveValue('New town, India');
+
+  await save(page);
+  await expectSaved(page, `/campaigns/${campaign.slug}`);
+  const { data } = await (await page.request.get(`${API}/campaign/${campaign.slug}`)).json();
+  expect(data.campaign.location).toMatchObject({ coordinates: [79.08, 21.18], address: 'New town, India' });
+  expect(data.campaign.originalLocation).toEqual(PLACE);
+});
+
+test('a place that only the server knows to be too far is said at the address', async ({ openAs }) => {
+  const [admin, page] = await Promise.all([openAs('admin'), openNewcomer(openAs, 'Moved meanwhile')]);
+  const campaign = await createApproved(page, admin);
+  await openMap(page, campaign);
+  const moved = await admin.request.patch(`${API}/campaign/${campaign.slug}`, {
+    data: { location: { type: 'Point', coordinates: MUMBAI, address: 'Mumbai' } },
+  });
+  expect(moved.status()).toBe(200);
+
+  await page.mouse.click(...await eastOf(page, 0.5));
+  await save(page);
+  await expect(summary(page).getByRole('link')).toHaveText([TOO_FAR]);
+  await expect(page.getByLabel('Address')).toBeFocused();
+});
+
+test('there is no circle for an admin, nor before the first approval', async ({ openAs }) => {
+  const [admin, page] = await Promise.all([openAs('admin'), openNewcomer(openAs, 'No limit yet')]);
+  const approved = await createApproved(page, admin);
+  const waiting = await createCampaign(page, TITLE, 'community-drive', DRIVE);
+  for (const [who, campaign] of [[admin, approved], [page, waiting]]) {
+    await openMap(who, campaign);
+    await expect(circle(who)).toHaveCount(0);
+    await expect(picker(who)).not.toContainText('10 km');
+    // More than 10 km away, after zooming out from the streets
+    const before = await tipOf(who);
+    for (let i = 0; i < 5; i += 1) {
+      await who.getByRole('button', { name: 'Zoom out' }).click();
+      await who.waitForTimeout(300); // Leaflet ignores a click while it zooms
+    }
+    const place = [before[0] + 100, before[1] - 50];
+    await who.mouse.click(...place);
+    await expectPinAt(who, place);
+    await expect(tooFar(who)).toHaveCount(0);
+    await expect(unsaved(who)).toBeVisible();
+  }
+
+  // On their own campaign an admin has the limit like everyone else
+  const moderator = await openAs('moderator');
+  await openMap(admin, await createApproved(admin, moderator));
+  await expect(circle(admin)).toBeVisible();
+  await expect(picker(admin).getByText(LIMIT_HINT)).toBeVisible();
+});
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`the whole circle is on the map on every screen, ${colorScheme}`, async ({ openAs }) => {
+    const [moderator, page] = await Promise.all([openAs('moderator'), openNewcomer(openAs, 'Round')]);
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    const campaign = await createApproved(page, moderator);
+    for (const width of [320, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await openMap(page, campaign);
+      const [map, round] = await Promise.all([
+        page.locator('.location-picker-map').boundingBox(), circle(page).boundingBox(),
+      ]);
+      expect(round.x, `${width}px`).toBeGreaterThan(map.x);
+      expect(round.y, `${width}px`).toBeGreaterThan(map.y);
+      expect(round.x + round.width, `${width}px`).toBeLessThan(map.x + map.width);
+      expect(round.y + round.height, `${width}px`).toBeLessThan(map.y + map.height);
+      expect(round.width, `${width}px`).toBeGreaterThan(80);
+      // The map is light in both themes
+      await expect(circle(page)).toHaveCSS('stroke', 'rgb(35, 26, 32)');
+      await expect(circle(page)).toHaveCSS('fill', 'rgb(35, 26, 32)');
+
+      await page.mouse.click(map.x + map.width - 12, map.y + 20);
+      await expect(tooFar(page)).toHaveText(TOO_FAR);
+      for (const size of [100, 200]) {
+        await page.evaluate((value) => { document.documentElement.style.fontSize = `${value}%`; }, size);
+        await settle(page);
+        const more = await page.evaluate(() => {
+          const main = document.querySelector('main');
+          return main.scrollWidth - main.clientWidth;
+        });
+        expect(more, `${width}px and ${size}%`).toBe(0);
+        if (process.env.SHOTS) {
+          await picker(page).screenshot({ path: `${process.env.SHOTS}/${colorScheme}-${width}-${size}.png` });
+        }
+      }
+    }
+  });
+}
+
 test('somebody else sees no form, and one that cannot be loaded can be tried again', async ({ openAs }) => {
   const [page, owner] = await Promise.all([openNewcomer(openAs, 'Curious'), openNewcomer(openAs, 'Somebody else')]);
   const { slug } = await createCampaign(owner, TITLE, 'fundraising');

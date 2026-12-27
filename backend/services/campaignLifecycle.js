@@ -74,7 +74,7 @@ const readReviewedAt = (value) => {
 };
 
 const findCampaign = async (id) => {
-  const campaign = await Campaign.findById(id);
+  const campaign = await Campaign.findById(id).select('+originalLocation');
   if (!campaign) throw new AppError('No campaign found!', 404);
   return campaign;
 };
@@ -199,13 +199,22 @@ exports.moderate = async (action, id, userId, { reason, reviewedAt } = {}) => {
     );
   }
 
+  const changes = { status: to };
+  if (action === 'approve' && !campaign.originalLocation) {
+    // Its creator can only move it near this place, see campaignPlace.js. If
+    // they moved it a moment ago, somebody has to look at it again
+    const coordinates = [...campaign.location.coordinates];
+    changes.originalLocation = coordinates;
+    expected['location.coordinates'] = coordinates;
+  }
+
   const { updated, closed } = await mongoose.connection.transaction(
     async (session) => {
       if (goesLive) await requireActiveCreator(campaign.creator, done, session);
       return {
         updated: await updateIfUnchanged(
           { ...expected, status: campaign.status },
-          { status: to },
+          changes,
           { ...entry, from: campaign.status },
           session,
         ),

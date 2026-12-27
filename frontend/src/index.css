@@ -1145,6 +1145,14 @@ span.nearby-marker,
     z-index: 0;
 }
 
+/* The map is light in both themes, so its circle stays dark */
+.location-picker-circle {
+    stroke: #231A20;
+    stroke-width: 1.5;
+    fill: #231A20;
+    fill-opacity: 0.06;
+}
+
 .location-picker-hint {
     font-size: var(--text-metadata);
     color: var(--muted-foreground);

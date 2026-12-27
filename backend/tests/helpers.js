@@ -217,14 +217,23 @@ const campaignBody = (fields = {}) => {
   };
 };
 
-/** Create a campaign directly in the database, in any state. */
-const makeCampaign = (creator, fields = {}) =>
-  Campaign.create({
+/**
+ * Create a campaign directly in the database, in any state. One that was
+ * approved has its original place, like after a real approval.
+ */
+const makeCampaign = (creator, fields = {}) => {
+  const campaign = {
     ...campaignBody(fields),
     creator: creator.id,
     status: 'active',
     ...fields,
+  };
+  const isApproved = ['active', 'flagged', 'closed'].includes(campaign.status);
+  return Campaign.create({
+    ...(isApproved && { originalLocation: campaign.location.coordinates }),
+    ...campaign,
   });
+};
 
 /**
  * Send a request. `as` is a user from makeUser, or nothing when logged out.

@@ -20,6 +20,9 @@ const edit = (campaign, body, as = creator) =>
 const reload = (campaign) =>
   t.Campaign.findById(campaign._id).select('+moderationHistory +payoutDetails');
 
+/** Less than 10 km from where t.makeCampaign puts them, see moveLimit.test.js */
+const NEARBY = [79.07, 21.09];
+
 const KEY_CHANGES = {
   title: 'A completely different title',
   description: 'A completely different description. '.repeat(3),
@@ -97,25 +100,22 @@ describe('editing a live campaign', () => {
     const campaign = await t.makeCampaign(creator);
     const res = await edit(campaign, {
       payoutDetails: { method: 'upi', upiId: 'other@testbank' },
-      location: {
-        type: 'Point',
-        coordinates: [72.87, 19.07],
-        address: 'Mumbai',
-      },
+      location: { type: 'Point', coordinates: NEARBY, address: 'Wardha Road' },
     });
     assert.equal(res.status, 200);
     assert.doesNotMatch(res.text, /payoutDetails|testbank|moderationHistory/);
     const saved = await reload(campaign);
     assert.equal(saved.status, 'active');
     assert.equal(saved.payoutDetails.upiId, 'other@testbank');
-    assert.equal(saved.location.address, 'Mumbai');
+    assert.equal(saved.location.address, 'Wardha Road');
+    assert.deepEqual([...saved.location.coordinates], NEARBY);
   });
 
   test('moderators can see who changed the payout details or location', async () => {
     const campaign = await t.makeCampaign(creator);
     await edit(campaign, {
       payoutDetails: { method: 'upi', upiId: 'other@testbank' },
-      location: { coordinates: [72.87, 19.07], address: 'Mumbai' },
+      location: { coordinates: NEARBY, address: 'Wardha Road' },
     });
     const res = await t.request('GET', `/admin/campaigns/${campaign._id}`, {
       as: moderator,

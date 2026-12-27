@@ -282,6 +282,13 @@ const campaignSchema = new mongoose.Schema(
         ),
       },
     },
+    // Where it was at its first approval, as [longitude, latitude]. Only its
+    // creator and admins get it, see services/campaignPlace.js
+    originalLocation: {
+      type: [Number],
+      default: undefined,
+      select: false,
+    },
     isDeleted: {
       type: Boolean,
       default: false,

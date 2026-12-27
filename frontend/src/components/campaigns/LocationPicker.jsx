@@ -1,5 +1,5 @@
-import { useRef, useCallback, useEffect, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
+import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
+import { Circle, MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { AddressSearch } from '@/components/campaigns/AddressSearch';
@@ -24,6 +24,18 @@ L.Icon.Default.mergeOptions({
 const DEFAULT_CENTER = [20.5937, 78.9629]; // [lat, lng] — Leaflet order
 const DEFAULT_ZOOM = 5;
 const SELECTED_ZOOM = 15;
+
+/** GeoJSON [lng, lat] → Leaflet [lat, lng] */
+const toLatLng = ([lng, lat]) => [lat, lng];
+
+/** Where the map starts: with a limit so that its whole circle can be seen. */
+const getFirstView = (markerPosition, limit) =>
+  (limit
+    ? { bounds: L.latLng(toLatLng(limit.center)).toBounds(limit.km * 2000) }
+    : {
+      center: markerPosition || DEFAULT_CENTER,
+      zoom: markerPosition ? SELECTED_ZOOM : DEFAULT_ZOOM,
+    });
 
 /**
  * Inner component — handles map click events to reposition marker.
@@ -52,7 +64,8 @@ function SizeWatcher() {
 }
 
 /**
- * DraggableMarker — a marker the user can drag to fine-tune position.
+ * DraggableMarker — a marker the user can drag to fine-tune position. It is
+ * always at `position`, so it goes back when the new place isn't accepted.
  */
 function DraggableMarker({ position, onDragEnd }) {
   const markerRef = useRef(null);
@@ -62,11 +75,13 @@ function DraggableMarker({ position, onDragEnd }) {
       dragend() {
         const marker = markerRef.current;
         if (marker) {
-          onDragEnd(marker.getLatLng());
+          const place = marker.getLatLng();
+          marker.setLatLng(position);
+          onDragEnd(place);
         }
       },
     }),
-    [onDragEnd],
+    [onDragEnd, position],
   );
 
   return (
@@ -90,36 +105,55 @@ function DraggableMarker({ position, onDragEnd }) {
  *   value     — current location value: { type, coordinates: [lng, lat], address }
  *   onChange  — called with updated location object
  *   error     — error message to display
+ *   limit     — how far the campaign can be moved: { center: [lng, lat], km }.
+ *               The map shows it as a circle, and nothing outside is accepted.
+ *               Leave it out when any place is fine
  *
  * Outputs GeoJSON-style: coordinates are [longitude, latitude].
  * Leaflet uses [latitude, longitude] internally — this component handles the swap.
  */
-export function LocationPicker({ value, onChange, error }) {
+export function LocationPicker({ value, onChange, error, limit }) {
   const mapRef = useRef(null);
+  const [isTooFar, setIsTooFar] = useState(false);
+  // The address of the last place that was accepted. The field also has what
+  // somebody searches for, so it returns to this one when a result is too far
+  const [savedAddress, setSavedAddress] = useState(value?.address);
+  const [refusals, setRefusals] = useState(0);
 
-  // Convert GeoJSON [lng, lat] → Leaflet [lat, lng]
   const markerPosition =
-    value?.coordinates?.length === 2
-      ? [value.coordinates[1], value.coordinates[0]]
-      : null;
+    value?.coordinates?.length === 2 ? toLatLng(value.coordinates) : null;
 
   /**
-   * Update form state with new position.
+   * Update form state with new position, unless it is too far away.
    * Accepts Leaflet's {lat, lng} and converts to GeoJSON [lng, lat].
+   * Returns whether it was accepted.
    */
   const updatePosition = useCallback(
-    (latlng, address) => {
+    (latlng, found) => {
+      // Leaflet measures like the server does, see its campaignPlace.js
+      const isOutside = Boolean(limit) &&
+        L.latLng(toLatLng(limit.center)).distanceTo(latlng) > limit.km * 1000;
+      setIsTooFar(isOutside);
+      if (isOutside) return false;
+
+      const address = found || value?.address || '';
+      setSavedAddress(address);
       onChange({
         type: 'Point',
         coordinates: [latlng.lng, latlng.lat], // GeoJSON: [lng, lat]
-        address: address || value?.address || '',
+        address,
       });
+      return true;
     },
-    [onChange, value?.address],
+    [onChange, value?.address, limit],
   );
 
   const handleAddressSelect = ({ lat, lng, address }) => {
-    updatePosition({ lat, lng }, address);
+    if (!updatePosition({ lat, lng }, address)) {
+      handleTextChange(savedAddress);
+      setRefusals((count) => count + 1);
+      return;
+    }
 
     // Fly the map to the selected location
     if (mapRef.current) {
@@ -153,9 +187,11 @@ export function LocationPicker({ value, onChange, error }) {
   return (
     <div className="location-picker">
       <AddressSearch
+        // Starts again with the saved address after a result that was too far
+        key={refusals}
         id="location-search"
         label="Address"
-        initialText={value?.address}
+        initialText={savedAddress}
         fallback="You can click the map instead."
         invalid={error}
         describedBy={error ? 'location-error' : undefined}
@@ -167,8 +203,7 @@ export function LocationPicker({ value, onChange, error }) {
 
       <div className="location-picker-map-wrap">
         <MapContainer
-          center={markerPosition || DEFAULT_CENTER}
-          zoom={markerPosition ? SELECTED_ZOOM : DEFAULT_ZOOM}
+          {...getFirstView(markerPosition, limit)}
           className="location-picker-map"
           ref={mapRef}
         >
@@ -178,6 +213,14 @@ export function LocationPicker({ value, onChange, error }) {
           />
           <MapClickHandler onMapClick={handleMapClick} />
           <SizeWatcher />
+          {limit && (
+            <Circle
+              center={toLatLng(limit.center)}
+              radius={limit.km * 1000}
+              className="location-picker-circle"
+              interactive={false}
+            />
+          )}
           {markerPosition && (
             <DraggableMarker
               position={markerPosition}
@@ -185,9 +228,13 @@ export function LocationPicker({ value, onChange, error }) {
             />
           )}
         </MapContainer>
+        {isTooFar && (
+          <FieldError>Choose a place within {limit.km} km of the original location.</FieldError>
+        )}
         <p className="location-picker-hint">
           Click the map or drag the marker to fine-tune the location. The
           address is saved exactly as it is written above.
+          {limit && ` You can move it up to ${limit.km} km from the original location.`}
         </p>
       </div>
     </div>

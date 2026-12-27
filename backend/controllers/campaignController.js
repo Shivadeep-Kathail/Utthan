@@ -6,6 +6,7 @@ const filterObject = require('../utils/filterObj');
 const { canSee, findVisible, notFound } = require('../services/campaignAccess');
 const lifecycle = require('../services/campaignLifecycle');
 const nearby = require('../services/nearbyCampaigns');
+const { checkMove, describeLimit } = require('../services/campaignPlace');
 const { listItems } = require('../services/campaignProgress');
 const { countOpen } = require('../services/goodsPledges');
 const { DRIVE, asksFor, whereType } = require('../utils/needs');
@@ -71,6 +72,7 @@ const TYPE_FIELDS = {
 const PRIVATE_FIELDS = [
   'payoutDetails',
   'moderationHistory',
+  'originalLocation',
   'isDeleted',
   'deletedAt',
   'deletedBy',
@@ -153,10 +155,17 @@ exports.getCampaign = async (req, res, next) => {
   const campaign = await Campaign.findOne({
     slug: req.params.slug,
     isDeleted: false,
-  }).populate('creator', 'name');
+  })
+    .select('+originalLocation')
+    .populate('creator', 'name');
   if (!campaign || !canSee(campaign, req.user)) return next(notFound());
 
   const result = toPublicCampaign(campaign);
+  const mayEdit =
+    req.user?.role === 'admin' ||
+    // The creator is missing when their account was erased
+    (req.user && campaign.creator?._id.equals(req.user._id));
+  if (mayEdit) Object.assign(result, describeLimit(campaign));
   if (asksFor(campaign, 'goods')) {
     result.items = await listItems(campaign);
   }
@@ -318,7 +327,7 @@ const isSamePayout = async (campaign, value) => {
 
 exports.updateCampaign = async (req, res, next) => {
   const campaign = await findVisible(req.params.slug, req.user, {
-    select: '+moderationHistory',
+    select: '+moderationHistory +originalLocation',
   });
 
   const isCreator = campaign.creator.equals(req.user.id);
@@ -354,6 +363,7 @@ exports.updateCampaign = async (req, res, next) => {
     (field) => !isUnchanged(campaign, field, filteredBody[field]),
   );
   const { status } = campaign;
+  const originalLocation = campaign.toObject().originalLocation ?? null;
 
   if (
     isCreator &&
@@ -368,7 +378,10 @@ exports.updateCampaign = async (req, res, next) => {
     );
   }
 
+  const placeBefore = [...campaign.location.coordinates];
   changed.forEach((field) => campaign.set(field, filteredBody[field]));
+  const hasNewLocation = changed.includes('location');
+  if (hasNewLocation) await checkMove(campaign, placeBefore, isCreator);
 
   let action = null;
   if (isCreator && status === 'rejected') {
@@ -396,8 +409,14 @@ exports.updateCampaign = async (req, res, next) => {
   }
 
   // Save only if nobody moderated the campaign in the meantime. Otherwise an
-  // edit could slip into a campaign that was approved a moment ago.
-  campaign.$where = { status, isDeleted: false };
+  // edit could slip into a campaign that was approved a moment ago. An admin
+  // may also have moved it, and then the distance was measured from the old
+  // place.
+  campaign.$where = {
+    status,
+    isDeleted: false,
+    ...(hasNewLocation && { originalLocation }),
+  };
   try {
     await campaign.save();
   } catch (err) {
@@ -413,7 +432,10 @@ exports.updateCampaign = async (req, res, next) => {
   res.status(200).json({
     status: 'success',
     data: {
-      campaign: toCreatorCampaign(campaign),
+      campaign: {
+        ...toCreatorCampaign(campaign),
+        ...describeLimit(campaign),
+      },
     },
   });
 };

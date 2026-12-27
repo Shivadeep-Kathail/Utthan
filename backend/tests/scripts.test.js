@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const mongoose = require('mongoose');
 const t = require('./helpers');
 const GoodsDonation = require('../models/GoodsDonationModel');
 const Notification = require('../models/notificationModel');
@@ -21,6 +22,7 @@ const cleanImages = require('../scripts/cleanImages');
 const demo = require('../scripts/demoCampaigns');
 const demoData = require('../scripts/demoData');
 const reconcile = require('../scripts/reconcile');
+const setOriginalLocations = require('../scripts/setOriginalLocations');
 
 before(() => t.start());
 after(t.stop);
@@ -210,6 +212,218 @@ describe('cleanImages.js', () => {
     const { code, output } = await run('cleanImages.js', '--delete');
     assert.equal(code, 1);
     assert.match(output, /Usage: .*--fix/);
+  });
+});
+
+describe('setOriginalLocations.js', () => {
+  const HISTORY_SINCE = new Date('2026-12-25T00:00:00+05:30');
+  const HERE = t.campaignBody().location.coordinates;
+  const MUMBAI = [72.8777, 19.076];
+  const PERSON = new mongoose.Types.ObjectId();
+  let creator, moderator, admin;
+
+  before(async () => {
+    [creator, moderator, admin] = await Promise.all([
+      t.makeUser(),
+      t.makeUser('moderator'),
+      t.makeUser('admin'),
+    ]);
+  });
+  beforeEach(() => t.Campaign.collection.deleteMany({}));
+
+  /** One the way it looked before its original place was kept. */
+  const makeOld = async (status, history = [], fields = {}) => {
+    const campaign = await t.makeCampaign(creator, { status });
+    await t.Campaign.collection.updateOne(
+      { _id: campaign._id },
+      {
+        $set: {
+          createdAt: new Date(HISTORY_SINCE.getTime() + 1000),
+          moderationHistory: history,
+          ...fields,
+        },
+        $unset: { originalLocation: '' },
+      },
+    );
+    return campaign;
+  };
+  const entry = (action, from, to, changed) => ({
+    action,
+    from,
+    to,
+    changed,
+    by: PERSON,
+    at: new Date('2026-12-26T10:00:00Z'),
+  });
+  const read = ({ _id }) => t.Campaign.collection.findOne({ _id });
+  const names = (rows) => rows.map(({ campaign }) => campaign).sort();
+  const slugs = (campaigns) => campaigns.map(({ slug }) => slug).sort();
+
+  const APPROVED = entry('approve', 'pending', 'active');
+  const EDITED = entry('edit', 'active', 'pending', ['title']);
+
+  test('takes the place of campaigns that were approved, and only with --fix', async () => {
+    const approved = [
+      await makeOld('active', [APPROVED]),
+      await makeOld('flagged', [APPROVED, entry('flag', 'active', 'flagged')]),
+      await makeOld('closed'),
+      await makeOld('pending', [APPROVED, EDITED]),
+      await makeOld('rejected', [
+        APPROVED,
+        EDITED,
+        entry('reject', 'pending', 'rejected'),
+      ]),
+    ];
+    const others = [
+      await makeOld('pending'),
+      await makeOld('rejected', [entry('reject', 'pending', 'rejected')]),
+    ];
+    const all = [...approved, ...others];
+    const old = await Promise.all(all.map(read));
+
+    const report = await setOriginalLocations();
+    assert.deepEqual(names(report.unmoved), slugs(approved));
+    assert.deepEqual([report.moved, report.unknown], [[], []]);
+    assert.deepEqual(await Promise.all(all.map(read)), old);
+
+    assert.deepEqual(await setOriginalLocations({ fix: true }), report);
+    // Nothing else changes, also not the time of the last change
+    const expected = old.map((campaign, i) =>
+      i < approved.length ? { ...campaign, originalLocation: HERE } : campaign,
+    );
+    assert.deepEqual(await Promise.all(all.map(read)), expected);
+
+    const again = { unmoved: [], moved: [], unknown: [] };
+    assert.deepEqual(await setOriginalLocations({ fix: true }), again);
+  });
+
+  test('keeps an original place that is already there', async () => {
+    const campaign = await t.makeCampaign(creator, {
+      originalLocation: MUMBAI,
+    });
+    await setOriginalLocations({ fix: true });
+    assert.deepEqual((await read(campaign)).originalLocation, MUMBAI);
+  });
+
+  test('a deleted campaign has the limit after it is restored', async () => {
+    const isDeleted = { isDeleted: true };
+    const live = await makeOld('active', [APPROVED], isDeleted);
+    const waiting = await makeOld('pending', [APPROVED, EDITED], isDeleted);
+    const { unmoved } = await setOriginalLocations({ fix: true });
+    assert.deepEqual(unmoved.map(({ status }) => status).sort(), [
+      'deleted, was active',
+      'deleted, was pending',
+    ]);
+
+    for (const campaign of [live, waiting]) {
+      const path = `/admin/campaigns/${campaign._id}/restore`;
+      const restored = await t.request('PATCH', path, { as: admin });
+      assert.equal(restored.status, 200, restored.text);
+      const move = (coordinates) =>
+        t.request('PATCH', `/campaign/${campaign.slug}`, {
+          as: creator,
+          body: { location: { coordinates, address: 'Somewhere else' } },
+        });
+      const far = await move(MUMBAI);
+      assert.equal(far.status, 422, far.text);
+      assert.equal((await move([79.07, 21.09])).status, 200);
+    }
+  });
+
+  test('finds one that was restored before the script ran', async () => {
+    const campaign = await makeOld('pending', [
+      APPROVED,
+      entry('delete', 'active', 'deleted'),
+      entry('restore', 'deleted', 'pending'),
+    ]);
+    const { unmoved } = await setOriginalLocations();
+    assert.deepEqual(names(unmoved), [campaign.slug]);
+    assert.equal(unmoved[0]['moves not recorded'], 'while waiting again');
+  });
+
+  test('lists those separately whose place was changed', async () => {
+    const still = await makeOld('active', [
+      APPROVED,
+      entry('edit', 'active', 'active', ['payoutDetails']),
+    ]);
+    const moved = await makeOld('active', [
+      APPROVED,
+      entry('edit', 'active', 'active', ['title', 'location']),
+    ]);
+    const again = await makeOld('pending', [
+      APPROVED,
+      EDITED,
+      entry('reject', 'pending', 'rejected'),
+      entry('resubmit', 'rejected', 'pending', ['location']),
+    ]);
+    // The first entries of the history don't say what was changed
+    const maybe = await makeOld('active', [
+      APPROVED,
+      entry('edit', 'active', 'active'),
+    ]);
+
+    for (const fix of [false, true]) {
+      const report = await setOriginalLocations({ fix });
+      assert.deepEqual(names(report.unmoved), [still.slug]);
+      const days = report.moved.map((row) => [row.campaign, row.moved]);
+      assert.deepEqual(Object.fromEntries(days), {
+        [moved.slug]: '2026-12-26',
+        [again.slug]: '2026-12-26',
+        [maybe.slug]: '2026-12-26 (maybe)',
+      });
+    }
+    for (const campaign of [still, moved, again, maybe]) {
+      assert.deepEqual((await read(campaign)).originalLocation, HERE);
+    }
+  });
+
+  test('leaves those alone that nobody can tell about, and they get it at the next approval', async () => {
+    const createdAt = new Date(HISTORY_SINCE.getTime() - 1000);
+    const waiting = await makeOld('pending', [], { createdAt });
+    const live = await makeOld('active', [], { createdAt });
+
+    const report = await setOriginalLocations({ fix: true });
+    assert.deepEqual(names(report.unknown), [waiting.slug]);
+    assert.deepEqual(names(report.unmoved), [live.slug]);
+    assert.equal(report.unmoved[0]['moves not recorded'], 'before 25 Dec 2026');
+    assert.equal((await read(waiting)).originalLocation, undefined);
+
+    const path = `/admin/campaigns/${waiting._id}/approve`;
+    const approved = await t.request('PATCH', path, { as: moderator });
+    assert.equal(approved.status, 200, approved.text);
+    assert.deepEqual((await read(waiting)).originalLocation, HERE);
+  });
+
+  test('explains itself with a wrong argument', async () => {
+    for (const args of [['--delete'], ['--fix', 'more']]) {
+      const { code, output } = await run('setOriginalLocations.js', ...args);
+      assert.equal(code, 1);
+      assert.match(output, /Usage: .*--fix/);
+    }
+  });
+
+  test('prints the lists in a terminal', async () => {
+    const moved = await makeOld('active', [
+      APPROVED,
+      entry('edit', 'active', 'active', ['location']),
+    ]);
+    const DATABASE = `mongodb://127.0.0.1:${process.env.TEST_DB_PORT}/${t.Campaign.db.name}?directConnection=true`;
+    const report = (...args) =>
+      runWith({ DATABASE }, 'setOriginalLocations.js', ...args);
+
+    const { code, output } = await report();
+    assert.equal(code, 0, output);
+    assert.match(output, /CHECK THESE/);
+    assert.ok(output.includes(moved.slug));
+    assert.match(output, /1 campaign\(s\) need .* Nothing was changed/);
+    assert.equal((await read(moved)).originalLocation, undefined);
+
+    assert.match(
+      (await report('--fix')).output,
+      /Saved the place of 1 campaign/,
+    );
+    assert.deepEqual((await read(moved)).originalLocation, HERE);
+    assert.match((await report()).output, /No campaign needs/);
   });
 });
 

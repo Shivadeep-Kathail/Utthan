@@ -100,6 +100,12 @@ function EditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
       isPayoutUnknown={isPayoutUnknown}
     />
   );
+  // The server says so only after the first approval. Admins can move the
+  // campaigns of others anywhere
+  const { originalLocation, maxMoveKm } = campaign;
+  const moveLimit = isOrganiser && originalLocation
+    ? { center: originalLocation, km: maxMoveKm }
+    : undefined;
   const note = isOrganiser ? SAVE_NOTES[campaign.status] : SAVED_AT_ONCE;
   const end = (problems.length > 0 || note) && (
     <div className="space-y-4 pb-3">
@@ -125,7 +131,9 @@ function EditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
                 {asksFor(campaign, 'money') && payout}
               </div>
             </Section>
-            <Section title="Place and photos"><PlaceFields form={form} photos={photos} /></Section>
+            <Section title="Place and photos">
+              <PlaceFields form={form} photos={photos} moveLimit={moveLimit} />
+            </Section>
             {end && (
               <div className={cn(COLUMNS, 'border-t border-border pt-8')}>
                 <div className="min-w-0 min-[60rem]:col-start-2">{end}</div>

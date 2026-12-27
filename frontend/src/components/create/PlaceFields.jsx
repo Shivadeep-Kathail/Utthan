@@ -12,8 +12,11 @@ const LocationPicker = lazy(async () => {
 
 const FILES = 'JPEG, PNG, WebP or GIF, up to 5 MB';
 
-/** Where it is, and what it looks like. `photos` is from usePhotos. */
-function PlaceFields({ form, photos }) {
+/**
+ * Where it is, and what it looks like. `photos` is from usePhotos, and
+ * `moveLimit` is how far an approved campaign can be moved, see LocationPicker.
+ */
+function PlaceFields({ form, photos, moveLimit }) {
   const { control, formState: { errors } } = form;
 
   return (
@@ -28,6 +31,7 @@ function PlaceFields({ form, photos }) {
             <LocationPicker
               value={field.value}
               onChange={field.onChange}
+              limit={moveLimit}
               error={
                 errors.location?.address?.message ||
                 errors.location?.coordinates?.message ||
