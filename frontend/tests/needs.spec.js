@@ -1,6 +1,6 @@
 import {
   API, createCampaign, donate, expect, fillNewCampaign, fillPledge, itemRow, moderate,
-  openCreator, openNewcomer, pledgeRice, quantityOf, test, typeButton,
+  openCreator, openNewcomer, pledgeRice, quantityOf, sendCampaign, test, typeButton,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -31,37 +31,36 @@ async function openDrive(openAs, title, fields = EVERYTHING) {
 test('a creator makes a drive, and a moderator approves it', async ({ openAs }) => {
   const title = 'Relief camp by the river';
   const page = await openNewcomer(openAs, 'Camp leader');
-  await fillNewCampaign(page, title);
-  await page.getByLabel('Campaign Type').click();
-  await page.getByRole('option', { name: 'Community Drive' }).click();
-
-  // Only what is ticked has fields
   const needs = page.getByRole('group', { name: 'What do you need?' });
-  const amount = page.getByLabel('Amount Needed');
-  await expect(amount).toBeHidden();
-  await expect(page.getByLabel('UPI ID')).toBeHidden();
-  await needs.getByLabel('Goods').check();
-  await expect(page.getByLabel('Item Name')).toBeVisible();
-  await page.getByLabel('Item Name').fill('Rice');
-  await page.getByLabel('Qty Needed').fill('10');
+  await fillNewCampaign(page, title, {
+    fillNeeds: async () => {
+      // Only what is ticked has fields
+      const amount = page.getByLabel('How much do you need?');
+      await expect(amount).toBeHidden();
+      await expect(page.getByLabel('UPI ID')).toBeHidden();
 
-  // One is not enough, and the message goes away with the second
-  await page.getByRole('button', { name: 'Create Campaign' }).click();
-  await expect(needs.getByRole('alert')).toContainText('Choose at least two');
-  await needs.getByLabel('Volunteers').check();
-  await expect(needs.getByRole('alert')).toHaveCount(0);
-  await page.getByLabel('Participant Goal').fill('20');
+      // None is not enough, and the message goes away with the first
+      await page.getByRole('button', { name: 'Next' }).click();
+      await expect(needs.getByRole('alert')).toContainText('Choose at least one');
+      await needs.getByLabel('Goods').check();
+      await expect(needs.getByRole('alert')).toHaveCount(0);
+      await page.getByLabel('Item', { exact: true }).fill('Rice');
+      await page.getByLabel('Quantity', { exact: true }).fill('10');
+      await needs.getByLabel('Volunteers').check();
+      await page.getByLabel('Number of people', { exact: true }).fill('20');
 
-  // What was typed for something that isn't needed after all is left out
-  await needs.getByLabel('Money').check();
-  await amount.fill('5000');
-  await needs.getByLabel('Money').uncheck();
-  await expect(amount).toBeHidden();
+      // What was typed for something that isn't needed after all is left out
+      await needs.getByLabel('Money').check();
+      await amount.fill('5000');
+      await needs.getByLabel('Money').uncheck();
+      await expect(amount).toBeHidden();
+    },
+  });
   let sent;
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url() === `${API}/campaign`) sent = request.postDataJSON();
   });
-  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await sendCampaign(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
   expect(sent).toMatchObject({ type: DRIVE, participantGoal: 20 });
   for (const field of ['needs', 'amountNeeded', 'payoutDetails']) expect(sent).not.toHaveProperty(field);

@@ -47,7 +47,7 @@ function EditCampaignPage() {
 /**
  * EditCampaign — edit an existing campaign.
  *
- * Uses the shared CampaignForm component in "edit" mode.
+ * Uses CampaignForm.
  * Fetches the campaign data by slug, pre-fills the form,
  * and submits changes via PATCH /api/campaign/:slug.
  *
@@ -211,7 +211,6 @@ function EditCampaign({ slug }) {
       )}
 
       <CampaignForm
-        mode="edit"
         initialData={campaign}
         onSubmit={handleSubmit}
         isSubmitting={isSubmitting}

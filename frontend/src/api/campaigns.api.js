@@ -214,13 +214,14 @@ export function getPayoutDetails(slug) {
  * Returns: { status, data: { url: '/uploads/...' } }. Show it with getImageUrl().
  * Errors: 400 (not an image, too large)
  */
-export function uploadImage(file) {
+export function uploadImage(file, options) {
   const formData = new FormData();
   formData.append('image', file);
 
   return axiosClient
     .post('/upload', formData, {
       headers: { 'Content-Type': undefined },
+      ...options,
     })
     .then((res) => res.data);
 }

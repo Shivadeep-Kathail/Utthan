@@ -1,5 +1,5 @@
 import {
-  API, expect, fillNewCampaign, moderate, openCreator, openNewcomer, test,
+  API, expect, fillStory, finishSteps, moderate, openCreator, openNewcomer, sendCampaign, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -21,7 +21,7 @@ test('the AI suggests a category and tags, and the creator chooses', async ({ op
   await suggestButton(page).click();
   const tooEarly = page.getByText(/Write a title of at least 10 characters/);
   await expect(tooEarly).toBeVisible();
-  await fillNewCampaign(page, 'Clean the river on Sunday');
+  await fillStory(page, 'Clean the river on Sunday');
   await expect(tooEarly).toHaveCount(0);
 
   let sent;
@@ -53,7 +53,8 @@ test('the AI suggests a category and tags, and the creator chooses', async ({ op
 
   // Still in the field when the form is sent, and saved all the same
   await tagField(page).fill('Nag River');
-  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await finishSteps(page);
+  await sendCampaign(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Clean the river on Sunday');
   await expect(page.getByRole('list', { name: 'Tags' }).getByRole('listitem'))
     .toHaveText(['#river-clean-up', '#nag-river']);
@@ -77,7 +78,7 @@ test('the AI suggests a category and tags, and the creator chooses', async ({ op
 test('an empty category is filled in by the AI, a chosen one is not', async ({ openAs }) => {
   const page = await openNewcomer(openAs, 'Undecided');
   await page.goto('/create-campaign');
-  await page.getByLabel('Campaign Title').fill('Clean the river on Sunday');
+  await page.getByLabel('Title').fill('Clean the river on Sunday');
   await page.getByLabel('Description').fill('We meet every Sunday to pick up plastic. '.repeat(2));
   const category = categoryField(page);
   const filledIn = page.getByText('We set the category to Environment.');
@@ -120,10 +121,9 @@ test('an empty category is filled in by the AI, a chosen one is not', async ({ o
   answer = undefined;
   await suggestButton(page).click();
   await isAsked();
-  await page.getByRole('button', { name: 'Create Campaign' }).click();
-  // At the field, and in the list next to the button
+  await page.getByRole('button', { name: 'Next' }).click();
   const missing = page.getByText('Please select a category');
-  await expect(missing).toHaveCount(2);
+  await expect(missing).toBeVisible();
   answer();
   await expect(category).toContainText('Environment');
   await expect(missing).toHaveCount(0);
@@ -156,7 +156,7 @@ test('the form works without the AI', async ({ openAs }) => {
     await page.unrouteAll();
   }
 
-  await fillNewCampaign(page, 'Benches for the park');
+  await fillStory(page, 'Benches for the park');
   const message = 'Suggestions are not available right now.';
   await answer('suggest-tags', 503, { status: 'error', message });
   await suggestButton(page).click();
@@ -179,14 +179,15 @@ test('the form works without the AI', async ({ openAs }) => {
   await suggestButton(page).click();
   await expect(page.getByText('Unable to connect')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await finishSteps(page);
+  await sendCampaign(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Benches for the park');
   await expect(page.getByRole('list', { name: 'Tags' })).toHaveCount(0);
 });
 
 test('a slow suggestion is asked for only once', async ({ openAs }) => {
   const page = await openNewcomer(openAs, 'In a hurry');
-  await fillNewCampaign(page, 'Lights for the playground');
+  await fillStory(page, 'Lights for the playground');
   let asked = 0;
   let answer;
   const waiting = new Promise((resolve) => { answer = resolve; });
@@ -204,7 +205,7 @@ test('a slow suggestion is asked for only once', async ({ openAs }) => {
 
 test('typing, pasting and removing tags', async ({ openAs }) => {
   const page = await openNewcomer(openAs, 'Tag writer');
-  await fillNewCampaign(page, 'Shoes for the running club');
+  await fillStory(page, 'Shoes for the running club');
   const field = tagField(page);
   const problem = page.getByText(/Each tag needs 2 to 30 letters/);
 
@@ -237,9 +238,9 @@ test('typing, pasting and removing tags', async ({ openAs }) => {
   // Text that is no tag stops the form, instead of getting lost
   await page.getByRole('button', { name: 'Remove tag ink' }).click();
   await field.fill('2026');
-  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
   await expect(problem.first()).toBeVisible();
-  await expect(page).toHaveURL('/create-campaign');
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText('Your story');
   await field.fill('');
   await expect(problem).toHaveCount(0);
 
@@ -247,7 +248,8 @@ test('typing, pasting and removing tags', async ({ openAs }) => {
   await page.getByRole('button', { name: 'Remove tag paper' }).press('Enter');
   await expect(field).toBeFocused();
   await expect(addedTags(page)).toHaveText(['#school-books', '#किताबें', '#pens']);
-  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await finishSteps(page);
+  await sendCampaign(page);
   await expect(page.getByRole('list', { name: 'Tags' }).getByRole('listitem'))
     .toHaveText(['#school-books', '#किताबें', '#pens']);
 });

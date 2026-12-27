@@ -1,6 +1,7 @@
 import {
-  accountButton, API, chooseInAccount, chooseInMenu, createCampaign, expect, fillNewCampaign,
-  fillPledge, logIn, moderate, openCampaign, openCreator, PASSWORD, PHOTO, test,
+  accountButton, API, chooseInAccount, chooseInMenu, createCampaign, expect, fillMoney,
+  fillNewCampaign, fillPledge, fillStory, goNext, logIn, moderate, openCampaign, openCreator,
+  PASSWORD, PHOTO, sendCampaign, test,
 } from './helpers.js';
 
 test('sign up, log out and log in', async ({ openAs }) => {
@@ -32,14 +33,13 @@ test('create a campaign and approve it', async ({ openAs }) => {
     ['creator', 'moderator', undefined].map(openAs),
   );
 
-  await fillNewCampaign(
-    creator,
-    title,
-    `First paragraph.\n\nSecond paragraph. ${'More about it. '.repeat(4)}`,
-  );
-  await creator.getByLabel('Add gallery photos').setInputFiles([PHOTO, PHOTO]);
-  await expect(creator.getByAltText('Gallery photo 2')).toBeVisible();
-  await creator.getByRole('button', { name: 'Create Campaign' }).click();
+  await fillNewCampaign(creator, title, {
+    description: `First paragraph.\n\nSecond paragraph. ${'More about it. '.repeat(4)}`,
+  });
+  await creator.getByRole('button', { name: 'Change place and photos' }).click();
+  await creator.locator('#campaign-photos').setInputFiles([PHOTO, PHOTO]);
+  await creator.getByRole('button', { name: 'Back to check' }).click();
+  await sendCampaign(creator);
   await expect(creator.getByRole('heading', { level: 1 })).toHaveText(title);
   const address = new URL(creator.url()).pathname;
 
@@ -71,27 +71,26 @@ test('place a campaign on the map when the address search is down', async ({ ope
     return route.abort();
   });
 
-  await page.goto('/create-campaign');
-  await page.getByLabel('Campaign Title').fill('A well for the village');
-  await page.getByLabel('Description').fill('More about it. '.repeat(5));
-  await page.getByLabel('Category').click();
-  await page.getByRole('option', { name: 'Community Development' }).click();
-  await page.getByLabel('Amount Needed').fill('500');
-  await page.getByLabel('UPI ID').fill('creator@testbank');
-  await page.getByLabel('Cover Image').setInputFiles(PHOTO);
-  await expect(page.getByAltText('Campaign cover preview')).toBeVisible();
+  await fillStory(page, 'A well for the village');
+  await goNext(page, 'What you need');
+  await fillMoney(page);
+  await goNext(page, 'Place and photos');
+  await page.locator('#campaign-cover').setInputFiles(PHOTO);
 
-  const address = page.getByLabel('Campaign Location');
+  const address = page.getByLabel('Address');
   await address.fill('Near the old temple, Wardha');
   await address.press('Enter');
   await expect(page.getByText('You can click the map instead.')).toBeVisible();
   await page.locator('.location-picker-map').click();
-  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await goNext(page, 'Check and send');
+  await page.getByRole('button', { name: 'Send for review' }).click();
   await expect.poll(() => sent?.location.address).toBe('Near the old temple, Wardha');
 
   // What is typed after that counts too
+  await page.getByRole('button', { name: 'Change place and photos' }).click();
   await address.fill('Behind the old temple, Wardha');
-  await page.getByRole('button', { name: 'Create Campaign' }).click();
+  await page.getByRole('button', { name: 'Back to check' }).click();
+  await page.getByRole('button', { name: 'Send for review' }).click();
   await expect.poll(() => sent.location.address).toBe('Behind the old temple, Wardha');
   expect(sent.location.coordinates).toHaveLength(2);
 });

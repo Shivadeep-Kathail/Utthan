@@ -50,7 +50,7 @@ export function GalleryUpload({ value, onChange, onUploadingChange }) {
     setUploading(true);
     // Photos can't be removed while this runs, so `value` stays correct
     const results = await Promise.allSettled(
-      files.slice(0, room).map(uploadImage),
+      files.slice(0, room).map((file) => uploadImage(file)),
     );
     setUploading(false);
 

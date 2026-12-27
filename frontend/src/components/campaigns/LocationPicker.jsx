@@ -1,5 +1,5 @@
-import { useRef, useCallback, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
+import { useRef, useCallback, useEffect, useMemo } from 'react';
+import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { AddressSearch } from '@/components/campaigns/AddressSearch';
@@ -34,6 +34,20 @@ function MapClickHandler({ onMapClick }) {
       onMapClick(e.latlng);
     },
   });
+  return null;
+}
+
+/**
+ * The map only notices when the window changes. In a step that is hidden it has
+ * no size, and needs to hear when it is shown again.
+ */
+function SizeWatcher() {
+  const map = useMap();
+  useEffect(() => {
+    const observer = new ResizeObserver(() => map.invalidateSize(false));
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
   return null;
 }
 
@@ -73,6 +87,7 @@ function DraggableMarker({ position, onDragEnd }) {
  * map.
  *
  * Props:
+ *   label     — of the address field
  *   value     — current location value: { type, coordinates: [lng, lat], address }
  *   onChange  — called with updated location object
  *   error     — error message to display
@@ -80,7 +95,7 @@ function DraggableMarker({ position, onDragEnd }) {
  * Outputs GeoJSON-style: coordinates are [longitude, latitude].
  * Leaflet uses [latitude, longitude] internally — this component handles the swap.
  */
-export function LocationPicker({ value, onChange, error }) {
+export function LocationPicker({ label = 'Campaign Location', value, onChange, error }) {
   const mapRef = useRef(null);
 
   // Convert GeoJSON [lng, lat] → Leaflet [lat, lng]
@@ -140,7 +155,7 @@ export function LocationPicker({ value, onChange, error }) {
     <div className="location-picker">
       <AddressSearch
         id="location-search"
-        label="Campaign Location"
+        label={label}
         initialText={value?.address}
         fallback="You can click the map instead."
         invalid={error}
@@ -162,6 +177,7 @@ export function LocationPicker({ value, onChange, error }) {
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           <MapClickHandler onMapClick={handleMapClick} />
+          <SizeWatcher />
           {markerPosition && (
             <DraggableMarker
               position={markerPosition}

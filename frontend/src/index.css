@@ -1053,6 +1053,25 @@ span.nearby-marker,
     color: var(--muted-foreground);
 }
 
+/* The parts that the steps share with the edit page, until that has the new
+   look too (Phase 5B) */
+.campaign-step .form-label {
+    font-size: var(--text-muted);
+}
+
+.campaign-step .form-label > svg {
+    display: none;
+}
+
+.campaign-step .location-picker-hint {
+    font-style: normal;
+}
+
+/* What is wrong with the address is right below it, and not below the map */
+.campaign-step .location-picker-map-wrap {
+    order: 1;
+}
+
 /* Tags, in the form and on the campaign page */
 .tag-list {
     display: flex;
@@ -1254,11 +1273,6 @@ span.nearby-marker,
     .create-campaign-item-name {
         flex: 2 1 0;
     }
-}
-
-.create-campaign-item-remove {
-    margin-bottom: 0.125rem;
-    flex-shrink: 0;
 }
 
 /* Footer */

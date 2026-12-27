@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import * as authApi from '@/api/auth.api';
 import { onAuthError } from '@/api/axiosClient';
+import { mayLogOut } from '@/utils/logoutQuestion';
 
 const AuthContext = createContext(null);
 
@@ -120,13 +121,14 @@ function AuthProvider({ children }) {
   const clearSession = useCallback(async () => {
     // Leave the page first. Otherwise a protected page redirects to /login and
     // remembers itself as the place to return to for whoever logs in next.
-    await navigate('/', { replace: true, flushSync: true });
+    await navigate('/', { replace: true, flushSync: true, state: { isLoggedOut: true } });
     setUser(null);
     setSessionError(null);
     setSessionEnded(false);
   }, [navigate]);
 
   const logoutAction = useCallback(async () => {
+    if (!(await mayLogOut())) return;
     await authApi.logout();
     await clearSession();
   }, [clearSession]);

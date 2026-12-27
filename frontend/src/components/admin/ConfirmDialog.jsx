@@ -19,7 +19,8 @@ const REASON_MAX = 500;
 /**
  * Asks before something that can't be undone easily, like most admin actions.
  *
- * - subject:       what the action applies to, as { label, name }
+ * - subject:       what the action applies to, as { label, name }. Leave it out
+ *                  when that is clear
  * - children:      extra fields; use `disabled` while they are incomplete
  * - look:          'default', 'strong' for something serious, 'destructive' only
  *                  for deleting something for good
@@ -86,10 +87,12 @@ function Question({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
 
-      <div className="rounded-md bg-muted px-3 py-2 text-sm break-words">
-        <span className="text-muted-foreground">{subject.label}: </span>
-        <span className="font-medium text-foreground">{subject.name}</span>
-      </div>
+      {subject && (
+        <div className="rounded-md bg-muted px-3 py-2 text-sm break-words">
+          <span className="text-muted-foreground">{subject.label}: </span>
+          <span className="font-medium text-foreground">{subject.name}</span>
+        </div>
+      )}
 
       {children}
 

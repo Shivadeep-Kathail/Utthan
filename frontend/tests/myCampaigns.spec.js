@@ -127,5 +127,5 @@ test('a slow save never takes people away from the next page', async ({ openAs }
   await leaveWhileSaving('PATCH', /save/i, 'Campaign updated successfully!');
 
   await fillNewCampaign(page, 'Lanterns for the station');
-  await leaveWhileSaving('POST', 'Create Campaign', /under review/);
+  await leaveWhileSaving('POST', 'Send for review', /under review/);
 });

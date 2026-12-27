@@ -1,6 +1,6 @@
 import {
-  API, expect, fillNewCampaign, fillPledge, itemRow, moderate, openCreator, openNewcomer,
-  quantityOf, test,
+  API, expect, fillNewCampaign, fillPledge, itemRow, moderate, needBox, openCreator,
+  openNewcomer, quantityOf, sendCampaign, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -9,20 +9,23 @@ import {
 test('a creator chooses units, and everyone sees them', async ({ openAs }) => {
   const title = 'Food for the relief camp';
   const creator = await openNewcomer(openAs, 'Relief cook');
-  await fillNewCampaign(creator, title);
-  await creator.getByLabel('Campaign Type').click();
-  await creator.getByRole('option', { name: 'Goods Donation' }).click();
-
-  await creator.getByLabel('Item Name').fill('Rice');
-  await creator.getByLabel('Qty Needed').fill('10');
   const unit = creator.getByRole('combobox', { name: 'Unit' });
-  await expect(unit).toContainText('pieces');
-  await unit.click();
-  await creator.getByRole('option', { name: 'kg' }).click();
-  await creator.getByRole('button', { name: 'Add Item' }).click();
-  await creator.getByLabel('Item Name').nth(1).fill('Blankets');
-  await creator.getByLabel('Qty Needed').nth(1).fill('5');
-  await creator.getByRole('button', { name: 'Create Campaign' }).click();
+  await fillNewCampaign(creator, title, {
+    fillNeeds: async () => {
+      await needBox(creator, 'Goods').check();
+      const item = creator.getByLabel('Item', { exact: true });
+      const quantity = creator.getByLabel(/^Quantity/);
+      await item.fill('Rice');
+      await quantity.fill('10');
+      await expect(unit).toContainText('pieces');
+      await unit.click();
+      await creator.getByRole('option', { name: 'kg' }).click();
+      await creator.getByRole('button', { name: 'Add another item' }).click();
+      await item.nth(1).fill('Blankets');
+      await quantity.nth(1).fill('5');
+    },
+  });
+  await sendCampaign(creator);
   await expect(creator.getByRole('heading', { level: 1 })).toHaveText(title);
   await expect(itemRow(creator, 'Rice')).toContainText('0 of 10 kg received');
   await expect(itemRow(creator, 'Blankets')).toContainText('0 of 5 received');

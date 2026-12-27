@@ -180,22 +180,64 @@ export const PHOTO = {
   ),
 };
 
-/** Open the page for a new fundraiser and fill in everything it needs. */
-export async function fillNewCampaign(
+/** Open the page for a new campaign and fill in its first step. */
+export async function fillStory(
   page, title, description = 'A description that is long enough. '.repeat(3),
 ) {
   await page.goto('/create-campaign');
-  await page.getByLabel('Campaign Title').fill(title);
+  await page.getByLabel('Title').fill(title);
   await page.getByLabel('Description').fill(description);
   await page.getByLabel('Category').click();
   await page.getByRole('option', { name: 'Education' }).click();
-  await page.getByLabel('Amount Needed').fill('500');
+}
+
+/** Go to the next step for a new campaign. */
+export async function goNext(page, heading) {
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: heading })).toBeFocused();
+}
+
+/** The checkbox for 'Money', 'Goods' or 'Volunteers'. */
+export const needBox = (page, name) =>
+  page.getByRole('group', { name: 'What do you need?' }).getByRole('checkbox', { name });
+
+/** The second step, for a campaign that asks for money. */
+export async function fillMoney(page) {
+  await needBox(page, 'Money').check();
+  await page.getByLabel('How much do you need?').fill('500');
   await page.getByLabel('UPI ID').fill('creator@testbank');
-  await page.getByLabel('Cover Image').setInputFiles(PHOTO);
-  await expect(page.getByAltText('Campaign cover preview')).toBeVisible();
-  await page.getByLabel('Campaign Location').fill('Nagpur');
-  await page.getByLabel('Campaign Location').press('Enter');
+}
+
+async function fillPlace(page) {
+  await page.locator('#campaign-cover').setInputFiles(PHOTO);
+  await page.getByLabel('Address').fill('Nagpur');
+  await page.getByLabel('Address').press('Enter');
   await page.getByRole('button', { name: 'Nagpur, India' }).click();
+}
+
+/**
+ * Go on from the first step to the one to check everything. `fillNeeds` is for
+ * the second step, which asks for money otherwise.
+ */
+export async function finishSteps(page, fillNeeds = fillMoney) {
+  await goNext(page, 'What you need');
+  await fillNeeds(page);
+  await goNext(page, 'Place and photos');
+  await fillPlace(page);
+  await goNext(page, 'Check and send');
+}
+
+/** Fill in all steps for a new campaign, up to the one to check it. */
+export async function fillNewCampaign(page, title, { description, fillNeeds } = {}) {
+  await fillStory(page, title, description);
+  await finishSteps(page, fillNeeds);
+}
+
+/** Send it from the last step, and open its page. */
+export async function sendCampaign(page) {
+  await page.getByRole('button', { name: 'Send for review' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Waiting for review');
+  await page.getByRole('link', { name: 'See your campaign' }).click();
 }
 
 /** Your first name in the header. It is only there while somebody is logged in. */

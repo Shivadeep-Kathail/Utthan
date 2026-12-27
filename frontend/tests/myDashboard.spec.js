@@ -359,7 +359,9 @@ test('a campaign has one main action, and the rest in a menu', async ({ openAs }
   await expect(items).toHaveCount(0);
   // The panel gives the focus back to the button of the menu
   await more(rejected.title).press('Enter');
+  await expect(items.first()).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  await expect(items.nth(1)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(panel(page, rejected.title)).toBeVisible();
   await page.keyboard.press('Escape');
