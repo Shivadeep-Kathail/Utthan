@@ -2,10 +2,10 @@ import { useRef, useState } from 'react';
 import { useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { createCampaign } from '@/api/campaigns.api';
-import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { CampaignSent } from '@/components/create/CampaignSent';
 import { CheckAnswers } from '@/components/create/CheckAnswers';
 import { FormStep, StepList } from '@/components/create/FormSteps';
+import { LeaveQuestion } from '@/components/create/LeaveQuestion';
 import { NeedFields } from '@/components/create/NeedFields';
 import { PlaceFields } from '@/components/create/PlaceFields';
 import { StoryFields } from '@/components/create/StoryFields';
@@ -108,7 +108,6 @@ function CreateCampaignPage() {
               <FormStep key={key} index={index} count={STEPS.length} name={name} view={view}>
                 {Fields ? (
                   <form
-                    className="campaign-step"
                     noValidate
                     onSubmit={(event) => {
                       event.preventDefault();
@@ -152,15 +151,10 @@ function CreateCampaignPage() {
         </div>
       </div>
 
-      <ConfirmDialog
-        open={question.isOpen}
-        onOpenChange={(isOpen) => { if (!isOpen) question.stay(); }}
+      <LeaveQuestion
+        question={question}
         title="Leave without sending?"
         description="Your answers and photos will be lost."
-        confirmLabel="Leave"
-        cancelLabel="Stay"
-        look="strong"
-        onConfirm={question.leave}
       />
     </div>
   );

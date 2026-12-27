@@ -8,15 +8,15 @@ import {
 
 const editPage = ({ slug }) => `/campaigns/${slug}/edit`;
 
-test('a cover image that cannot be shown can be replaced', async ({ openAs }) => {
+test('a cover photo that cannot be shown can be replaced', async ({ openAs }) => {
   const { page, campaign } = await openCreator(
     openAs, 'Photographer', 'Cameras for the club',
   );
   await page.goto(editPage(campaign));
-  await expect(page.getByText(/image can.t be shown/)).toBeVisible();
-  await page.getByRole('button', { name: 'Remove cover image' }).click();
-  await page.getByLabel('Cover Image').setInputFiles(PHOTO);
-  await expect(page.getByAltText('Campaign cover preview')).toBeVisible();
+  await expect(page.getByText(/photo can.t be shown/)).toBeVisible();
+  await page.getByRole('button', { name: 'Remove cover photo' }).click();
+  await page.locator('#campaign-cover').setInputFiles(PHOTO);
+  await expect(page.getByRole('img', { name: 'Cover photo' })).toBeVisible();
 });
 
 test('someone else approves the campaign of a moderator', async ({ openAs }) => {
@@ -74,7 +74,7 @@ test('the rest can be saved when the payout details cannot be loaded', async ({ 
 
   await page.goto(editPage(campaign));
   await expect(page.getByText(/leave the fields empty to keep them/i)).toBeVisible();
-  await page.getByLabel('Campaign Title').fill('Desks and chairs for the school');
+  await page.getByLabel('Title').fill('Desks and chairs for the school');
   await save();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Desks and chairs for the school',
@@ -85,7 +85,7 @@ test('the rest can be saved when the payout details cannot be loaded', async ({ 
   await page.goto(editPage(campaign));
   await page.getByLabel('UPI ID').fill('nonsense');
   await save();
-  await expect(page.getByRole('group', { name: 'Payout Details' }).getByRole('alert'))
+  await expect(page.getByRole('group', { name: 'Where should we send the money?' }).getByRole('alert'))
     .toContainText('Enter a valid UPI ID');
   await page.getByLabel('UPI ID').fill('new@testbank');
   await save();
@@ -123,7 +123,7 @@ test('a slow save never takes people away from the next page', async ({ openAs }
   };
 
   await page.goto(editPage(campaign));
-  await page.getByLabel('Campaign Title').fill('Lanterns for every street');
+  await page.getByLabel('Title').fill('Lanterns for every street');
   await leaveWhileSaving('PATCH', /save/i, 'Campaign updated successfully!');
 
   await fillNewCampaign(page, 'Lanterns for the station');

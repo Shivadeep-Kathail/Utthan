@@ -1,7 +1,7 @@
 import { z } from 'zod/v4';
 import { ERROR_CODES } from '@/utils/apiError';
 import { CATEGORY_OPTIONS } from '@/utils/filters';
-import { DRIVE, getNeedsOfType, getTypeOfNeeds, NEEDS } from '@/utils/needs';
+import { getTypeOfNeeds, NEEDS } from '@/utils/needs';
 import { getTagsError, withTyped } from '@/utils/tags';
 import { UNITS } from '@/utils/units';
 
@@ -10,7 +10,7 @@ import { UNITS } from '@/utils/units';
  * checks the same, see backend/models/campaignModel.js.
  *
  * A new campaign has a schema for each step of its form, because "Next" checks
- * one step only. The edit page checks everything at once.
+ * one step only. The edit page checks everything at once, see getEditSchema.
  */
 
 export const CATEGORIES = CATEGORY_OPTIONS.filter(({ value }) => value !== '');
@@ -41,17 +41,6 @@ const storyFields = {
     }),
   ),
 };
-
-const itemSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Item name is required')
-    .max(100, 'Item name cannot exceed 100 characters'),
-  needed: z.coerce.number().min(1, 'Enter at least 1'),
-  // Older campaigns have none, and their items can't be changed
-  unit: z.enum(UNITS).optional(),
-});
 
 const locationSchema = z.object({
   type: z.literal('Point'),
@@ -113,7 +102,7 @@ const payoutDetailsSchema = z
     );
   });
 
-export const EMPTY_PAYOUT = {
+const EMPTY_PAYOUT = {
   method: 'upi',
   upiId: '',
   accountHolderName: '',
@@ -125,12 +114,19 @@ export const EMPTY_PAYOUT = {
 
 export const storySchema = z.object(storyFields);
 
-/** Goals can't be changed afterwards, so they are checked more strictly here. */
 const wholeNumber = (schema) =>
   schema.refine(Number.isInteger, { message: 'Enter a whole number' });
 
-const newItemsSchema = z
-  .array(itemSchema.extend({ needed: wholeNumber(itemSchema.shape.needed) }))
+const itemsSchema = z
+  .array(z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Item name is required')
+      .max(100, 'Item name cannot exceed 100 characters'),
+    needed: wholeNumber(z.coerce.number().min(1, 'Enter at least 1')),
+    unit: z.enum(UNITS),
+  }))
   .superRefine((items, ctx) => {
     const seen = new Set();
     items.forEach(({ name }, index) => {
@@ -160,7 +156,7 @@ export const needsSchema = z.preprocess(
       z.coerce.number().min(1, 'Amount needed must be at least 1'),
     ).optional(),
     payoutDetails: payoutDetailsSchema.optional(),
-    items: newItemsSchema.optional(),
+    items: itemsSchema.optional(),
     participantGoal: wholeNumber(
       z.coerce.number().min(1, 'You need at least 1 person'),
     ).optional(),
@@ -201,18 +197,20 @@ export const NEW_CAMPAIGN = {
   },
 };
 
+/** The server only gets the addresses of the photos. */
+const toAddresses = ({ coverImage: [cover], images }) => ({
+  coverImage: cover.url,
+  images: images.map(({ url }) => url),
+});
+
 /** The checked answers of the three steps, as createCampaign sends them. */
-export function toCampaign({ story, needs: { needs, ...goals }, place }) {
-  const { location, coverImage: [cover], images } = place;
-  return {
-    ...story,
-    type: getTypeOfNeeds(needs),
-    ...goals,
-    location,
-    coverImage: cover.url,
-    images: images.map(({ url }) => url),
-  };
-}
+export const toCampaign = ({ story, needs: { needs, ...goals }, place }) => ({
+  ...story,
+  type: getTypeOfNeeds(needs),
+  ...goals,
+  location: place.location,
+  ...toAddresses(place),
+});
 
 /** What the messages of the server are about, in the order of the form. */
 const REFUSED = [
@@ -244,67 +242,58 @@ export function findRefused({ code, message }) {
 
 // ── The edit page ──────────────────────────────────────────────
 
-/** Used when only the payout details of a campaign can be edited. */
-export const payoutOnlySchema = z.object({ payoutDetails: payoutDetailsSchema });
-
-/** Does the campaign in the form ask for this? */
-export const asks = ({ type, needs }, need) => getNeedsOfType(type, needs).includes(need);
-
-export const campaignSchema = z.preprocess(
-  // Strip type-conditional fields BEFORE validation so that default
-  // values for hidden fields (e.g. items: [{ name: '', needed: '' }])
-  // don't cause silent validation failures.
-  (val) => {
-    const d = { ...val };
-    const needs = getNeedsOfType(d.type, d.needs);
-    if (!needs.includes('money')) d.amountNeeded = undefined;
-    if (!needs.includes('money')) d.payoutDetails = undefined;
-    if (!needs.includes('people')) d.participantGoal = undefined;
-    if (!needs.includes('goods')) d.items = undefined;
-    return d;
-  },
-  z
-    .object({
-      ...storyFields,
-      type: z.string(),
-      // Only for a community drive
-      needs: z.array(z.enum(NEEDS)),
-      amountNeeded: z.coerce.number().optional(),
-      participantGoal: z.coerce.number().optional(),
-      items: z.array(itemSchema).optional(),
-      coverImage: z.string().min(1, 'Cover image is required'),
-      images: z.array(z.string()),
-      location: locationSchema,
-      payoutDetails: payoutDetailsSchema.optional(),
-    })
-    .refine((data) => data.type !== DRIVE || data.needs.length >= 2, {
-      message: 'Choose at least two. For only one, choose another campaign type',
-      path: ['needs'],
-    })
-    .refine(
-      (data) => !asks(data, 'money') || (data.amountNeeded ?? 0) >= 1,
-      { message: 'Amount needed must be at least 1', path: ['amountNeeded'] },
-    )
-    .refine(
-      (data) => !asks(data, 'people') || (data.participantGoal ?? 0) >= 1,
-      {
-        message: 'Participant goal must be at least 1',
-        path: ['participantGoal'],
-      },
-    )
-    .refine(
-      (data) => !asks(data, 'goods') || data.items?.length >= 1,
-      { message: 'At least one item is required', path: ['items'] },
-    ),
+/** Fields that are still empty mean "keep the ones that are saved". */
+const unknownPayoutSchema = z.preprocess(
+  ({ method, ...fields }) =>
+    (Object.values(fields).some((text) => text.trim()) ? { method, ...fields } : undefined),
+  payoutDetailsSchema.optional(),
 );
 
 /**
- * Used when the saved payout details could not be loaded. Fields that are
- * still empty then mean "keep them", so they are neither checked nor sent.
+ * What can be changed later: everything but what the campaign asks for.
+ *
+ *   hasPayout        it raises money, so it has payout details
+ *   isPayoutOnly     nothing else can be changed
+ *   isPayoutUnknown  the saved ones couldn't be loaded
  */
-export const keepUnknownPayoutSchema = z.preprocess((values) => {
-  const { method: _, ...fields } = values.payoutDetails;
-  return Object.values(fields).some((text) => text?.trim())
-    ? values
-    : { ...values, payoutDetails: undefined };
-}, campaignSchema);
+export function getEditSchema({ hasPayout, isPayoutOnly, isPayoutUnknown }) {
+  if (isPayoutOnly) return z.object({ payoutDetails: payoutDetailsSchema });
+  return z.object({
+    ...storyFields,
+    ...(hasPayout && {
+      payoutDetails: isPayoutUnknown ? unknownPayoutSchema : payoutDetailsSchema,
+    }),
+    ...placeSchema.shape,
+  });
+}
+
+/** What is in the form at first: the campaign as it is saved. */
+export function toAnswers({
+  title = '', description = '', category = '', tags = [], location, coverImage, images = [],
+  payoutDetails,
+}) {
+  // Like in usePhotos, but the server has them already
+  const toPhoto = (url, index) => ({ id: `saved-${index}`, url, preview: url });
+  return {
+    title,
+    description,
+    category,
+    tags: { list: tags, text: '' },
+    location: {
+      type: 'Point',
+      coordinates: location?.coordinates ?? [],
+      address: location?.address ?? '',
+    },
+    coverImage: coverImage ? [toPhoto(coverImage, 0)] : [],
+    images: images.map(toPhoto),
+    payoutDetails: Object.fromEntries(
+      Object.entries(EMPTY_PAYOUT).map(([name, empty]) => [name, payoutDetails?.[name] || empty]),
+    ),
+  };
+}
+
+/** The checked answers, as updateCampaign sends them. */
+export const toChanges = ({ coverImage, images, ...answers }) => ({
+  ...answers,
+  ...(coverImage && toAddresses({ coverImage, images })),
+});

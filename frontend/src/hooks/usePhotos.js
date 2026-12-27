@@ -8,7 +8,7 @@ let lastId = 0;
 export const isUploading = ({ url, error }) => !url && !error;
 
 /**
- * The photos of a new campaign, and their uploads. The photos are in the form
+ * The photos of a campaign, and their uploads. The photos are in the form
  * itself, as lists with the names 'coverImage' and 'images', so they are
  * checked with its other answers:
  *
@@ -16,7 +16,8 @@ export const isUploading = ({ url, error }) => !url && !error;
  *
  * `preview` is an address that only this page can open. `progress` goes from 0
  * to 1. `url` is there once the server has the photo, or `error` when it
- * doesn't.
+ * doesn't. Those that were saved before only have an `id`, and the same `url`
+ * and `preview`, see toAnswers.
  *
  *   add(name, files, max)   returns what is wrong with those it left out
  *   retry(name, photo)

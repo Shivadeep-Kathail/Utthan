@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   findRefused, needsSchema, NEW_CAMPAIGN, placeSchema, storySchema,
 } from '@/utils/campaignRules';
+import { checkForm } from '@/utils/checkForm';
 
 export const STEPS = [
   { key: 'story', name: 'Your story' },
@@ -21,13 +22,6 @@ const useStep = (key, schema) =>
     // FormStep does it, in the order in which the fields are on the page
     shouldFocusError: false,
   });
-
-/** Checks a step. Resolves to its answers as they are sent, or to null. */
-async function check(form) {
-  let answers = null;
-  await form.handleSubmit((data) => { answers = data; })();
-  return answers;
-}
 
 /**
  * The four steps to create a campaign.
@@ -64,7 +58,7 @@ export function useCampaignSteps() {
     const checked = {};
     for (let step = view.step; step < target; step += 1) {
       const { key } = STEPS[step];
-      checked[key] = await check(forms[key]);
+      checked[key] = await checkForm(forms[key]);
       if (!checked[key]) {
         open(step, 'error');
         return;
@@ -75,7 +69,7 @@ export function useCampaignSteps() {
   };
 
   const finish = async () => {
-    const place = await check(forms.place);
+    const place = await checkForm(forms.place);
     if (!place) open(STEPS.findIndex(({ key }) => key === 'place'), 'error');
     return place && { ...answers, place };
   };

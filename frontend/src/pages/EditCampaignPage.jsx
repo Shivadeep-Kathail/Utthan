@@ -1,39 +1,11 @@
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
-import { PenLine } from 'lucide-react';
-
-import { useAuth } from '@/context/AuthContext';
-import { getCampaignBySlug, updateCampaign, getPayoutDetails } from '@/api/campaigns.api';
-import { CampaignForm } from '@/components/campaigns/CampaignForm';
-import { useNavigateWhileOpen } from '@/hooks/useNavigateWhileOpen';
-import { Button } from '@/components/ui/button';
+import { Link, useParams } from 'react-router-dom';
+import { EditForm } from '@/components/create/EditForm';
 import { Notice } from '@/components/feedback/Notice';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Spinner } from '@/components/ui/spinner';
+import { PageError } from '@/components/feedback/PageError';
+import { buttonVariants } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useCampaignToEdit } from '@/hooks/useCampaignToEdit';
 import { asksFor } from '@/utils/needs';
-
-/** Changing any of these on a live campaign sends it back for review. */
-const REVIEWED_FIELDS = ['title', 'description', 'category', 'tags', 'coverImage', 'images'];
-
-/** The gallery and the tags are lists, so compare what is in them. */
-const isChanged = (value, before) =>
-  JSON.stringify(value) !== JSON.stringify(before);
-
-/** What the creator should know before saving, by campaign status. */
-const SAVE_NOTES = {
-  pending: 'Your campaign will be reviewed before going live.',
-  active:
-    'Location and payout details are saved right away. Any other change is reviewed again.',
-  rejected: 'Saving will submit your campaign for review again.',
-};
 
 /**
  * Starts afresh for every campaign. The form only reads its values once, so
@@ -45,242 +17,103 @@ function EditCampaignPage() {
 }
 
 /**
- * EditCampaign — edit an existing campaign.
+ * Edit a campaign. What its creator can change depends on its status:
  *
- * Uses CampaignForm.
- * Fetches the campaign data by slug, pre-fills the form,
- * and submits changes via PATCH /api/campaign/:slug.
+ *   pending, rejected  everything but what it asks for
+ *   active             the same, but most changes hide it until it was reviewed,
+ *                      so the form asks first
+ *   flagged, closed    only the payout details, when it raises money
  *
- * When it raises money, also loads payout details from the dedicated
- * endpoint and merges them into the initial data.
- *
- * What a creator can change depends on the campaign's status:
- *   pending, rejected — everything the form allows
- *   active            — everything, but key changes hide it until reviewed,
- *                       so they are asked to confirm first
- *   flagged, closed   — payout details only (when it raises money)
- * Admins editing someone else's campaign don't trigger a review.
+ * Admins can always change the campaigns of others, without a review.
  */
 function EditCampaign({ slug }) {
-  const navigate = useNavigateWhileOpen();
-  const { user } = useAuth();
-  const [campaign, setCampaign] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState(null);
-  const [isPayoutUnknown, setIsPayoutUnknown] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const {
+    campaign, isOrganiser, mayEdit, isPayoutUnknown, error, reload,
+  } = useCampaignToEdit(slug);
+  if (error) return <PageError error={error} onRetry={reload} />;
 
-  // Form data waiting for the creator to confirm a new review
-  const [unconfirmed, setUnconfirmed] = useState(null);
+  if (!campaign) return <Page><FormSkeleton /></Page>;
+  if (!mayEdit) {
+    return <Page><NothingToEdit slug={slug}>You can only edit your own campaigns.</NothingToEdit></Page>;
+  }
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchCampaign() {
-      try {
-        const res = await getCampaignBySlug(slug);
-        const campaignData = res.data.campaign;
-
-        if (asksFor(campaignData, 'money')) {
-          try {
-            const payoutRes = await getPayoutDetails(slug);
-            campaignData.payoutDetails = payoutRes.data.payoutDetails;
-          } catch {
-            if (!cancelled) setIsPayoutUnknown(true);
-          }
-        }
-
-        if (!cancelled) {
-          setCampaign(campaignData);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setLoadError(err.message || 'Failed to load campaign.');
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    fetchCampaign();
-    return () => { cancelled = true; };
-  }, [slug]);
-
-  const isCreator = campaign?.creator?._id === user?._id;
-
-  const save = async (data) => {
-    setIsSubmitting(true);
-    try {
-      const res = await updateCampaign(slug, data);
-      const updated = res.data.campaign;
-      const needsReview =
-        updated.status === 'pending' && campaign.status !== 'pending';
-
-      toast.success(
-        needsReview
-          ? 'Changes saved. Your campaign will be public once it has been reviewed.'
-          : 'Campaign updated successfully!',
-        { duration: needsReview ? 6000 : 4000 },
-      );
-      // The button stays off until the next page is there
-      await navigate(`/campaigns/${updated.slug}`, { replace: true });
-    } catch (err) {
-      toast.error(err.message || 'Failed to update campaign.');
-      setUnconfirmed(null);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleSubmit = async (data) => {
-    const needsReview =
-      isCreator &&
-      campaign.status === 'active' &&
-      REVIEWED_FIELDS.some((field) => isChanged(data[field], campaign[field]));
-
-    if (needsReview) {
-      setUnconfirmed(data);
-    } else {
-      await save(data);
-    }
-  };
-
-  if (isLoading) {
+  const { title, status } = campaign;
+  const isPayoutOnly = isOrganiser && ['flagged', 'closed'].includes(status);
+  if (isPayoutOnly && !asksFor(campaign, 'money')) {
     return (
-      <section className="create-campaign-page">
-        <div className="flex min-h-[40vh] items-center justify-center">
-          <Spinner size="lg" />
-        </div>
-      </section>
-    );
-  }
-
-  if (loadError) {
-    return <EditMessage text={loadError} isError />;
-  }
-
-  if (!isCreator && user?.role !== 'admin') {
-    return <EditMessage text="You can only edit your own campaigns." />;
-  }
-
-  const isLocked = isCreator && ['flagged', 'closed'].includes(campaign.status);
-  if (isLocked && !asksFor(campaign, 'money')) {
-    return (
-      <EditMessage
-        text={
-          campaign.status === 'flagged'
+      <Page>
+        <NothingToEdit slug={slug}>
+          {status === 'flagged'
             ? 'This campaign is being reviewed by our moderators, so it cannot be edited right now.'
-            : 'This campaign is closed, so it can no longer be edited.'
-        }
-      />
+            : 'This campaign is closed, so it can no longer be edited.'}
+        </NothingToEdit>
+      </Page>
     );
   }
 
   return (
-    <section className="create-campaign-page">
-      {/* Header */}
-      <div className="create-campaign-header">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-          <PenLine className="size-5 text-primary" aria-hidden="true" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Edit Campaign
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {isLocked
-              ? `This campaign is ${campaign.status}, so only its payout details can be changed.`
-              : 'Update your campaign details. Type and goals cannot be changed.'}
-          </p>
-        </div>
-      </div>
-
-      {/* Payout details load warning */}
-      {isPayoutUnknown && (
-        <Notice
-          look="warning"
-          title="The saved payout details could not be loaded."
-          className="mb-4"
-        >
-          {isLocked
-            ? 'You can still enter new ones.'
-            : 'Leave the fields empty to keep them, or enter new ones.'}
-        </Notice>
+    <Page
+      note={isPayoutOnly && (
+        <>
+          <strong>{title}</strong> is {status}, so only its payout details can be changed.
+        </>
       )}
-
-      <CampaignForm
-        initialData={campaign}
-        onSubmit={handleSubmit}
-        isSubmitting={isSubmitting}
-        payoutOnly={isLocked}
-        payoutUnknown={isPayoutUnknown}
-        note={
-          (isCreator && SAVE_NOTES[campaign.status]) ||
-          'Your changes will be saved immediately.'
-        }
+    >
+      <EditForm
+        campaign={campaign}
+        isOrganiser={isOrganiser}
+        isPayoutOnly={isPayoutOnly}
+        isPayoutUnknown={isPayoutUnknown}
       />
-
-      {/* Confirm changes that take a live campaign offline */}
-      <Dialog
-        open={!!unconfirmed}
-        onOpenChange={(open) => {
-          if (!open && !isSubmitting) setUnconfirmed(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Send for review again?</DialogTitle>
-            <DialogDescription>
-              Your campaign is live. These changes have to be reviewed, so it
-              will be hidden and won&apos;t accept contributions until a
-              moderator approves it.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setUnconfirmed(null)}
-              disabled={isSubmitting}
-            >
-              Keep editing
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => save(unconfirmed)}
-              loading={isSubmitting}
-            >
-              Save and send for review
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </section>
+    </Page>
   );
 }
 
-/** Shown instead of the form when there is nothing the user can edit. */
-function EditMessage({ text, isError = false }) {
-  const navigate = useNavigate();
+function Page({ note, children }) {
   return (
-    <section className="create-campaign-page">
-      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-center">
-        <p
-          className={`text-sm ${isError ? 'text-destructive' : 'text-muted-foreground'}`}
-          role={isError ? 'alert' : undefined}
+    <div className="pt-2">
+      <h1 className="text-3xl font-semibold md:text-4xl">Edit campaign</h1>
+      {note && <p className="mt-2 max-w-2xl [overflow-wrap:anywhere]">{note}</p>}
+      <div className="mt-8">{children}</div>
+    </div>
+  );
+}
+
+/** Instead of the form. */
+function NothingToEdit({ slug, children }) {
+  return (
+    <Notice
+      className="max-w-2xl"
+      title={children}
+      action={(
+        <Link
+          to={`/campaigns/${slug}`}
+          // With very large text on a phone it needs two lines
+          className={buttonVariants({
+            variant: 'outline', className: 'h-auto min-h-11 max-w-full py-1.5 text-center whitespace-normal',
+          })}
         >
-          {text}
-        </p>
-        <button
-          className="text-sm text-primary underline underline-offset-3"
-          onClick={() => navigate(-1)}
-        >
-          Go back
-        </button>
+          See the campaign
+        </Link>
+      )}
+    />
+  );
+}
+
+/** The shape of the first fields, where they will be. */
+function FormSkeleton() {
+  return (
+    <div className="min-h-[60vh]" role="status">
+      <span className="sr-only">Loading campaign…</span>
+      <div className="appears-late" aria-hidden="true">
+        <Skeleton className="h-8 w-40" />
+        <div className="mt-6 max-w-2xl space-y-6 min-[60rem]:-mt-8 min-[60rem]:ml-[265px] min-[75rem]:ml-[369px]">
+          <Skeleton className="h-18 w-full" />
+          <Skeleton className="h-48 w-full" />
+          <Skeleton className="h-18 w-full" />
+        </div>
       </div>
-    </section>
+    </div>
   );
 }
 

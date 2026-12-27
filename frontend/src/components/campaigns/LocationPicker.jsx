@@ -87,7 +87,6 @@ function DraggableMarker({ position, onDragEnd }) {
  * map.
  *
  * Props:
- *   label     — of the address field
  *   value     — current location value: { type, coordinates: [lng, lat], address }
  *   onChange  — called with updated location object
  *   error     — error message to display
@@ -95,7 +94,7 @@ function DraggableMarker({ position, onDragEnd }) {
  * Outputs GeoJSON-style: coordinates are [longitude, latitude].
  * Leaflet uses [latitude, longitude] internally — this component handles the swap.
  */
-export function LocationPicker({ label = 'Campaign Location', value, onChange, error }) {
+export function LocationPicker({ value, onChange, error }) {
   const mapRef = useRef(null);
 
   // Convert GeoJSON [lng, lat] → Leaflet [lat, lng]
@@ -155,7 +154,7 @@ export function LocationPicker({ label = 'Campaign Location', value, onChange, e
     <div className="location-picker">
       <AddressSearch
         id="location-search"
-        label={label}
+        label="Address"
         initialText={value?.address}
         fallback="You can click the map instead."
         invalid={error}
@@ -164,7 +163,8 @@ export function LocationPicker({ label = 'Campaign Location', value, onChange, e
         onTextChange={handleTextChange}
       />
 
-      {/* Map */}
+      <FieldError id="location-error">{error}</FieldError>
+
       <div className="location-picker-map-wrap">
         <MapContainer
           center={markerPosition || DEFAULT_CENTER}
@@ -190,12 +190,6 @@ export function LocationPicker({ label = 'Campaign Location', value, onChange, e
           address is saved exactly as it is written above.
         </p>
       </div>
-
-      {error && (
-        <FieldError id="location-error">
-          {error}
-        </FieldError>
-      )}
     </div>
   );
 }

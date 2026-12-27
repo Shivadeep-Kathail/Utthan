@@ -32,9 +32,5 @@ export const asksFor = (campaign, need) =>
 /** ['money', 'people'] */
 export const listNeeds = (campaign) => NEEDS.filter((need) => asksFor(campaign, need));
 
-/** What a new campaign of this type asks for. A drive asks for `chosen`. */
-export const getNeedsOfType = (type, chosen = []) =>
-  NEEDS.filter((need) => (type === DRIVE ? chosen.includes(need) : TYPES[need] === type));
-
-/** The other way round: the type of a new campaign that asks for these. */
+/** The type of a new campaign that asks for these. */
 export const getTypeOfNeeds = (needs) => (needs.length > 1 ? DRIVE : TYPES[needs[0]]);

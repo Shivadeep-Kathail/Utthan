@@ -74,12 +74,12 @@ test('a creator makes a drive, and a moderator approves it', async ({ openAs }) 
 
   // It can be edited, but not what it asks for
   await page.goto(`${new URL(page.url()).pathname}/edit`);
-  const locked = page.getByRole('group', { name: 'What do you need?' });
-  await expect(locked.getByLabel('Goods')).toBeChecked();
-  await expect(locked.getByLabel('Money')).not.toBeChecked();
-  await expect(locked.getByLabel('Money')).toBeDisabled();
-  await page.getByLabel('Campaign Title').fill('Relief camp by the lake');
-  await page.getByRole('button', { name: 'Save Changes' }).click();
+  const locked = page.getByRole('region', { name: 'What you need' });
+  await expect(locked.getByRole('term')).toHaveText(['Type', 'Goods', 'Volunteers']);
+  await expect(locked.getByRole('definition')).toHaveText(['Community Drive', '10 × Rice', '20 people']);
+  await expect(locked.locator('input, button')).toHaveCount(0);
+  await page.getByLabel('Title').fill('Relief camp by the lake');
+  await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Relief camp by the lake');
 
   const moderator = await openAs('moderator');
@@ -338,10 +338,10 @@ test('payout details of a drive', async ({ openAs }) => {
   // Afterwards, only they can change
   await creator.goto(`${pageOf(campaign)}/edit`);
   await expect(creator.getByText('only its payout details can be changed')).toBeVisible();
-  await expect(creator.getByRole('group', { name: 'What do you need?' })).toHaveCount(0);
-  await expect(creator.getByLabel('Item Name')).toHaveCount(0);
+  await expect(creator.getByLabel('Title')).toHaveCount(0);
+  await expect(creator.getByText('10 kg Rice')).toHaveCount(0);
   await creator.getByLabel('UPI ID').fill('other@testbank');
-  await creator.getByRole('button', { name: 'Save Changes' }).click();
+  await creator.getByRole('button', { name: 'Save changes' }).click();
   await expect(creator.getByText('Campaign updated successfully!')).toBeVisible();
 
   const admin = await openAs('admin');

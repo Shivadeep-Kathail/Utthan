@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, X } from 'lucide-react';
+import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { FieldError } from '@/components/feedback/FieldError';
 import { Button } from '@/components/ui/button';
 import { isUploading } from '@/hooks/usePhotos';
@@ -12,10 +13,16 @@ function PhotoTile({ photo, name, className, onRemove, onRetry }) {
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       <div className={cn('relative bg-muted', className)}>
-        <img
-          src={preview}
+        <CampaignImage
+          address={preview}
           alt={name}
           className={cn('size-full object-cover transition-opacity', !photo.url && 'opacity-50')}
+          fallback={(
+            // Below the button
+            <p className="flex size-full items-end p-2 text-xs">
+              This photo can&apos;t be shown.
+            </p>
+          )}
         />
         <Button
           variant="strong"
@@ -129,6 +136,7 @@ function PhotoField({
   return (
     <div
       ref={box}
+      id={`${id}-box`}
       role="group"
       aria-labelledby={`${id}-label`}
       tabIndex={-1}

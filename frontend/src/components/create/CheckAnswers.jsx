@@ -1,8 +1,8 @@
+import { Answer, NeedAnswers } from '@/components/create/Answer';
 import { Button } from '@/components/ui/button';
 import { isUploading } from '@/hooks/usePhotos';
-import { formatCurrency, formatLabel, formatNumber } from '@/utils/format';
+import { formatLabel } from '@/utils/format';
 import { getTypeOfNeeds } from '@/utils/needs';
-import { describeItem } from '@/utils/units';
 
 /** The answers of one step, with a button to change them. `status` can change by itself. */
 function Answers({ title, note, status, isBusy, onChange, children }) {
@@ -22,15 +22,6 @@ function Answers({ title, note, status, isBusy, onChange, children }) {
         <p role="status" className={status ? 'mt-3 text-sm' : 'sr-only'}>{status}</p>
       )}
     </section>
-  );
-}
-
-function Answer({ label, children }) {
-  return (
-    <div className="grid gap-x-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
-    </div>
   );
 }
 
@@ -77,7 +68,7 @@ function describeUploads(photos) {
  * gets the number of the step to open.
  */
 function CheckAnswers({ answers, cover, images, isBusy, onChange }) {
-  const { story, needs: { needs, amountNeeded, payoutDetails, items, participantGoal }, place } = answers;
+  const { story, needs: { needs, payoutDetails, ...goals }, place } = answers;
   const uploads = describeUploads([...cover, ...images]);
 
   return (
@@ -101,22 +92,7 @@ function CheckAnswers({ answers, cover, images, isBusy, onChange }) {
         isBusy={isBusy}
         onChange={() => onChange(1)}
       >
-        <Answer label="Type">{formatLabel(getTypeOfNeeds(needs))}</Answer>
-        {amountNeeded && <Answer label="Money">{formatCurrency(amountNeeded)}</Answer>}
-        {items && (
-          <Answer label="Goods">
-            <ul>
-              {items.map(({ name, needed, unit }) => (
-                <li key={name}>{describeItem({ item: name, quantity: needed, unit })}</li>
-              ))}
-            </ul>
-          </Answer>
-        )}
-        {participantGoal && (
-          <Answer label="Volunteers">
-            {formatNumber(participantGoal)} {participantGoal === 1 ? 'person' : 'people'}
-          </Answer>
-        )}
+        <NeedAnswers campaign={{ type: getTypeOfNeeds(needs), ...goals }} />
         {payoutDetails && (
           <Answer label={payoutDetails.method === 'upi' ? 'Money goes to UPI ID' : 'Money goes to'}>
             <Payout details={payoutDetails} />

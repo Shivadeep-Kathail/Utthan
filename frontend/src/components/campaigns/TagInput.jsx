@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Tags, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FieldError } from '@/components/feedback/FieldError';
@@ -59,11 +59,8 @@ export function TagInput({ value, onChange, inputRef, error }) {
   };
 
   return (
-    <div className="form-field">
-      <label htmlFor="campaign-tags" className="form-label">
-        <Tags className="inline size-4 mr-1" aria-hidden="true" />
-        Tags (optional)
-      </label>
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="campaign-tags" className="text-sm font-semibold">Tags (optional)</label>
 
       {list.length > 0 && (
         <ul className="tag-list" aria-label="Added tags">

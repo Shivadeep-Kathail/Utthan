@@ -274,7 +274,7 @@ test('going back to another edit page shows and saves that campaign', async ({ o
   const lamps = await createCampaign(page, 'Lamps for the school', 'fundraising', {
     payoutDetails: { method: 'upi', upiId: 'lamps@testbank' },
   });
-  const title = page.getByLabel('Campaign Title');
+  const title = page.getByLabel('Title');
 
   await page.goto('/dashboard?tab=campaigns');
   await chooseInMenu(page, books.title, 'Edit campaign');

@@ -33,8 +33,9 @@ test('a creator chooses units, and everyone sees them', async ({ openAs }) => {
   // They can't be changed any more
   const page = new URL(creator.url()).pathname;
   await creator.goto(`${page}/edit`);
-  await expect(unit).toContainText(['kg', 'pieces']);
-  await expect(unit.first()).toBeDisabled();
+  await expect(creator.getByText('10 kg Rice', { exact: true })).toBeVisible();
+  await expect(creator.getByText('5 × Blankets', { exact: true })).toBeVisible();
+  await expect(unit).toHaveCount(0);
 
   const moderator = await openAs('moderator');
   await moderator.goto('/admin/campaigns');
@@ -95,8 +96,8 @@ test('a campaign from before units looks the same and can be edited', async ({ o
   await expect(page.getByText('0 of 10 items received, 0%')).toBeVisible();
 
   await page.goto(`/campaigns/${campaign.slug}/edit`);
-  await expect(page.getByRole('combobox', { name: 'Unit' })).toContainText('Not given');
-  await page.getByLabel('Campaign Title').fill('Rice for the new kitchen');
+  await expect(page.getByText('10 × Rice', { exact: true })).toBeVisible();
+  await page.getByLabel('Title').fill('Rice for the new kitchen');
   await page.getByRole('button', { name: /save|update/i }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rice for the new kitchen');
 });

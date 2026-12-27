@@ -26,7 +26,6 @@ function PlaceFields({ form, photos }) {
             fallback={<div className="flex min-h-96 items-center justify-center"><Spinner size="lg" /></div>}
           >
             <LocationPicker
-              label="Address"
               value={field.value}
               onChange={field.onChange}
               error={
