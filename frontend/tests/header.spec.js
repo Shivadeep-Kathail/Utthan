@@ -1,4 +1,7 @@
-import { accountButton, chooseInAccount, expect, OLDEST_FIRST, openApproved, test } from './helpers.js';
+import { randomUUID } from 'node:crypto';
+import {
+  accountButton, chooseInAccount, expect, OLDEST_FIRST, openApproved, PASSWORD, test,
+} from './helpers.js';
 
 // The parts that every page has: the header, the title and where the focus is.
 
@@ -209,3 +212,47 @@ test('the account menu works with the keyboard', async ({ openAs }) => {
   await expect(menu).toBeHidden();
   await expect(heading(page)).toBeFocused();
 });
+
+for (const viewport of [{ width: 1280, height: 800 }, PHONE]) {
+  test(`a menu opened while the next page loads stays open, ${viewport.width}px`, async ({ openAs }) => {
+    const page = await openAs();
+    await page.setViewportSize(viewport);
+    let letGo;
+    const isAllowed = new Promise((resolve) => { letGo = resolve; });
+    await page.route(/assets\/DashboardPage/, async (route) => {
+      await isAllowed;
+      await route.continue();
+    });
+
+    await page.goto('/signup');
+    await page.getByLabel('Name').fill('Newcomer');
+    await page.getByLabel('Email').fill(`${randomUUID()}@example.com`);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
+    await page.getByRole('main').getByRole('button', { name: /sign up|create account/i }).click();
+
+    // They are logged in before the dashboard is there
+    const isPhone = viewport === PHONE;
+    const button = isPhone ? page.getByRole('button', { name: 'Open menu' }) : accountButton(page);
+    const menu = page.getByRole('dialog', { name: isPhone ? 'Menu' : 'Account' });
+    if (isPhone) await expect(page.getByRole('link', { name: 'Notifications' })).toBeVisible();
+    await button.click();
+    await expect(menu.getByRole('button', { name: 'Log out' })).toBeVisible();
+    await expect(page).toHaveURL('/signup');
+    letGo();
+    await expect(page).toHaveURL('/dashboard');
+    await expect(page.locator('main').getByText("You're all caught up.")).toBeVisible();
+    await expect(menu).toBeVisible();
+    expect(await menu.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+
+    // Closing it gives the focus back, and choosing a page still closes it
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(button).toBeFocused();
+    await button.click();
+    await menu.getByRole('link', { name: 'Profile' }).click();
+    await expect(page).toHaveURL('/profile');
+    await expect(menu).toBeHidden();
+    await expect(heading(page)).toBeFocused();
+  });
+}

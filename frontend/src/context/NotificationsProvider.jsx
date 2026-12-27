@@ -20,7 +20,7 @@ function NotificationsProvider({ children }) {
   const userId = user?._id;
   const { key: pageKey } = useLocation();
   const { connection } = useLive();
-  const [unread, setUnread] = useState(0);
+  const [unread, setUnread] = useState(null);
   const [latest, setLatest] = useState(null);
 
   const lastSent = useRef(0); // requests are numbered in the order they are sent
@@ -32,13 +32,20 @@ function NotificationsProvider({ children }) {
     lastTime.current = Date.now();
     const number = lastSent.current;
 
-    const response = await request;
-    // An answer that was overtaken by a newer one is out of date
-    if (number > lastShown.current) {
-      lastShown.current = number;
-      setUnread(response.data.unread);
+    try {
+      const response = await request;
+      // An answer that was overtaken by a newer one is out of date
+      if (number > lastShown.current) {
+        lastShown.current = number;
+        setUnread(response.data.unread);
+      }
+      return response;
+    } catch (err) {
+      // Without an answer the bell keeps the number it has. When it has none,
+      // nobody should wait for it
+      if (number > lastShown.current) setUnread((current) => current ?? 0);
+      throw err;
     }
-    return response;
   }, []);
 
   // Forget everything when the user logs out. Answers that are still on their
@@ -47,7 +54,7 @@ function NotificationsProvider({ children }) {
     () => () => {
       lastShown.current = lastSent.current;
       lastTime.current = 0;
-      setUnread(0);
+      setUnread(null);
       setLatest(null);
     },
     [userId],
@@ -58,7 +65,6 @@ function NotificationsProvider({ children }) {
 
     const check = () => {
       if (document.hidden || Date.now() - lastTime.current < MIN_INTERVAL) return;
-      // Without an answer, the bell keeps the number it has
       track(getUnreadCount()).catch(() => {});
     };
     check();

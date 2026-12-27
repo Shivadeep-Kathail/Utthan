@@ -1,6 +1,6 @@
 import {
-  accountButton, API, chooseInAccount, createCampaign, expect, fillNewCampaign, fillPledge,
-  logIn, moderate, openCampaign, openCreator, PASSWORD, PHOTO, test,
+  accountButton, API, chooseInAccount, chooseInMenu, createCampaign, expect, fillNewCampaign,
+  fillPledge, logIn, moderate, openCampaign, openCreator, PASSWORD, PHOTO, test,
 } from './helpers.js';
 
 test('sign up, log out and log in', async ({ openAs }) => {
@@ -136,7 +136,7 @@ test('pledge goods and have them collected', async ({ openAs }) => {
   await send.click();
   await expect(donor.getByText('Pledged 4 × Rice')).toBeVisible();
 
-  await creator.goto('/dashboard');
+  await creator.goto('/dashboard?tab=campaigns');
   await creator.getByRole('button', { name: /^Manage Rice for the kitchen/ }).click();
   await creator.getByRole('button', { name: 'Mark collected' }).click();
   await creator.getByRole('button', { name: 'Yes, mark collected' }).click();
@@ -277,11 +277,12 @@ test('going back to another edit page shows and saves that campaign', async ({ o
   });
   const title = page.getByLabel('Campaign Title');
 
-  await page.goto('/dashboard');
-  await page.getByRole('link', { name: `Edit ${books.title}` }).click();
+  await page.goto('/dashboard?tab=campaigns');
+  await chooseInMenu(page, books.title, 'Edit campaign');
   await expect(title).toHaveValue(books.title);
   await chooseInAccount(page, 'Dashboard');
-  await page.getByRole('link', { name: `Edit ${lamps.title}` }).click();
+  await page.getByRole('tab', { name: 'My campaigns' }).click();
+  await chooseInMenu(page, lamps.title, 'Edit campaign');
   await expect(title).toHaveValue(lamps.title);
 
   // Two pages back at once, straight from one edit page to the other

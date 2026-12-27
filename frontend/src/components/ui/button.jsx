@@ -131,7 +131,8 @@ function Button({
       className={cn(
         "relative",
         buttonVariants({ variant, size, className }),
-        isAtWork && "cursor-default"
+        // Also with focusableWhenDisabled, but not while it says what it does
+        isAtWork ? "cursor-default" : "data-disabled:cursor-default data-disabled:opacity-50"
       )}
       disabled={disabled || loading || isAtWork}
       focusableWhenDisabled={isAtWork}

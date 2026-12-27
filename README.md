@@ -63,8 +63,8 @@ Every architectural decision in this project is deliberate and documented below,
 - **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search. When the search is down, people can type the address and click the map
 - **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone chooses an amount, and a payment that was made but not yet confirmed is never shown as failed
 - **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and quantities next to each item for goods pledges, with a collection address and preferred date. Your own donations and pledges are listed on the same page, and pledges can be cancelled there
-- **Dashboard:** *My Campaigns* (status badges, edit, delete, and a manage dialog), *My Donations* (payments and goods pledges, total donated, cancel a pledge), *Participation* (campaigns you joined, with leave) and *Notifications*
-- **Creator tools:** the manage dialog shows a campaign's donations, participants or goods pledges depending on its type, and a tab for each in a community drive. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected or release them in either place. The dashboard says how many are waiting
+- **Dashboard:** *Overview* (only what needs you now: pledges to collect, campaigns that were rejected or are under review, missing payout details, what you promised, unread notifications), *My campaigns* (status, progress, manage, edit, delete), *My donations* (payments as a table, goods pledges with how far they are, cancel a pledge), *Participation* (campaigns you joined, with leave) and *Notifications*
+- **Creator tools:** the manage panel shows a campaign's donations, participants or goods pledges depending on its type, and a tab for each in a community drive. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected or release them in either place. The dashboard says how many are waiting
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
 - **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, also with Google, signup and password reset), request size limits, centralized error handling, maximum lengths, and an input check that refuses database operators, repeated parameters and endlessly nested lists. Text is stored exactly as typed, and React escapes it when it is shown
@@ -202,8 +202,8 @@ Utthan/
 │       │   ├── auth/          # route guards, auth layout, login with Google
 │       │   ├── campaigns/     # card, form, tags, AI suggestions, image uploads, location picker, nearby
 │       │   │                  # list and map, the needs of a campaign and their stitches, pledges, photos
-│       │   ├── dashboard/     # my campaigns, my donations, participation,
-│       │   │                  # notifications, manage dialog, account settings forms
+│       │   ├── dashboard/     # overview, my campaigns, my donations, participation,
+│       │   │                  # notifications, manage panel, account settings forms
 │       │   ├── give/          # "What can you give?": the sentence, what it says, who needs it
 │       │   ├── home/          # start with a live campaign, totals, ways to help, newest campaigns
 │       │   ├── layout/        # navbar, notification bell, footer, global layout
@@ -372,7 +372,7 @@ VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend;
 
 ### 4. Try it out
 
-1. Sign up through the UI, then create a campaign at `/create-campaign`. It starts as `pending`, and you can see it, edit it or delete it from the *My Campaigns* tab on your dashboard.
+1. Sign up through the UI, then create a campaign at `/create-campaign`. It starts as `pending`, and you can see it, edit it or delete it from *My campaigns* on your dashboard.
 2. Make another account the first admin by editing its `role` field in MongoDB (signup deliberately ignores any role in the request). After that, admins can change roles at **Admin → Users**.
 3. Sign in as that admin, open **Admin → Campaigns** and approve the campaign so it appears in the public listing. It has to belong to another account, because nobody can approve their own.
 4. Sign in with a **second account** to try the supporter side: creators cannot donate to, pledge to or join their own campaigns. Donate through Razorpay test mode, join a participation campaign, or pledge goods, then watch the activity appear on the dashboards of both accounts.
@@ -395,7 +395,7 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they never contact Google or Razorpay. Logins from Google are signed by a stand-in with its own key, and the real code checks them. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-177 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, community drives from the form to the last pledge, ending a campaign, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, and the filters and the map with the keyboard. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+232 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, community drives from the form to the last pledge, ending a campaign, long words and links on a phone, a tablet and a computer, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, the filters and the map with the keyboard, what the dashboard says needs you, managing a campaign, and the sections of the profile with what goes wrong in them. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -468,7 +468,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Edit-campaign flow (shared form in edit mode)
 - [x] Donation checkout with Razorpay Checkout
 - [x] Join, leave and goods-pledge actions
-- [x] Dashboard: my campaigns (with manage dialog), my donations and pledges, participation
+- [x] Dashboard: overview, my campaigns (with manage panel), my donations and pledges, participation
 - [x] Profile and account settings page
 - [x] Notification bell and dashboard tab
 - [x] Live progress on the campaign page, live bell and notifications

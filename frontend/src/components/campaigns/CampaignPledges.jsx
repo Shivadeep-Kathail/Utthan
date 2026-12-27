@@ -3,8 +3,10 @@ import { toast } from 'sonner';
 import { Inbox, MapPin } from 'lucide-react';
 import { markCollected, releasePledge } from '@/api/goodsDonations.api';
 import { useCampaignPledges } from '@/hooks/useCampaignPledges';
+import { useLostFocus } from '@/hooks/useLostFocus';
 import { useQuestion } from '@/hooks/useQuestion';
 import { listItems } from '@/utils/donations';
+import { waitForDialog } from '@/utils/motion';
 import { cn } from '@/lib/utils';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { PledgeTrack } from '@/components/campaigns/PledgeTrack';
@@ -20,43 +22,58 @@ const getDonorName = (pledge) => pledge.donor?.name || 'Anonymous donor';
 
 /**
  * Who pledged what for a goods campaign, and where to collect it. Only its
- * creator may see this: on the campaign page, and in ManageCampaignDialog.
+ * creator may see this: on the campaign page, and in ManagePanel.
  *
  *   chosenId  the pledge to scroll to, when a notification was opened
  *   onChange  called after one was collected or released, so the totals are
  *             loaded again
  */
 function CampaignPledges({ campaign, chosenId, onChange }) {
-  const { pledges, error, reload, showStatus } = useCampaignPledges(campaign);
+  const { pledges, error, isLoading, reload, showStatus } = useCampaignPledges(campaign);
   const [isExpanded, setIsExpanded] = useState(false);
+
+  // "Try again" goes when it has worked
+  const [hasFailed, setHasFailed] = useState(false);
+  if (error && !hasFailed) setHasFailed(true);
+  const box = useRef(null);
+  useLostFocus(box, hasFailed && pledges !== null);
+
+  // "Show all" goes when it is used, so the first of the others gets the focus
+  const list = useRef(null);
+  useEffect(() => {
+    if (isExpanded) list.current.children[SHOWN_FIRST]?.focus();
+  }, [isExpanded]);
+
   const collecting = useQuestion();
   const releasing = useQuestion();
   const [isSaving, setIsSaving] = useState(false);
 
-  // What still has to be collected comes first, and then the newest
+  // What still had to be collected when it was loaded comes first, and then the
+  // newest. So one that was just collected stays where it is
+  const [firstStatus, setFirstStatus] = useState({});
+  if (pledges?.some(({ _id }) => !firstStatus[_id])) {
+    setFirstStatus(
+      Object.fromEntries(pledges.map(({ _id, status }) => [_id, firstStatus[_id] ?? status])),
+    );
+  }
+  const getOrder = ({ _id, status }) => ORDER[firstStatus[_id] ?? status];
   const sorted = [...(pledges ?? [])].sort(
-    (a, b) =>
-      ORDER[a.status] - ORDER[b.status] || new Date(b.createdAt) - new Date(a.createdAt),
+    (a, b) => getOrder(a) - getOrder(b) || new Date(b.createdAt) - new Date(a.createdAt),
   );
   const chosenIndex = sorted.findIndex(({ _id }) => _id === chosenId);
-  const isChosenShown = chosenIndex !== -1;
   const isShort = !isExpanded && chosenIndex < SHOWN_FIRST;
   const shown = isShort ? sorted.slice(0, SHOWN_FIRST) : sorted;
-
-  const chosen = useRef(null);
-  useEffect(() => {
-    if (!isChosenShown) return;
-    chosen.current.scrollIntoView({ block: 'center' });
-    chosen.current.focus({ preventScroll: true });
-  }, [chosenId, isChosenShown]);
 
   const finish = async ({ _id }, status, request, message) => {
     setIsSaving(true);
     try {
       await request(_id);
-      showStatus(_id, status);
       toast.success(message);
-      onChange();
+      // The question closes first, so that the track can be seen moving
+      waitForDialog().then(() => {
+        showStatus(_id, status);
+        onChange();
+      });
       return true;
     } catch (err) {
       toast.error(err?.message ?? 'Failed to change the pledge.');
@@ -79,7 +96,16 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
       <Notice
         look="error"
         title="The pledges couldn't be loaded"
-        action={<Button variant="outline" onClick={reload}>Try again</Button>}
+        action={
+          <Button
+            variant="outline"
+            state={isLoading ? 'sending' : 'idle'}
+            sendingLabel="Loading…"
+            onClick={reload}
+          >
+            Try again
+          </Button>
+        }
       >
         {error.message}
       </Notice>
@@ -97,27 +123,29 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
 
   if (pledges.length === 0) {
     return (
-      <EmptyState icon={Inbox} title="No pledges yet">
-        No pledges have been made to this campaign yet.
-      </EmptyState>
+      <div ref={box} tabIndex={-1} className="rounded-xl">
+        <EmptyState icon={Inbox} title="No pledges yet">
+          No pledges have been made to this campaign yet.
+        </EmptyState>
+      </div>
     );
   }
 
   const count = (status) => pledges.filter((pledge) => pledge.status === status).length;
 
   return (
-    <div>
+    <div ref={box} tabIndex={-1} className="rounded-xl">
       <p className="mb-3 text-sm">
         <span className="font-semibold">{count('pledged')} to collect</span>,{' '}
         {count('collected')} collected, {pledges.length} in all
       </p>
 
-      <div className="space-y-3">
+      <div ref={list} className="space-y-3">
         {shown.map((pledge) => (
           <Pledge
             key={pledge._id}
             pledge={pledge}
-            chosenRef={pledge._id === chosenId ? chosen : null}
+            isChosen={pledge._id === chosenId}
             onCollect={() => collecting.ask(pledge)}
             onRelease={() => releasing.ask(pledge)}
           />
@@ -158,19 +186,28 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
   );
 }
 
-/** One pledge. `chosenRef` is only given to the one that should stand out. */
-function Pledge({ pledge, chosenRef, onCollect, onRelease }) {
+/** One pledge. `isChosen`: it stands out, and the page goes to it. */
+function Pledge({ pledge, isChosen, onCollect, onRelease }) {
   const donorName = getDonorName(pledge);
+  const box = useRef(null);
+  // Its buttons go when one was used
+  useLostFocus(box, pledge.status !== 'pledged');
+
+  useEffect(() => {
+    if (!isChosen) return;
+    box.current.scrollIntoView({ block: 'center' });
+    box.current.focus({ preventScroll: true });
+  }, [isChosen]);
 
   return (
     <article
-      ref={chosenRef}
-      tabIndex={chosenRef ? -1 : undefined}
-      aria-current={chosenRef ? 'true' : undefined}
+      ref={box}
+      tabIndex={-1}
+      aria-current={isChosen ? 'true' : undefined}
       aria-label={`Pledge from ${donorName}`}
       className={cn(
         'grid gap-x-8 gap-y-4 rounded-xl border bg-card p-4 md:grid-cols-2',
-        chosenRef ? 'border-foreground shadow-[inset_0_0_0_1px_var(--foreground)]' : 'border-border',
+        isChosen ? 'border-foreground shadow-[inset_0_0_0_1px_var(--foreground)]' : 'border-border',
       )}
     >
       <div className="min-w-0">

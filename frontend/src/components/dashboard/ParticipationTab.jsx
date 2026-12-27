@@ -1,256 +1,132 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Users, Search } from 'lucide-react';
-
+import { Users } from 'lucide-react';
 import { getMyParticipations, leaveCampaign } from '@/api/campaigns.api';
-import { CAMPAIGN_STATUS } from '@/utils/campaigns';
-import { formatDate } from '@/utils/format';
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { CampaignLink } from '@/components/dashboard/CampaignLink';
+import { Loaded, Row, Rows } from '@/components/dashboard/Rows';
+import { EmptyState } from '@/components/feedback/EmptyState';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { StatusTag } from '@/components/ui/status-tag';
+import { useList } from '@/hooks/useList';
+import { useQuestion } from '@/hooks/useQuestion';
+import { CAMPAIGN_STATUS } from '@/utils/campaigns';
+import { focusNextTo } from '@/utils/focus';
+import { formatDate } from '@/utils/format';
+import { waitForDialog } from '@/utils/motion';
 
-/* ── Row skeleton ──────────────────────────────────────────────── */
+const loadParticipations = async () => (await getMyParticipations()).data?.participations ?? [];
+const toRowId = ({ _id }) => `participation-${_id}`;
 
-function RowSkeleton() {
-  return (
-    <div className="donations-row" aria-hidden="true">
-      <div className="donations-row-main">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-3 w-20" />
-      </div>
-      <div className="donations-row-end">
-        <Skeleton className="h-5 w-16 rounded-full" />
-        <Skeleton className="h-3 w-24" />
-      </div>
-    </div>
-  );
-}
-
-/* ── Main component ────────────────────────────────────────────── */
-
+/** The campaigns somebody joined, with a way out of each. */
 function ParticipationTab() {
-  const [participations, setParticipations] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  // Leave confirmation dialog state
-  const [leaveTarget, setLeaveTarget] = useState(null);
+  const participations = useList(loadParticipations);
+  const question = useQuestion();
   const [isLeaving, setIsLeaving] = useState(false);
+  const { campaign } = question.about ?? {};
 
-  const fetchData = useCallback(async () => {
-    try {
-      setError(null);
-      setIsLoading(true);
-      const res = await getMyParticipations();
-      setParticipations(res.data?.participations ?? []);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  const handleLeaveConfirm = async () => {
-    if (!leaveTarget) return;
-
-    const slug = leaveTarget.campaign?.slug;
-    if (!slug) {
-      toast.error('Cannot leave — campaign is unavailable.');
-      setLeaveTarget(null);
-      return;
-    }
-
+  const handleLeave = async () => {
+    const left = question.about;
     setIsLeaving(true);
     try {
-      await leaveCampaign(slug);
-      // Remove from local list
-      setParticipations((prev) =>
-        prev.filter((p) => p._id !== leaveTarget._id),
-      );
+      await leaveCampaign(left.campaign.slug);
       toast.success('You have left the campaign.');
-      setLeaveTarget(null);
+      // The question closes first
+      waitForDialog().then(() => {
+        const row = document.getElementById(toRowId(left));
+        if (row) focusNextTo(row);
+        participations.change((list) => list.filter(({ _id }) => _id !== left._id));
+      });
+      return true;
     } catch (err) {
       toast.error(err?.message ?? 'Failed to leave campaign.');
-      if (err?.status === 409 || err?.status === 404) {
-        // Already left in another tab, or the campaign was removed
-        setLeaveTarget(null);
-        fetchData();
-      }
+      // Already left in another tab, or the campaign was removed
+      if (err?.status === 409 || err?.status === 404) participations.reload();
+      return false;
     } finally {
       setIsLeaving(false);
+      question.close();
     }
   };
 
-  /* ── Loading state ── */
-
-  if (isLoading) {
-    return (
-      <div className="donations-list">
-        {Array.from({ length: 3 }, (_, i) => (
-          <RowSkeleton key={i} />
-        ))}
-      </div>
-    );
-  }
-
-  /* ── Error state ── */
-
-  if (error) {
-    return (
-      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border p-8">
-        <p className="text-sm text-destructive">
-          {error?.message ?? 'Failed to load participation history.'}
-        </p>
-        <Button variant="outline" size="sm" onClick={fetchData}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-
-  /* ── Empty state ── */
-
-  if (participations.length === 0) {
-    return (
-      <div className="my-campaigns-empty">
-        <div className="my-campaigns-empty-icon">
-          <Users className="size-8 text-muted-foreground/50" aria-hidden="true" />
-        </div>
-        <p className="text-sm text-muted-foreground">
-          You haven&apos;t joined any campaigns yet.
-        </p>
-        <Link
-          to="/campaigns"
-          className={buttonVariants({ size: 'sm' })}
-        >
-          <Search className="size-4 mr-1" aria-hidden="true" />
-          Browse campaigns
-        </Link>
-      </div>
-    );
-  }
-
-  /* ── Data ── */
-
   return (
     <>
-      <div className="donations-section">
-        <div className="donations-section-header">
-          <p className="text-sm text-muted-foreground">
-            {participations.length} campaign
-            {participations.length !== 1 ? 's' : ''} joined
-          </p>
-        </div>
+      <Loaded source={participations} failed="The campaigns you joined couldn't be loaded">
+        {(list) => (list.length === 0 ? (
+          <EmptyState
+            icon={Users}
+            title="You haven't joined any campaigns yet"
+            action={
+              <Link
+                to="/campaigns?type=participation"
+                className={buttonVariants({ variant: 'outline' })}
+              >
+                Find a campaign to join
+              </Link>
+            }
+          >
+            Campaigns that look for volunteers have a button to join.
+          </EmptyState>
+        ) : (
+          <>
+            <p className="mb-3 text-sm text-muted-foreground">
+              {list.length} {list.length === 1 ? 'campaign' : 'campaigns'} joined
+            </p>
+            <Rows>
+              {list.map((participation) => (
+                <Participation
+                  key={participation._id}
+                  participation={participation}
+                  onLeave={() => question.ask(participation)}
+                />
+              ))}
+            </Rows>
+          </>
+        ))}
+      </Loaded>
 
-        <div className="donations-list">
-          {participations.map((participation) => {
-            const campaign = participation.campaign;
-            const hasValidCampaign = campaign?.title && campaign?.slug;
-
-            const statusCfg = hasValidCampaign
-              ? CAMPAIGN_STATUS[campaign.status] ?? CAMPAIGN_STATUS.pending
-              : null;
-
-            return (
-              <article key={participation._id} className="donations-row">
-                <div className="donations-row-main">
-                  {hasValidCampaign && !campaign.isPublic ? (
-                    // Its page is hidden or removed, so don't link to it
-                    <span>{campaign.title}</span>
-                  ) : hasValidCampaign ? (
-                    <Link
-                      to={`/campaigns/${campaign.slug}`}
-                      className="donations-campaign-link"
-                    >
-                      {campaign.title}
-                    </Link>
-                  ) : (
-                    <span className="donations-unavailable">
-                      Campaign unavailable
-                    </span>
-                  )}
-                </div>
-                <div className="donations-row-end">
-                  {statusCfg && (
-                    <StatusTag tone={statusCfg.tone}>{statusCfg.label}</StatusTag>
-                  )}
-                  <span className="donations-date">
-                    Joined {formatDate(participation.createdAt)}
-                  </span>
-                  {hasValidCampaign && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setLeaveTarget(participation)}
-                    >
-                      Leave
-                    </Button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ── Leave confirmation dialog ── */}
-      <Dialog
-        open={!!leaveTarget}
-        onOpenChange={(open) => {
-          if (!open) setLeaveTarget(null);
-        }}
-        isBusy={isLeaving}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Leave Campaign</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to leave{' '}
-              <strong>
-                &quot;{leaveTarget?.campaign?.title ?? 'this campaign'}&quot;
-              </strong>
-              ?{' '}
-              {leaveTarget?.campaign?.status === 'active'
-                ? 'You can join it again while it has free places.'
-                : 'It is not active, so you can’t join it again at the moment.'}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setLeaveTarget(null)}
-              disabled={isLeaving}
-            >
-              Stay
-            </Button>
-            <Button
-              variant="strong"
-              size="sm"
-              onClick={handleLeaveConfirm}
-              loading={isLeaving}
-            >
-              Yes, leave campaign
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={question.isOpen}
+        onOpenChange={(open) => { if (!open) question.close(); }}
+        title="Leave this campaign?"
+        description={
+          campaign?.status === 'active'
+            ? 'You can join it again while it has free places.'
+            : "It is not active, so you can't join it again at the moment."
+        }
+        subject={{ label: 'Campaign', name: campaign?.title }}
+        confirmLabel="Leave campaign"
+        cancelLabel="Stay"
+        look="strong"
+        loading={isLeaving}
+        onConfirm={handleLeave}
+      />
     </>
   );
 }
 
-export { ParticipationTab };
+function Participation({ participation, onLeave }) {
+  const { campaign, createdAt } = participation;
+  const status = campaign && (CAMPAIGN_STATUS[campaign.status] ?? CAMPAIGN_STATUS.pending);
 
+  return (
+    <Row
+      id={toRowId(participation)}
+      end={campaign && (
+        <Button variant="outline" size="sm" onClick={onLeave}>
+          Leave campaign
+          <span className="sr-only">: {campaign.title}</span>
+        </Button>
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 className="min-w-0"><CampaignLink campaign={campaign} /></h3>
+        {status && <StatusTag tone={status.tone}>{status.label}</StatusTag>}
+      </div>
+      <p className="mt-0.5 text-xs text-muted-foreground">Joined {formatDate(createdAt)}</p>
+    </Row>
+  );
+}
+
+export { ParticipationTab };

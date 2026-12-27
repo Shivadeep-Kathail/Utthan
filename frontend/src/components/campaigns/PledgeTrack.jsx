@@ -35,7 +35,8 @@ function Point({ icon, isReached, children, note }) {
 /**
  * Where a goods pledge is: pledged, then collected. A released or cancelled
  * one ends there instead. The day the donor prefers is written between them,
- * but isn't a step: nothing happens by itself on that day.
+ * but isn't a step: nothing happens by itself on that day. When the pledge is
+ * finished while it is on the screen, the line fills up to its last point.
  *
  * - viewer:   'donor' or 'organiser'
  * - children: what this viewer can do now, such as "Cancel pledge"
@@ -55,15 +56,20 @@ function PledgeTrack({ pledge, viewer, children }) {
         <li
           className={cn(
             'relative min-w-0 flex-1 pt-6 text-center text-xs text-muted-foreground',
-            // The line between the two points
-            'before:absolute before:top-3.5 before:-right-8 before:-left-8 before:h-0.5',
-            isOpen ? 'before:bg-input' : 'before:bg-foreground',
+            // The line between the two points, and the same in the colour of
+            // what is reached. That one grows when the last point is
+            'before:absolute before:top-3.5 before:-right-8 before:-left-8 before:h-0.5 before:bg-input',
+            'after:absolute after:top-3.5 after:-right-8 after:-left-8 after:h-0.5 after:origin-left after:bg-foreground after:transition-transform after:duration-200',
+            isOpen && 'after:scale-x-0',
           )}
         >
           {preferredCollectionDate && (status === 'pledged' || status === 'collected') && (
             <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5">
               <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
-              <span>Preferred day {formatDate(preferredCollectionDate)}</span>
+              <span>
+                Preferred day{' '}
+                <span className="whitespace-nowrap">{formatDate(preferredCollectionDate)}</span>
+              </span>
             </span>
           )}
         </li>

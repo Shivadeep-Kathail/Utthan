@@ -1,16 +1,20 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { toast } from 'sonner';
+import { Check } from 'lucide-react';
 import { z } from 'zod/v4';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { toast } from 'sonner';
-import { Lock } from 'lucide-react';
-
-import { useAuth } from '@/context/AuthContext';
 import * as authApi from '@/api/auth.api';
-import { PasswordInput } from '@/components/ui/password-input';
-import { Button } from '@/components/ui/button';
+import { SettingsSection } from '@/components/dashboard/SettingsSection';
 import { FieldError } from '@/components/feedback/FieldError';
-import { newPasswordSchema } from '@/utils/passwords';
+import { Notice } from '@/components/feedback/Notice';
+import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { PasswordInput } from '@/components/ui/password-input';
+import { useAuth } from '@/context/AuthContext';
+import { useNewPassword } from '@/hooks/useNewPassword';
+import { useSending } from '@/hooks/useSending';
+import { newPasswordSchema, PASSWORDS_DIFFER } from '@/utils/passwords';
 
 const changePasswordSchema = z
   .object({
@@ -20,20 +24,22 @@ const changePasswordSchema = z
   })
   .refine((data) => data.password === data.passwordConfirm, {
     path: ['passwordConfirm'],
-    message: 'Passwords do not match',
+    message: PASSWORDS_DIFFER,
   });
 
 /**
- * Change password form.
- * Calls updatePassword, which returns a new cookie + user.
- * Updates AuthContext user state on success (per user feedback).
+ * The server answers with a new login for this device, and ends all others.
+ * Leaving this section takes the form away, so no password stays in it.
  */
 function ChangePasswordForm() {
   const { setUser } = useAuth();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const saving = useSending();
+  const [isChanged, setIsChanged] = useState(false);
+  const form = useRef(null);
 
   const {
     register,
+    control,
     handleSubmit,
     reset,
     setError,
@@ -42,100 +48,110 @@ function ChangePasswordForm() {
     resolver: zodResolver(changePasswordSchema),
     defaultValues: { passwordCurrent: '', password: '', passwordConfirm: '' },
   });
+  const { isLongEnough, compare, getError } = useNewPassword(control);
 
   const onSubmit = async (data) => {
-    setIsSubmitting(true);
+    setIsChanged(false);
     try {
-      const res = await authApi.updatePassword(data);
-      // Update user from response (backend issues fresh cookie + returns user)
+      const res = await saving.send(() => authApi.updatePassword(data));
       setUser(res.data.user);
-      toast.success('Password changed successfully');
+      if (!form.current) toast.success('Password changed successfully');
+      setIsChanged(true);
       reset();
     } catch (err) {
-      // The only 403 here is a wrong current password → show it on that field
+      // Another section was opened meanwhile, so it can't be said in the form
+      if (!form.current) toast.error(`Your password wasn't changed. ${err.message}`);
+      // The only 403 here is a wrong current password
       if (err.code === 'FORBIDDEN') {
-        setError('passwordCurrent', { message: 'Current password is incorrect' });
-      } else if (err.code === 'VALIDATION') {
-        setError('root', { message: err.message });
+        setError(
+          'passwordCurrent',
+          { message: 'Current password is incorrect' },
+          { shouldFocus: true },
+        );
       } else {
-        toast.error(err.message);
+        setError('root', { message: err.message });
       }
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="settings-card">
-      <div className="settings-card-header">
-        <div className="flex items-center gap-2">
-          <Lock className="size-4 text-primary" aria-hidden="true" />
-          <h3 className="settings-card-title">Change password</h3>
-        </div>
-        <p className="settings-card-desc">
-          Changing it logs you out on every other device.
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
-        <div className="form-group">
-          <div className="form-field">
-            <label htmlFor="pwd-current" className="form-label">
-              Current password
-            </label>
+    <SettingsSection
+      title="Password"
+      description="Changing it logs you out on every other device."
+    >
+      <form
+        ref={form}
+        onSubmit={handleSubmit(onSubmit, compare)}
+        noValidate
+        className="space-y-5"
+      >
+        <Field
+          id="pwd-current"
+          label="Current password"
+          error={errors.passwordCurrent?.message}
+        >
+          {(props) => (
             <PasswordInput
-              id="pwd-current"
               autoComplete="current-password"
-              aria-invalid={!!errors.passwordCurrent}
+              {...props}
               {...register('passwordCurrent')}
             />
-            {errors.passwordCurrent && (
-              <FieldError>{errors.passwordCurrent.message}</FieldError>
-            )}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="pwd-new" className="form-label">
-              New password
-            </label>
-            <PasswordInput
-              id="pwd-new"
-              autoComplete="new-password"
-              aria-invalid={!!errors.password}
-              {...register('password')}
-            />
-            {errors.password && (
-              <FieldError>{errors.password.message}</FieldError>
-            )}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="pwd-new-confirm" className="form-label">
-              Confirm new password
-            </label>
-            <PasswordInput
-              id="pwd-new-confirm"
-              autoComplete="new-password"
-              aria-invalid={!!errors.passwordConfirm}
-              {...register('passwordConfirm')}
-            />
-            {errors.passwordConfirm && (
-              <FieldError>{errors.passwordConfirm.message}</FieldError>
-            )}
-          </div>
-
-          {errors.root && (
-            <FieldError>{errors.root.message}</FieldError>
           )}
+        </Field>
+        <Field
+          id="pwd-new"
+          label="New password"
+          hint={
+            <span className="flex items-center gap-1">
+              At least 8 characters
+              {isLongEnough && (
+                <>
+                  <Check className="size-4 text-success" aria-hidden="true" />
+                  <span className="sr-only">, done</span>
+                </>
+              )}
+            </span>
+          }
+          error={errors.password?.message}
+        >
+          {(props) => (
+            <PasswordInput autoComplete="new-password" {...props} {...register('password')} />
+          )}
+        </Field>
+        <Field
+          id="pwd-new-confirm"
+          label="Confirm new password"
+          error={getError(errors.passwordConfirm?.message)}
+        >
+          {(props) => (
+            <PasswordInput
+              autoComplete="new-password"
+              {...props}
+              {...register('passwordConfirm', { onBlur: compare })}
+            />
+          )}
+        </Field>
 
-          <div className="flex justify-end pt-1">
-            <Button type="submit" size="sm" loading={isSubmitting}>
-              Update password
-            </Button>
-          </div>
-        </div>
+        <FieldError>{errors.root?.message}</FieldError>
+        {isChanged && (
+          <Notice look="success" title="Password changed successfully">
+            You are logged out on every other device.
+          </Notice>
+        )}
+        <Button
+          type="submit"
+          className="max-sm:w-full"
+          // Pressing it doesn't leave the field above. "Passwords do not match"
+          // would come at that moment and move the button away from the click
+          onMouseDown={(event) => event.preventDefault()}
+          state={saving.state}
+          sendingLabel="Saving…"
+          doneLabel="Saved"
+        >
+          Update password
+        </Button>
       </form>
-    </div>
+    </SettingsSection>
   );
 }
 

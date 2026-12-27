@@ -1,5 +1,5 @@
 import {
-  API, createCampaign, expect, fillPledge, findDay, inDays, moderate, openApproved,
+  API, chooseInMenu, createCampaign, expect, fillPledge, findDay, inDays, moderate, openApproved,
   openNewcomer, pledgeRice, quantityOf, test,
 } from './helpers.js';
 
@@ -196,17 +196,17 @@ test('a question stays open until it is answered by the server', async ({ openAs
 
   await user.goto('/dashboard?tab=donations');
   await user.getByRole('button', { name: 'Cancel pledge' }).click();
-  await confirm(user, '**/cancel', 'Yes, cancel pledge', 'Pledge cancelled.');
+  await confirm(user, '**/cancel', 'Cancel pledge', 'Pledge cancelled.');
 
   await user.goto('/dashboard?tab=participation');
   await user.getByRole('button', { name: 'Leave' }).click();
-  await confirm(user, '**/leave', 'Yes, leave campaign', 'You have left the campaign.');
+  await confirm(user, '**/leave', 'Leave campaign', 'You have left the campaign.');
 
   await creator.goto('/dashboard?tab=notifications');
   await creator.getByRole('button', { name: 'Clear all' }).click();
-  await confirm(creator, '**/api/notifications*', 'Clear all', /^No notifications\./);
+  await confirm(creator, '**/api/notifications*', 'Clear all', /^No notifications$/);
 
-  await creator.goto('/dashboard');
+  await creator.goto('/dashboard?tab=campaigns');
   await creator.getByRole('button', { name: 'Manage Rice for the school' }).click();
   await creator.getByRole('button', { name: 'Mark collected' }).click();
   await confirm(creator, '**/collect', 'Yes, mark collected', 'Pledge marked as collected.');
@@ -214,7 +214,7 @@ test('a question stays open until it is answered by the server', async ({ openAs
   await expect(creator.getByRole('dialog', { name: /^Manage: / })).toBeVisible();
   await creator.keyboard.press('Escape');
 
-  await creator.getByRole('button', { name: 'Delete Paint the school wall' }).click();
+  await chooseInMenu(creator, 'Paint the school wall', 'Delete campaign');
   await confirm(
     creator, '**/api/campaign/paint*', 'Yes, delete campaign', /has been deleted/,
   );
@@ -234,7 +234,7 @@ test('a question stays open until it is answered by the server', async ({ openAs
   await expect(user.getByText(/₹500 has been verified/)).toBeVisible();
   await user.unrouteAll();
 
-  await user.goto('/profile');
+  await user.goto('/profile?section=delete');
   await user.getByRole('button', { name: 'Delete my account' }).click();
   await confirm(user, '**/deleteMe', 'Yes, delete my account', 'Account deleted');
 });
@@ -267,14 +267,14 @@ test('a closed or deleted campaign can be left', async ({ openAs }) => {
 
   // On the dashboard
   await user.goto('/dashboard?tab=participation');
-  const rows = user.getByRole('main').getByRole('article');
+  const rows = user.getByRole('main').getByRole('listitem');
   await expect(rows).toHaveCount(2);
   for (const title of ['Clean the new fort', 'Clean the last fort']) {
     await rows.filter({ hasText: title }).getByRole('button', { name: 'Leave' }).click();
     const sure = user.getByRole('dialog');
     await expect(sure).toContainText(title);
     await expect(sure).toContainText('join it again');
-    await sure.getByRole('button', { name: 'Yes, leave campaign' }).click();
+    await sure.getByRole('button', { name: 'Leave campaign' }).click();
     await expect(sure).toBeHidden();
     await expect(rows.filter({ hasText: title })).toHaveCount(0);
   }

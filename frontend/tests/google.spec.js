@@ -78,7 +78,7 @@ test('an account with a password asks for it once', async ({ openAs }) => {
   await logIn(page, user.email);
 
   // They still have their password, so they can change it
-  await page.goto('/profile');
+  await page.goto('/profile?section=password');
   await expect(page.getByLabel('Current password')).toBeVisible();
   await expect(page.getByText('Set a password')).toBeHidden();
 });
@@ -123,18 +123,37 @@ test('without a password, the profile offers to set one', async ({ openAs }) => 
   await googleButton(page).click();
   await expect(page).toHaveURL('/dashboard');
 
-  await page.goto('/profile');
+  await page.goto('/profile?section=password');
   await expect(page.getByRole('heading', { name: 'Set a password' })).toBeVisible();
   await expect(page.getByLabel('Current password')).toBeHidden();
+
+  // It also says so when it fails while another section is open
+  let letGo;
+  const isAllowed = new Promise((resolve) => { letGo = resolve; });
+  await page.route('**/users/forgotPassword', async (route) => {
+    await isAllowed;
+    await route.abort();
+  });
+  await page.getByRole('button', { name: 'Email me a link' }).click();
+  await page.getByRole('tab', { name: 'Delete account' }).click();
+  await expect(page.getByRole('button', { name: 'Delete my account' })).toBeVisible();
+  letGo();
+  await expect(page.getByText("The link wasn't sent.")).toBeVisible();
+  await page.unrouteAll();
+  await page.getByRole('tab', { name: 'Set a password' }).click();
+
   await page.getByRole('button', { name: 'Email me a link' }).click();
   await expect(page.getByText(`sent a link to ${email}`)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send it again' })).toBeEnabled();
 
   // Saving something else doesn't lose it
+  await page.getByRole('tab', { name: 'Your details' }).click();
   await page.getByLabel('Full name').fill('Gita Rao');
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('Profile updated')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Save changes ?, saved$/ })).toBeVisible();
+  await page.getByRole('tab', { name: 'Set a password' }).click();
   await expect(page.getByRole('heading', { name: 'Set a password' })).toBeVisible();
+  await expect(page.getByText(`sent a link to ${email}`)).toBeVisible();
 });
 
 test('a closed account is told so', async ({ openAs }) => {

@@ -208,6 +208,12 @@ export async function chooseInAccount(page, name) {
   await page.getByRole('dialog', { name: 'Account' }).getByRole(role, { name }).click();
 }
 
+/** One of the things behind "…" at a campaign on the dashboard: 'Edit campaign'. */
+export async function chooseInMenu(page, title, name) {
+  await page.getByRole('button', { name: `More for ${title}` }).click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
 /** One of the buttons above a list of campaigns: 'Goods Donation', or on a computer also 'All'. */
 export const typeButton = (page, name) =>
   page.getByRole('group', { name: 'Type' }).getByRole('button', { name });

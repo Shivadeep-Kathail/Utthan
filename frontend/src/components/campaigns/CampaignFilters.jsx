@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import {
   Drawer, DrawerClose, DrawerContent, DrawerTrigger,
 } from '@/components/ui/drawer';
+import { JOINED, JOINED_OPTION, JoinedLabel } from '@/components/ui/joined';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -43,25 +44,14 @@ function TypeControl({ value, onChange }) {
       aria-label="Type"
       value={value || ALL}
       onValueChange={choose}
-      // The outline is above the options, so the fill of one reaches its middle
-      className="relative flex-nowrap gap-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-lg after:border-[1.5px] after:border-input"
+      className={JOINED}
     >
       {[{ value: ALL, label: 'All' }, ...TYPE_OPTIONS].map((option) => {
         const Icon = TYPE_ICONS[option.value];
         return (
-          <Toggle
-            key={option.value}
-            value={option.value}
-            className="relative inline-flex h-11 cursor-pointer items-center gap-2 px-3.5 text-sm whitespace-nowrap text-muted-foreground transition-colors select-none first:rounded-l-lg last:rounded-r-lg hover:text-foreground focus-visible:z-10 focus-visible:rounded-lg data-pressed:bg-accent data-pressed:font-semibold data-pressed:text-foreground"
-          >
-            {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
-            {/* As wide as in semibold, so the others stay where they are */}
-            <span
-              data-text={option.label}
-              className="grid after:invisible after:h-0 after:font-semibold after:content-[attr(data-text)]"
-            >
-              {option.label}
-            </span>
+          <Toggle key={option.value} value={option.value} className={JOINED_OPTION}>
+            {Icon && <Icon aria-hidden="true" />}
+            <JoinedLabel text={option.label} />
           </Toggle>
         );
       })}

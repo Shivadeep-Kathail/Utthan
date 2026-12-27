@@ -59,7 +59,7 @@ test('logging out says so when it fails', async ({ openAs }) => {
   await expect(accountButton(page)).toBeVisible();
 
   // Deleting the account logs out on the server, without that request
-  await page.goto('/profile');
+  await page.goto('/profile?section=delete');
   await page.getByRole('button', { name: 'Delete my account' }).click();
   await page.getByRole('button', { name: 'Yes, delete my account' }).click();
   await expect(page.getByText('Account deleted')).toBeVisible();
@@ -92,6 +92,7 @@ test('the profile form never loses what is in it', async ({ openAs }) => {
   const name = page.getByLabel('Full name');
   await phone.fill('');
   await name.fill('Careful Person');
+  await page.getByRole('tab', { name: 'Password' }).click();
   await page.getByLabel('Current password').fill(PASSWORD);
   const fillNew = async (password) => {
     await page.getByLabel('New password', { exact: true }).fill(password);
@@ -102,6 +103,7 @@ test('the profile form never loses what is in it', async ({ openAs }) => {
   await expect(page.getByText(/too long/)).toBeVisible();
   await fillNew('NewPassword456');
   await expect(page.getByText('Password changed successfully')).toBeVisible();
+  await page.getByRole('tab', { name: 'Your details' }).click();
   await expect(name).toHaveValue('Careful Person');
 
   // The button is also disabled while it is being saved, so wait for the answer

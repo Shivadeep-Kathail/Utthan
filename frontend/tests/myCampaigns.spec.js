@@ -1,5 +1,6 @@
 import {
-  API, chooseInAccount, createCampaign, expect, fillNewCampaign, openCreator, PHOTO, test,
+  API, chooseInAccount, chooseInMenu, createCampaign, expect, fillNewCampaign, openCreator,
+  PHOTO, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -50,8 +51,8 @@ test('someone else approves the campaign of a moderator', async ({ openAs }) => 
 test('a campaign that was already deleted disappears from the list', async ({ openAs }) => {
   const title = 'Kites for the festival';
   const { page, campaign } = await openCreator(openAs, 'Two tabs', title);
-  await page.goto('/dashboard');
-  await page.getByRole('button', { name: `Delete ${title}` }).click();
+  await page.goto('/dashboard?tab=campaigns');
+  await chooseInMenu(page, title, 'Delete campaign');
   await page.request.delete(`${API}/campaign/${campaign.slug}`);
   await page.getByRole('button', { name: 'Yes, delete campaign' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

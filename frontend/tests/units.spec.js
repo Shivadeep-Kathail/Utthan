@@ -58,7 +58,7 @@ test('a creator chooses units, and everyone sees them', async ({ openAs }) => {
   await expect(donor.getByText('4 kg Rice, 2 × Blankets', { exact: true })).toBeVisible();
 
   await donor.goto('/dashboard?tab=donations');
-  await expect(donor.getByText('4 kg Rice', { exact: true })).toBeVisible();
+  await expect(donor.getByText('4 kg Rice, 2 × Blankets', { exact: true })).toBeVisible();
   await donor.getByRole('button', { name: 'Cancel pledge' }).click();
   await expect(donor.getByRole('dialog').getByText('4 kg Rice, 2 × Blankets')).toBeVisible();
 

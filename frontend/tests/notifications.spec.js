@@ -16,7 +16,7 @@ test('a creator hears about an approval and new participants', async ({ openAs }
   const { page, campaign } = await openCreator(openAs, 'Listener', title);
   await expect(bell(page)).toBeVisible();
   await bell(page).click();
-  await expect(page.getByText('No notifications.')).toBeVisible();
+  await expect(page.getByText('No notifications', { exact: true })).toBeVisible();
 
   const [moderator, user] = await Promise.all(['moderator', 'user'].map(openAs));
   await moderate(moderator, campaign, 'approve');
@@ -97,7 +97,7 @@ test('a pledge notification opens that pledge', async ({ openAs }) => {
   await expect(pledges).toHaveCount(11);
 
   // The dashboard says that there is something to collect
-  await page.goto('/dashboard');
+  await page.goto('/dashboard?tab=campaigns');
   await page.getByRole('button', { name: `10 pledges to collect for ${title}` }).click();
   const dialog = page.getByRole('dialog', { name: `Manage: ${title}` });
   await dialog.getByRole('button', { name: 'Mark collected' }).first().click();
@@ -196,10 +196,10 @@ test('clearing all notifications', async ({ openAs }) => {
   await expect(bell(page, 1)).toBeVisible();
 
   await remove(items).click();
-  await expect(page.getByText('No notifications.')).toBeVisible();
+  await expect(page.getByText('No notifications', { exact: true })).toBeVisible();
   await expect(bell(page)).toBeVisible();
   await page.reload();
-  await expect(page.getByText('No notifications.')).toBeVisible();
+  await expect(page.getByText('No notifications', { exact: true })).toBeVisible();
 });
 
 test('a session that ended does not interrupt reading a public page', async ({ openAs }) => {

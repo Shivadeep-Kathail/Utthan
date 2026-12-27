@@ -63,7 +63,7 @@ export function listGivenPoints(donations) {
 const STATUS = {
   pending: { label: 'Pending', tone: 'warning' },
   created: { label: 'Not completed', tone: 'neutral' },
-  captured: { label: 'Captured', tone: 'success' },
+  captured: { label: 'Paid', tone: 'success' },
   failed: { label: 'Failed', tone: 'error' },
   refunded: { label: 'Refunded', tone: 'neutral' },
 };

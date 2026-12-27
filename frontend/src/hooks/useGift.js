@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useHeld } from '@/hooks/useHeld';
-import { wait, waitForStitches } from '@/utils/motion';
+import { DONE_MS, wait, waitForStitches } from '@/utils/motion';
 import { startOwnGift } from '@/utils/ownGifts';
-
-/** How long a button says "Done". */
-const DONE_MS = 1500;
 
 /**
  * What is the same for every gift, whether it is money, goods or a place:

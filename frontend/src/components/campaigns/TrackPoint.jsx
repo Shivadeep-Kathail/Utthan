@@ -6,12 +6,12 @@ import { cn } from '@/lib/utils';
  * between them, is up to the track.
  */
 
-/** `icon` is only shown when the point is reached. */
+/** `icon` is only shown when the point is reached, and fades in when that changes. */
 function PointCircle({ icon: Icon, isReached }) {
   return (
     <span
       className={cn(
-        'flex size-7.5 shrink-0 items-center justify-center rounded-full border-2',
+        'flex size-7.5 shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-200',
         isReached
           ? 'border-foreground bg-foreground text-background'
           : 'border-input bg-card',

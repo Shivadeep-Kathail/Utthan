@@ -211,7 +211,10 @@ test('inside one stitch, your part has a gap to the others', async ({ openAs }) 
       const stitch = need(page, name).locator('.stitch').first();
       await stitch.scrollIntoViewIfNeeded();
       await expect(stitch.locator('.stitch-piece')).toHaveCount(2);
-      await page.waitForTimeout(300); // until they are sewn
+      // Until they are sewn
+      await stitch.evaluate((element) => Promise.allSettled(
+        element.getAnimations({ subtree: true }).map(({ finished }) => finished),
+      ));
       const [frame, ...boxes] = await Promise.all([
         stitch.boundingBox(),
         ...pieces.map((kind) => stitch.locator(`.stitch-piece--${kind}`).boundingBox()),

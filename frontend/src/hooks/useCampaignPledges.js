@@ -8,6 +8,8 @@ const MIN_INTERVAL = 10_000;
  * Everyone's pledges for a campaign, for its creator.
  *
  *   pledges        null until they are loaded
+ *   error          why they couldn't be, until they are
+ *   isLoading
  *   reload         load them again, after an error
  *   showStatus     show the new status of one, after the server has confirmed it
  *
@@ -18,6 +20,7 @@ const MIN_INTERVAL = 10_000;
 export function useCampaignPledges({ slug, items }) {
   const [pledges, setPledges] = useState(null);
   const [error, setError] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
   const lastRequest = useRef(0);
   const lastLoad = useRef(0);
 
@@ -25,14 +28,18 @@ export function useCampaignPledges({ slug, items }) {
     lastRequest.current += 1;
     const number = lastRequest.current;
     lastLoad.current = Date.now();
-    setError(null);
+    // Otherwise it was overtaken by something newer
+    const isLatest = () => number === lastRequest.current;
+    setIsLoading(true);
     try {
       const { data } = await getCampaignPledges(slug);
-      // Otherwise it was overtaken by something newer
-      if (number === lastRequest.current) setPledges(data.donations);
+      if (!isLatest()) return;
+      setPledges(data.donations);
+      setError(null);
     } catch (err) {
-      if (number === lastRequest.current) setError(err);
+      if (isLatest()) setError(err);
     }
+    if (isLatest()) setIsLoading(false);
   }, [slug]);
 
   const numbers = JSON.stringify(items);
@@ -44,6 +51,7 @@ export function useCampaignPledges({ slug, items }) {
 
   const showStatus = (id, status) => {
     lastRequest.current += 1; // an answer on its way may not know it yet
+    setIsLoading(false);
     setPledges((current) =>
       current.map((pledge) =>
         pledge._id === id ? { ...pledge, status } : pledge,
@@ -51,5 +59,5 @@ export function useCampaignPledges({ slug, items }) {
     );
   };
 
-  return { pledges, error, reload, showStatus };
+  return { pledges, error, isLoading, reload, showStatus };
 }

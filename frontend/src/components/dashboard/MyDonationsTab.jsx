@@ -1,351 +1,190 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { toast } from 'sonner';
-import { Package, Search } from 'lucide-react';
-
+import { Package } from 'lucide-react';
 import { getMyDonations } from '@/api/donations.api';
-import { getMyPledges, cancelPledge } from '@/api/goodsDonations.api';
-import { getDonationStatus, listItems, PLEDGE_STATUS } from '@/utils/donations';
-import { formatCurrency, formatDate } from '@/utils/format';
-import { describeItem } from '@/utils/units';
+import { PledgeCards } from '@/components/campaigns/MyPledges';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
+import { CampaignLink } from '@/components/dashboard/CampaignLink';
+import { Loaded, ROWS } from '@/components/dashboard/Rows';
+import { EmptyState } from '@/components/feedback/EmptyState';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { StatusTag } from '@/components/ui/status-tag';
+import { useList } from '@/hooks/useList';
+import { cn } from '@/lib/utils';
+import { getDonationStatus, getTotalGiven } from '@/utils/donations';
+import { formatCurrency, formatDate } from '@/utils/format';
 
-/* ── Row skeleton (for loading state) ──────────────────────────── */
+const SHOWN_FIRST = 10;
 
-function RowSkeleton() {
+const loadDonations = async () => (await getMyDonations()).data?.donations ?? [];
+
+/**
+ * What somebody gave: money as a table, and goods with how far each pledge is.
+ * Each of the two is loaded, and can fail, by itself. `pledges` comes from
+ * useList, because the overview needs it too.
+ */
+function MyDonationsTab({ pledges }) {
+  const donations = useList(loadDonations);
+  const total = getTotalGiven(donations.list ?? []);
+
   return (
-    <div className="donations-row" aria-hidden="true">
-      <div className="donations-row-main">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-3 w-20" />
-      </div>
-      <div className="donations-row-end">
-        <Skeleton className="h-5 w-16 rounded-full" />
-        <Skeleton className="h-3 w-24" />
-      </div>
+    <div className="space-y-10">
+      <section aria-labelledby="my-money">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4">
+          <h3 id="my-money" className="text-xl font-semibold">Money</h3>
+          {total > 0 && (
+            <p className="text-sm text-muted-foreground">
+              Total donated: <strong className="text-foreground">{formatCurrency(total)}</strong>
+            </p>
+          )}
+        </div>
+        <Loaded source={donations} failed="Your donations couldn't be loaded">
+          {(list) => (list.length === 0 ? (
+            <EmptyState
+              icon={TYPE_ICONS.fundraising}
+              title="You haven't donated money yet"
+              action={
+                <Link
+                  to="/campaigns?type=fundraising"
+                  className={buttonVariants({ variant: 'outline' })}
+                >
+                  Find a fundraiser
+                </Link>
+              }
+            >
+              Every rupee you give is listed here, with the campaign it went to.
+            </EmptyState>
+          ) : (
+            <LongList list={list} noun="donations">
+              {(shown, items) => <Donations donations={shown} items={items} />}
+            </LongList>
+          ))}
+        </Loaded>
+      </section>
+
+      <section aria-labelledby="my-goods">
+        <h3 id="my-goods" className="mb-3 text-xl font-semibold">Goods</h3>
+        <Loaded
+          source={pledges}
+          failed="Your pledges couldn't be loaded"
+          skeleton={<CardsSkeleton />}
+        >
+          {(list) => (list.length === 0 ? (
+            <EmptyState
+              icon={Package}
+              title="You haven't pledged goods yet"
+              action={
+                <Link to="/give" className={buttonVariants({ variant: 'outline' })}>
+                  See who needs what you have
+                </Link>
+              }
+            >
+              Say what you have, and we show you campaigns nearby that need it.
+            </EmptyState>
+          ) : (
+            <LongList list={list} noun="pledges">
+              {(shown, items) => (
+                <PledgeCards
+                  ref={items}
+                  pledges={shown}
+                  onChange={(changed) => {
+                    if (!changed) pledges.reload();
+                    else pledges.change((all) => all.map((one) => (one._id === changed._id ? changed : one)));
+                  }}
+                  renderAbove={({ campaign }) => (
+                    <h4 className="mb-1 text-sm"><CampaignLink campaign={campaign} /></h4>
+                  )}
+                />
+              )}
+            </LongList>
+          ))}
+        </Loaded>
+      </section>
     </div>
   );
 }
 
-/* ── Campaign link ─────────────────────────────────────────────── */
-
-/** Links to the campaign, unless its page is hidden or gone. */
-function CampaignLink({ campaign }) {
-  if (!campaign) {
-    return <span className="donations-unavailable">Campaign unavailable</span>;
-  }
-  if (!campaign.isPublic) {
-    return (
-      <span className="donations-campaign-title font-medium text-sm text-foreground">
-        {campaign.title}
-      </span>
-    );
-  }
-  return (
-    <Link
-      to={`/campaigns/${campaign.slug}`}
-      className="donations-campaign-link"
-    >
-      {campaign.title}
-    </Link>
-  );
-}
-
-/* ── Main component ────────────────────────────────────────────── */
-
-function MyDonationsTab() {
-  const [donations, setDonations] = useState([]);
-  const [pledges, setPledges] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  // Cancel pledge confirmation dialog state
-  const [cancelTarget, setCancelTarget] = useState(null);
-  const [isCancelling, setIsCancelling] = useState(false);
-
-  const fetchData = useCallback(async () => {
-    try {
-      setError(null);
-      setIsLoading(true);
-
-      const [donationsRes, pledgesRes] = await Promise.all([
-        getMyDonations(),
-        getMyPledges(),
-      ]);
-
-      setDonations(donationsRes.data?.donations ?? []);
-      setPledges(pledgesRes.data?.donations ?? []);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
+/**
+ * The newest ones first, and a button for all of them. `children` gets those
+ * to show, and a ref for the element that has them. The button goes when it is
+ * used, so the first of the others gets the focus.
+ */
+function LongList({ list, noun, children }) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const isShort = !isExpanded && list.length > SHOWN_FIRST;
+  const items = useRef(null);
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  const handleCancelConfirm = async () => {
-    if (!cancelTarget) return;
-    setIsCancelling(true);
-    try {
-      await cancelPledge(cancelTarget._id);
-      // Update locally — set status to cancelled
-      setPledges((prev) =>
-        prev.map((p) =>
-          p._id === cancelTarget._id ? { ...p, status: 'cancelled' } : p,
-        ),
-      );
-      toast.success('Pledge cancelled.');
-      setCancelTarget(null);
-    } catch (err) {
-      toast.error(err?.message ?? 'Failed to cancel pledge.');
-      if (err?.status === 409) {
-        // It was collected or cancelled in the meantime
-        setCancelTarget(null);
-        fetchData();
-      }
-    } finally {
-      setIsCancelling(false);
-    }
-  };
-
-  /* ── Computed values ── */
-
-  const totalDonated = donations
-    .filter((d) => d.status === 'captured')
-    .reduce((sum, d) => sum + (d.amount ?? 0), 0);
-
-  /* ── Loading state ── */
-
-  if (isLoading) {
-    return (
-      <div className="donations-sections">
-        <section className="donations-section">
-          <h3 className="donations-section-title">
-            <TYPE_ICONS.fundraising className="size-4" aria-hidden="true" />
-            Donations
-          </h3>
-          <div className="donations-list">
-            {Array.from({ length: 3 }, (_, i) => (
-              <RowSkeleton key={i} />
-            ))}
-          </div>
-        </section>
-        <section className="donations-section">
-          <h3 className="donations-section-title">
-            <Package className="size-4" aria-hidden="true" />
-            Goods Pledges
-          </h3>
-          <div className="donations-list">
-            {Array.from({ length: 2 }, (_, i) => (
-              <RowSkeleton key={i} />
-            ))}
-          </div>
-        </section>
-      </div>
-    );
-  }
-
-  /* ── Error state ── */
-
-  if (error) {
-    return (
-      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border p-8">
-        <p className="text-sm text-destructive">
-          {error?.message ?? 'Failed to load donation history.'}
-        </p>
-        <Button variant="outline" size="sm" onClick={fetchData}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-
-  /* ── Empty state (neither donations nor pledges) ── */
-
-  const hasDonations = donations.length > 0;
-  const hasPledges = pledges.length > 0;
-
-  if (!hasDonations && !hasPledges) {
-    return (
-      <div className="my-campaigns-empty">
-        <div className="my-campaigns-empty-icon">
-          <TYPE_ICONS.fundraising className="size-8 text-muted-foreground opacity-50" aria-hidden="true" />
-        </div>
-        <p className="text-sm text-muted-foreground">
-          You haven&apos;t made any donations or pledges yet.
-        </p>
-        <Link
-          to="/campaigns"
-          className={buttonVariants({ size: 'sm' })}
-        >
-          <Search className="size-4 mr-1" aria-hidden="true" />
-          Browse campaigns
-        </Link>
-      </div>
-    );
-  }
-
-  /* ── Data ── */
+    if (isExpanded) items.current?.children[SHOWN_FIRST]?.focus();
+  }, [isExpanded]);
 
   return (
     <>
-      <div className="donations-sections">
-        {/* ── Monetary donations section ── */}
-        <section className="donations-section">
-          <div className="donations-section-header">
-            <h3 className="donations-section-title">
-              <TYPE_ICONS.fundraising className="size-4" aria-hidden="true" />
-              Donations
-            </h3>
-            {totalDonated > 0 && (
-              <p className="donations-total">
-                Total donated: <strong>{formatCurrency(totalDonated)}</strong>
-              </p>
-            )}
-          </div>
-
-          {!hasDonations ? (
-            <p className="text-sm text-muted-foreground py-4 text-center">
-              No monetary donations yet.{' '}
-              <Link to="/campaigns" className="text-primary hover:underline">
-                Find a campaign to support
-              </Link>
-            </p>
-          ) : (
-            <div className="donations-list">
-              {donations.map((donation) => {
-                const statusCfg = getDonationStatus(donation);
-                return (
-                  <article key={donation._id} className="donations-row">
-                    <div className="donations-row-main">
-                      <CampaignLink campaign={donation.campaign} />
-                      <span className="donations-amount">
-                        {formatCurrency(donation.amount)}
-                      </span>
-                    </div>
-                    <div className="donations-row-end">
-                      <StatusTag tone={statusCfg.tone}>{statusCfg.label}</StatusTag>
-                      <span className="donations-date">
-                        {formatDate(donation.createdAt)}
-                      </span>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* ── Goods pledges section ── */}
-        <section className="donations-section">
-          <h3 className="donations-section-title">
-            <Package className="size-4" aria-hidden="true" />
-            Goods Pledges
-          </h3>
-
-          {!hasPledges ? (
-            <p className="text-sm text-muted-foreground py-4 text-center">
-              No goods pledges yet.{' '}
-              <Link to="/campaigns" className="text-primary hover:underline">
-                Find a goods-donation campaign
-              </Link>
-            </p>
-          ) : (
-            <div className="donations-list">
-              {pledges.map((pledge) => {
-                const statusCfg =
-                  PLEDGE_STATUS[pledge.status] ?? PLEDGE_STATUS.pledged;
-                return (
-                  <article key={pledge._id} className="donations-row donations-row--pledge">
-                    <div className="donations-row-main">
-                      <CampaignLink campaign={pledge.campaign} />
-                      <div className="donations-items">
-                        {(pledge.items ?? []).map((item, idx) => (
-                          <span key={idx} className="donations-item-chip">
-                            {describeItem(item)}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="donations-row-end">
-                      <StatusTag tone={statusCfg.tone}>{statusCfg.label}</StatusTag>
-                      <span className="donations-date">
-                        {formatDate(pledge.createdAt)}
-                      </span>
-                      {pledge.status === 'pledged' && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCancelTarget(pledge)}
-                        >
-                          Cancel pledge
-                        </Button>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* ── Cancel pledge confirmation dialog ── */}
-      <Dialog
-        open={!!cancelTarget}
-        onOpenChange={(open) => {
-          if (!open) setCancelTarget(null);
-        }}
-        isBusy={isCancelling}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Cancel Pledge</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to cancel your pledge of{' '}
-              <strong>
-                {listItems(cancelTarget?.items)}
-              </strong>
-              ? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setCancelTarget(null)}
-              disabled={isCancelling}
-            >
-              Keep pledge
-            </Button>
-            <Button
-              variant="strong"
-              size="sm"
-              onClick={handleCancelConfirm}
-              loading={isCancelling}
-            >
-              Yes, cancel pledge
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {children(isShort ? list.slice(0, SHOWN_FIRST) : list, items)}
+      {isShort && (
+        <Button variant="outline" className="mt-3" onClick={() => setIsExpanded(true)}>
+          Show all {list.length} {noun}
+        </Button>
+      )}
     </>
   );
 }
 
-export { MyDonationsTab };
+function CardsSkeleton() {
+  return (
+    <div className="appears-late grid gap-3 md:grid-cols-2" aria-busy="true">
+      <Skeleton className="h-40 rounded-xl" />
+      <Skeleton className="h-40 rounded-xl" />
+    </div>
+  );
+}
 
+const CELL = 'md:px-4 md:py-3';
+
+/**
+ * A table from 768px on. On phones each donation is two lines: the campaign and
+ * the amount, and below them the day and the status. The roles are written out,
+ * because a table that is laid out differently may lose them.
+ */
+function Donations({ donations, items }) {
+  return (
+    <div className={ROWS}>
+      <table role="table" className="w-full text-left text-sm max-md:block" aria-label="Your donations">
+        <thead role="rowgroup" className="border-b border-border text-xs text-muted-foreground max-md:sr-only">
+          <tr role="row">
+            <th role="columnheader" scope="col" className={cn(CELL, 'w-full font-semibold')}>Campaign</th>
+            <th role="columnheader" scope="col" className={cn(CELL, 'text-right font-semibold')}>Amount</th>
+            <th role="columnheader" scope="col" className={cn(CELL, 'font-semibold')}>Date</th>
+            <th role="columnheader" scope="col" className={cn(CELL, 'font-semibold')}>Status</th>
+          </tr>
+        </thead>
+        <tbody ref={items} role="rowgroup" className="divide-y divide-border max-md:block">
+          {donations.map((donation) => {
+            const { label, tone } = getDonationStatus(donation);
+            return (
+              <tr
+                key={donation._id}
+                role="row"
+                tabIndex={-1}
+                className="focus-visible:-outline-offset-2 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-4 max-md:gap-y-1 max-md:p-4"
+              >
+                <td role="cell" className={CELL}><CampaignLink campaign={donation.campaign} /></td>
+                <td role="cell" className={cn(CELL, 'text-right font-semibold whitespace-nowrap')}>
+                  {formatCurrency(donation.amount)}
+                </td>
+                <td role="cell" className={cn(CELL, 'whitespace-nowrap text-muted-foreground max-md:text-xs')}>
+                  {formatDate(donation.paidAt ?? donation.createdAt)}
+                </td>
+                <td role="cell" className={cn(CELL, 'max-md:text-right')}>
+                  <StatusTag tone={tone}>{label}</StatusTag>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export { MyDonationsTab };

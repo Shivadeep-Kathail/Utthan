@@ -1,5 +1,8 @@
 import { LONGEST_SEWING_MS } from '@/utils/stitches';
 
+/** How long a button says "Done", see Button. */
+export const DONE_MS = 1500;
+
 /** The visitor asked their device for less motion. */
 export const prefersLessMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;

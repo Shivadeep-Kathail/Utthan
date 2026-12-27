@@ -146,7 +146,7 @@ test('one visitor donates, pledges and joins on the same page', async ({ openAs 
   }
 
   // The creator sees all of it, and can end it only on their own page
-  await creator.goto('/dashboard');
+  await creator.goto('/dashboard?tab=campaigns');
   await expect(creator.getByText('1 pledge to collect')).toBeVisible();
   await creator.getByRole('button', { name: `Manage ${campaign.title}` }).click();
   const manage = creator.getByRole('dialog', { name: `Manage: ${campaign.title}` });
@@ -231,7 +231,7 @@ test('other types can be ended too, also from the dashboard', async ({ openAs })
   const title = 'Morning run for the lake';
   const { page, campaign } = await openCreator(openAs, 'Runner', title);
   await moderate(await openAs('moderator'), campaign, 'approve');
-  await page.goto('/dashboard');
+  await page.goto('/dashboard?tab=campaigns');
   await page.getByRole('button', { name: `Manage ${title}` }).click();
   const manage = page.getByRole('dialog', { name: `Manage: ${title}` });
   await expect(manage.getByRole('tab')).toHaveCount(0);

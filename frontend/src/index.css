@@ -739,7 +739,7 @@
 }
 
 /* ================================================================
-   FORM FIELDS — shared across auth pages & dashboard settings
+   FORM FIELDS — shared across auth pages and forms
    ================================================================ */
 
 .form-field {
@@ -816,41 +816,6 @@
 
 .form-footer-links a:hover {
     opacity: 0.8;
-}
-
-/* ================================================================
-   DASHBOARD — Account settings
-   ================================================================ */
-
-.settings-card {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-2xl);
-    padding: 1.5rem;
-    background: var(--card);
-}
-
-.settings-card-header {
-    margin-bottom: 1.25rem;
-}
-
-.settings-card-title {
-    font-size: var(--text-body);
-    font-weight: 600;
-    color: var(--foreground);
-}
-
-.settings-card-desc {
-    font-size: var(--text-metadata);
-    color: var(--muted-foreground);
-    margin-top: 0.25rem;
-}
-
-.danger-zone {
-    border-color: var(--input);
-}
-
-.danger-zone .settings-card-title {
-    color: var(--foreground);
 }
 
 /* ================================================================
@@ -1577,346 +1542,6 @@ span.nearby-marker,
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   MY CAMPAIGNS TAB — Dashboard campaign management list (Phase 4b)
-   ═══════════════════════════════════════════════════════════════════ */
-
-.my-campaigns-topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 1rem;
-}
-
-.my-campaigns-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.my-campaigns-item {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    padding: 0.75rem;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border);
-    background: var(--card);
-    transition: background-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.my-campaigns-item:hover {
-    background: color-mix(in oklch, var(--card), var(--muted) 40%);
-}
-
-/* Cover image thumbnail */
-.my-campaigns-item-img {
-    flex-shrink: 0;
-    width: 4.5rem;
-    height: 3.5rem;
-    border-radius: var(--radius-md);
-    overflow: hidden;
-    background: var(--muted);
-}
-
-.my-campaigns-item-img img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.my-campaigns-item-img-placeholder {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-}
-
-/* Info section */
-.my-campaigns-item-info {
-    flex: 1;
-    min-width: 0;
-}
-
-.my-campaigns-item-header {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-}
-
-.my-campaigns-item-title {
-    font-size: var(--text-muted);
-    font-weight: 600;
-    color: var(--foreground);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 24ch;
-}
-
-/* The title cuts off its link, so the outline goes around the title */
-.my-campaigns-item-title:has(a:focus-visible) {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-}
-
-.my-campaigns-item-title a:focus-visible {
-    outline: none;
-}
-
-.my-campaigns-item-title a {
-    color: inherit;
-    text-decoration: none;
-    transition: color 0.15s ease;
-}
-
-.my-campaigns-item-title a:hover {
-    color: var(--primary);
-}
-
-.my-campaigns-item-meta {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: var(--text-metadata);
-    color: var(--muted-foreground);
-    margin-top: 0.125rem;
-}
-
-.my-campaigns-item-meta-sep {
-    margin: 0 0.125rem;
-}
-
-/* Opens the list of pledges */
-.my-campaigns-item-pledges {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    margin-top: 0.375rem;
-    font-size: var(--text-metadata);
-    font-weight: 600;
-    color: var(--primary);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    cursor: pointer;
-}
-
-.my-campaigns-item-pledges:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-    border-radius: var(--radius-sm);
-}
-
-/* Action buttons */
-.my-campaigns-item-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    flex-shrink: 0;
-}
-
-/* Empty state */
-.my-campaigns-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1rem;
-    min-height: 40vh;
-    border-radius: var(--radius-lg);
-    border: 1px dashed var(--border);
-    padding: 2rem;
-}
-
-.my-campaigns-empty-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 4rem;
-    height: 4rem;
-    border-radius: 50%;
-    background: var(--muted);
-}
-
-/* ── Responsive ── */
-@media (max-width: 640px) {
-    .my-campaigns-item {
-        flex-wrap: wrap;
-    }
-
-    .my-campaigns-item-img {
-        width: 100%;
-        height: 8rem;
-    }
-
-    .my-campaigns-item-info {
-        width: 100%;
-    }
-
-    .my-campaigns-item-title {
-        max-width: 100%;
-    }
-
-    .my-campaigns-item-actions {
-        width: 100%;
-        justify-content: flex-end;
-        padding-top: 0.5rem;
-        border-top: 1px solid var(--border);
-    }
-}
-
-/* ═══════════════════════════════════════════════════════════════════
-   MY DONATIONS TAB + PARTICIPATION TAB — Phase 6a
-   ═══════════════════════════════════════════════════════════════════ */
-
-.donations-sections {
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-}
-
-.donations-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.donations-section-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.donations-section-title {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: var(--text-muted);
-    font-weight: 600;
-    color: var(--foreground);
-}
-
-.donations-total {
-    font-size: var(--text-metadata);
-    color: var(--muted-foreground);
-}
-
-.donations-total strong {
-    color: var(--foreground);
-    font-weight: 600;
-}
-
-.donations-list {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    overflow: hidden;
-}
-
-.donations-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.75rem 1rem;
-    background: var(--card);
-    transition: background 0.15s;
-}
-
-.donations-row:not(:last-child) {
-    border-bottom: 1px solid var(--border);
-}
-
-.donations-row:hover {
-    background: var(--muted);
-}
-
-.donations-row-main {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    min-width: 0;
-    flex: 1;
-}
-
-.donations-row-end {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-shrink: 0;
-}
-
-.donations-campaign-link {
-    font-size: var(--text-muted);
-    font-weight: 600;
-    color: var(--primary);
-    text-decoration: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.donations-campaign-link:hover {
-    text-decoration: underline;
-}
-
-.donations-unavailable {
-    font-size: var(--text-muted);
-    font-weight: 600;
-    color: var(--muted-foreground);
-    font-style: italic;
-}
-
-.donations-amount {
-    font-size: var(--text-metadata);
-    font-weight: 600;
-    color: var(--foreground);
-}
-
-.donations-items {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-    margin-top: 0.125rem;
-}
-
-.donations-item-chip {
-    display: inline-flex;
-    align-items: center;
-    font-size: var(--text-metadata);
-    font-weight: 600;
-    padding: 0.0625rem 0.4375rem;
-    border-radius: var(--radius-sm);
-    background: var(--muted);
-    color: var(--muted-foreground);
-    white-space: nowrap;
-}
-
-.donations-date {
-    font-size: var(--text-metadata);
-    color: var(--muted-foreground);
-    white-space: nowrap;
-}
-
-/* ── Responsive ── */
-@media (max-width: 640px) {
-    .donations-row {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.5rem;
-    }
-
-    .donations-row-end {
-        width: 100%;
-        flex-wrap: wrap;
-    }
-}
-
-/* ═══════════════════════════════════════════════════════════════════
    NOTIFICATIONS — Phase 8c
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -1939,7 +1564,7 @@ span.nearby-marker,
 
 .notifications {
     border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-xl);
     overflow: hidden;
 }
 
@@ -1948,9 +1573,13 @@ span.nearby-marker,
     display: flex;
     align-items: flex-start;
     gap: 0.75rem;
-    padding: 0.875rem 1rem;
+    padding: 1rem;
     background: var(--card);
-    outline: none;
+}
+
+/* The rows are cut off at the edge of the list */
+.notification:focus-visible {
+    outline-offset: -2px;
 }
 
 .notification:not(:last-child) {
@@ -1978,8 +1607,8 @@ span.nearby-marker,
 }
 
 .notification--unread .notification-icon {
-    background: var(--primary);
-    color: var(--primary-foreground);
+    background: var(--foreground);
+    color: var(--background);
 }
 
 .notification-body {
@@ -1991,10 +1620,6 @@ span.nearby-marker,
 .notification-title {
     font-weight: 600;
     color: var(--foreground);
-}
-
-.notification--unread .notification-title {
-    font-weight: 600;
 }
 
 /* The link covers the whole row, except for the buttons */
@@ -2051,21 +1676,4 @@ span.nearby-marker,
         order: 1;
         margin-left: 2.375rem;
     }
-}
-
-/* ═══════════════════════════════════════════════════════════════════
-   CREATOR MANAGEMENT DIALOG — Phase 6b
-   ═══════════════════════════════════════════════════════════════════ */
-
-.manage-empty-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    gap: 0.75rem;
-    min-height: 180px;
-    border-radius: var(--radius-lg);
-    border: 1px dashed var(--border);
-    padding: 2rem 1.5rem;
 }

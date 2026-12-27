@@ -4,7 +4,7 @@ import { createContext, useContext } from 'react';
 export const NotificationsContext = createContext(null);
 
 /**
- *   unread  the number for the bell
+ *   unread  the number for the bell, null until it is known
  *   latest  { newest, total } from the live connection, null until it told us:
  *           the id of the newest one (null when there are none), and how many
  *           there are

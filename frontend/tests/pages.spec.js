@@ -1,6 +1,6 @@
 import {
-  accountButton, API, createCampaign, donate, expect, itemRow, moderate, openCreator,
-  openNewcomer, quantityOf, test, typeButton,
+  accountButton, API, chooseInMenu, createCampaign, donate, expect, itemRow, moderate,
+  openCreator, openNewcomer, quantityOf, test, typeButton,
 } from './helpers.js';
 
 const scrollY = (page) => page.evaluate(() => Math.round(window.scrollY));
@@ -120,10 +120,11 @@ test('a long word stays inside the dialogs', async ({ openAs }) => {
   const moderator = await openAs('moderator');
   const donor = await openNewcomer(openAs, LONG_NAME);
 
-  /** Open a dialog with this button, at every width, and close it again. */
+  /** Open a dialog with this button or function, at every width, and close it again. */
   const check = async (page, url, button, act = async () => {}) => {
     await page.goto(url);
-    await page.getByRole('button', { name: button }).first().click();
+    if (typeof button === 'function') await button();
+    else await page.getByRole('button', { name: button }).first().click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await act(page.getByRole('dialog'));
     for (const width of WIDTHS) {
@@ -164,8 +165,9 @@ test('a long word stays inside the dialogs', async ({ openAs }) => {
   await check(donor, '/dashboard?tab=donations', 'Cancel pledge');
   await check(creator, campaignPage, 'Mark collected');
   await check(creator, campaignPage, 'Release');
-  await check(creator, '/dashboard', `Manage ${campaign.title}`);
-  await check(creator, '/dashboard', `Delete ${campaign.title}`);
+  await check(creator, '/dashboard?tab=campaigns', `Manage ${campaign.title}`);
+  await check(creator, '/dashboard?tab=campaigns', () =>
+    chooseInMenu(creator, campaign.title, 'Delete campaign'));
 });
 
 // ── The list of campaigns ──────────────────────────────────────
@@ -263,15 +265,24 @@ test('a new page starts at the top, and Back returns to the same place', async (
   const reader = await openNewcomer(openAs, 'Reader');
   await reader.setViewportSize({ width: 375, height: 400 });
   await reader.goto('/dashboard');
-  const tab = reader.getByRole('tab', { name: 'My Donations' });
-  await tab.evaluate((element) => window.scrollBy({
+  // While it is loading, the page is longer and can be scrolled further
+  await expect(reader.getByText("You're all caught up.")).toBeVisible();
+  const section = reader.getByRole('combobox', { name: 'Section' });
+  await section.evaluate((element) => window.scrollBy({
     top: element.getBoundingClientRect().top - 100,
   }));
   const place = await scrollY(reader);
   expect(place).toBeGreaterThan(0);
-  await tab.click();
+  // With the keyboard. A click by Playwright may scroll the page by itself, when
+  // the menu is still opening
+  await section.press('Enter');
+  await expect(reader.getByRole('option', { name: 'Overview' })).toBeFocused();
+  await reader.keyboard.press('ArrowDown');
+  await reader.keyboard.press('ArrowDown');
+  await expect(reader.getByRole('option', { name: 'My donations' })).toBeFocused();
+  await reader.keyboard.press('Enter');
   await expect(reader).toHaveURL(/tab=donations/);
-  await expect(reader.getByRole('tabpanel', { name: 'My Donations' })).toBeVisible();
+  await expect(reader.getByRole('region', { name: 'My donations' })).toBeVisible();
   expect(await scrollY(reader)).toBe(place);
 });
 

@@ -12,10 +12,14 @@ import {
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Pager } from '@/components/admin/Pager';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
+import { EmptyState } from '@/components/feedback/EmptyState';
+import { Notice } from '@/components/feedback/Notice';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useNotifications } from '@/context/notifications';
-import { formatDateTime } from '@/utils/format';
+import { useSending } from '@/hooks/useSending';
+import { focusNextTo, focusSection } from '@/utils/focus';
+import { capitalize, formatDateTime } from '@/utils/format';
 
 const ICONS = {
   'campaign-approved': CircleCheck,
@@ -46,7 +50,7 @@ function NotificationsTab() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [isMarkingAll, setIsMarkingAll] = useState(false);
+  const markingAll = useSending();
   // Hidden at once, and also when an older answer still has them
   const [deleted, setDeleted] = useState(() => new Set());
   const [deletingCount, setDeletingCount] = useState(0); // not saved yet
@@ -158,14 +162,11 @@ function NotificationsTab() {
   };
 
   const handleMarkAll = async () => {
-    setIsMarkingAll(true);
     try {
-      await track(markAllAsRead());
+      await markingAll.send(() => track(markAllAsRead()));
       showAsRead(() => true);
     } catch (err) {
       toast.error(err.message);
-    } finally {
-      setIsMarkingAll(false);
     }
   };
 
@@ -174,11 +175,7 @@ function NotificationsTab() {
     // delete that one too
     if (event.detail > 1) return;
 
-    // Keep the keyboard's place in the list
-    const row = event.currentTarget.closest('li');
-    const next = row.nextElementSibling ?? row.previousElementSibling;
-    (next ?? row.closest('[role="tabpanel"]')).focus();
-
+    focusNextTo(event.currentTarget.closest('li'));
     setDeleted((ids) => new Set(ids).add(_id));
     setDeletingCount((count) => count + 1);
     try {
@@ -193,15 +190,16 @@ function NotificationsTab() {
   };
 
   const handleAsk = (event) => {
-    const panel = event.currentTarget.closest('[role="tabpanel"]');
-    setQuestion({ isOpen: true, until: newestTime.current, total, panel });
+    setQuestion({
+      isOpen: true, until: newestTime.current, total, button: event.currentTarget,
+    });
   };
 
   const handleClear = async () => {
     setIsClearing(true);
     try {
       await track(clearNotifications(question.until));
-      question.panel.focus(); // the button disappears with the list
+      focusSection(question.button); // it disappears with the list
       // One that came in after the question was asked is still there
       const cleared = loaded.filter(({ createdAt }) => createdAt <= question.until);
       setDeleted((ids) => new Set([...ids, ...cleared.map(({ _id }) => _id)]));
@@ -231,28 +229,36 @@ function NotificationsTab() {
 
   if (error) {
     return (
-      <div
-        className="flex min-h-[40vh] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border p-8"
-        role="alert"
+      <Notice
+        look="error"
+        title="Your notifications couldn't be loaded"
+        action={
+          <Button
+            variant="outline"
+            onClick={(event) => {
+              focusSection(event.currentTarget);
+              reload();
+            }}
+          >
+            Try again
+          </Button>
+        }
       >
-        <p className="text-sm text-destructive">{error.message}</p>
-        <Button variant="outline" size="sm" onClick={reload}>
-          Try again
-        </Button>
-      </div>
+        {error.message}
+      </Notice>
     );
   }
 
   // Also while the page that was emptied is loaded again
   if (!result || (shown.length === 0 && total > 0)) {
     return (
-      <div className="notifications" aria-busy="true">
+      <div className="notifications appears-late" aria-busy="true">
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i} className="notification">
             <Skeleton className="size-9 shrink-0 rounded-full" />
             <div className="flex-1 space-y-2">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-3 w-full max-w-96" />
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-4 w-full max-w-96" />
             </div>
           </div>
         ))}
@@ -262,15 +268,10 @@ function NotificationsTab() {
 
   if (shown.length === 0) {
     return (
-      <div className="my-campaigns-empty">
-        <div className="my-campaigns-empty-icon">
-          <Bell className="size-8 text-muted-foreground/50" aria-hidden="true" />
-        </div>
-        <p className="max-w-sm text-center text-sm text-muted-foreground">
-          No notifications. You will hear about your campaigns, donations, pledges and
-          the campaigns you join here.
-        </p>
-      </div>
+      <EmptyState icon={Bell} title="No notifications">
+        You will hear about your campaigns, donations, pledges and the campaigns you
+        join here.
+      </EmptyState>
     );
   }
 
@@ -285,14 +286,15 @@ function NotificationsTab() {
             variant="outline"
             size="sm"
             disabled={unread === 0}
-            loading={isMarkingAll}
+            focusableWhenDisabled
+            state={markingAll.state}
             onClick={handleMarkAll}
           >
-            <CheckCheck className="size-4" aria-hidden="true" />
+            <CheckCheck aria-hidden="true" />
             Mark all as read
           </Button>
           <Button variant="outline" size="sm" onClick={handleAsk}>
-            <Trash2 className="size-4" aria-hidden="true" />
+            <Trash2 aria-hidden="true" />
             Clear all
           </Button>
         </div>
@@ -350,7 +352,7 @@ function Notification({ notification, onOpen, onMark, onDelete }) {
         <Icon className="size-4" />
       </span>
       <div className="notification-body">
-        <p className="notification-title">
+        <h3 className="notification-title">
           {link ? (
             <Link
               to={link}
@@ -363,11 +365,12 @@ function Notification({ notification, onOpen, onMark, onDelete }) {
             title
           )}
           {!readAt && <span className="sr-only"> (unread)</span>}
-        </p>
+        </h3>
         <p className="notification-text">{text}</p>
-        <time dateTime={createdAt} title={formatDateTime(createdAt)} className="notification-time">
-          {formatDistanceToNow(time, { addSuffix: true })}
-        </time>
+        <p className="notification-time">
+          {capitalize(formatDistanceToNow(time, { addSuffix: true }))},{' '}
+          <time dateTime={createdAt} className="whitespace-nowrap">{formatDateTime(createdAt)}</time>
+        </p>
       </div>
       {!readAt && (
         <Button

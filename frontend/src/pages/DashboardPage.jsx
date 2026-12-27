@@ -1,107 +1,143 @@
 import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { LayoutDashboard, Megaphone, Bell, Users } from 'lucide-react';
-
-import { useAuth } from '@/context/AuthContext';
+import { Bell, LayoutDashboard, Megaphone, Users } from 'lucide-react';
+import { getMyCampaigns } from '@/api/campaigns.api';
+import { getMyPledges } from '@/api/goodsDonations.api';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { ManagePanel } from '@/components/dashboard/ManagePanel';
 import { MyCampaignsTab } from '@/components/dashboard/MyCampaignsTab';
 import { MyDonationsTab } from '@/components/dashboard/MyDonationsTab';
-import { ParticipationTab } from '@/components/dashboard/ParticipationTab';
 import { NotificationsTab } from '@/components/dashboard/NotificationsTab';
+import { Overview } from '@/components/dashboard/Overview';
+import { ParticipationTab } from '@/components/dashboard/ParticipationTab';
+import { SectionPicker } from '@/components/dashboard/SectionPicker';
+import { JoinedLabel } from '@/components/ui/joined';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAuth } from '@/context/AuthContext';
+import { useNotifications } from '@/context/notifications';
+import { useList } from '@/hooks/useList';
+import { useMediaQuery, WIDE } from '@/hooks/useMediaQuery';
+import { useQuestion } from '@/hooks/useQuestion';
+import { isFocusLost } from '@/utils/focus';
 
-const TABS = ['campaigns', 'donations', 'participation', 'notifications'];
+const SECTIONS = [
+  { value: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { value: 'campaigns', label: 'My campaigns', icon: Megaphone },
+  { value: 'donations', label: 'My donations', icon: TYPE_ICONS.fundraising },
+  { value: 'participation', label: 'Participation', icon: Users },
+  { value: 'notifications', label: 'Notifications', icon: Bell },
+];
+
+const loadCampaigns = async () => (await getMyCampaigns()).data?.campaigns ?? [];
+const loadPledges = async () => (await getMyPledges()).data?.donations ?? [];
 
 /**
- * User dashboard page — tabbed container for activity data.
+ * What somebody does on Utthan: what needs them now, and then their campaigns,
+ * donations, places and notifications. Their account is on ProfilePage.
  *
- * Restructured: account-settings components moved to /profile (ProfilePage).
- * Tabs:
- *  - My Campaigns  → Phase 4b (list, edit, delete own campaigns)
- *  - My Donations  → Phase 6a (monetary donations + goods pledges)
- *  - Participation → Phase 6a (campaigns joined)
- *  - Notifications → Phase 8c (stored notifications)
- *
- * The open tab is in the address (?tab=), so the bell and the notifications
- * can link to it.
+ * The open section is in the address (?tab=), so the bell and the notifications
+ * can link to it. Below 960px they are chosen in a menu instead of tabs.
  */
 function DashboardPage() {
   const { user } = useAuth();
+  const { unread } = useNotifications();
+  const hasTabs = useMediaQuery(WIDE);
   const [searchParams, setSearchParams] = useSearchParams();
   const requested = searchParams.get('tab');
-  const tab = TABS.includes(requested) ? requested : TABS[0];
+  const section = SECTIONS.find(({ value }) => value === requested) ?? SECTIONS[0];
+  const { value: tab, label } = section;
 
-  // On a phone, the open tab may be outside of the row that scrolls sideways
-  const tabRow = useRef(null);
+  // Two sections need these, so they aren't loaded again between them
+  const campaigns = useList(loadCampaigns, tab === 'overview' || tab === 'campaigns');
+  const pledges = useList(loadPledges, tab === 'overview' || tab === 'donations');
+
+  const open = (next) => {
+    if (next !== tab) setSearchParams({ tab: next }, { replace: true, preventScrollReset: true });
+  };
+
+  // A link on the overview goes with it. The focus is then on the new section
+  const panel = useRef(null);
+  const lastTab = useRef(tab);
   useEffect(() => {
-    tabRow.current
-      .querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (lastTab.current === tab) return;
+    lastTab.current = tab;
+    if (isFocusLost()) panel.current.focus({ preventScroll: true });
   }, [tab]);
 
+  // Which campaign is managed. The panel keeps it while it closes
+  const managing = useQuestion();
+  const opener = useRef(null);
+  const manage = (campaign, need) => {
+    opener.current = document.activeElement;
+    managing.ask({ id: campaign._id, need });
+  };
+
+  // Its row may also go after the panel was closed, when the new list is there
+  const { list: campaignList } = campaigns;
+  useEffect(() => {
+    if (!opener.current || opener.current.isConnected || !isFocusLost()) return;
+    opener.current = null;
+    panel.current.focus({ preventScroll: true });
+  }, [campaignList]);
+
+  const content = {
+    overview: () => (
+      <Overview campaigns={campaigns} pledges={pledges} unread={unread} onManage={manage} />
+    ),
+    campaigns: () => <MyCampaignsTab campaigns={campaigns} onManage={manage} />,
+    donations: () => <MyDonationsTab pledges={pledges} />,
+    participation: () => <ParticipationTab />,
+    notifications: () => <NotificationsTab />,
+  };
+
   return (
-    <section className="space-y-6 py-8">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-          <LayoutDashboard className="size-5 text-primary" aria-hidden="true" />
-        </div>
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Welcome, {user?.name?.split(' ')[0]}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Track your campaigns, donations, and notifications.
-          </p>
-        </div>
-      </div>
+    <div className="pt-2">
+      <h1 className="text-3xl font-semibold [overflow-wrap:anywhere] md:text-4xl">
+        Welcome, {user?.name?.split(' ')[0]}
+      </h1>
 
-      {/* Tabbed content */}
-      <Tabs
-        value={tab}
-        onValueChange={(next) =>
-          setSearchParams({ tab: next }, { replace: true, preventScrollReset: true })
-        }
-      >
-        {/* Scrolls sideways on phones, where the tabs don't fit */}
-        <div ref={tabRow} className="-mx-1 overflow-x-auto p-1">
-          <TabsList>
-            <TabsTrigger value="campaigns">
-              <Megaphone className="size-4" data-icon="inline-start" aria-hidden="true" />
-              My Campaigns
-            </TabsTrigger>
-            <TabsTrigger value="donations">
-              <TYPE_ICONS.fundraising className="size-4" data-icon="inline-start" aria-hidden="true" />
-              My Donations
-            </TabsTrigger>
-            <TabsTrigger value="participation">
-              <Users className="size-4" data-icon="inline-start" aria-hidden="true" />
-              Participation
-            </TabsTrigger>
-            <TabsTrigger value="notifications">
-              <Bell className="size-4" data-icon="inline-start" aria-hidden="true" />
-              Notifications
-            </TabsTrigger>
+      <Tabs value={tab} onValueChange={open} className="mt-6 gap-6">
+        {hasTabs ? (
+          <TabsList variant="joined" aria-label="Sections">
+            {SECTIONS.map(({ value, label: name, icon: Icon }) => (
+              <TabsTrigger key={value} variant="joined" value={value}>
+                <Icon aria-hidden="true" />
+                <JoinedLabel text={name} />
+                {value === 'notifications' && unread > 0 && (
+                  // As close to the name as another word
+                  <span className="-ml-1 font-normal text-muted-foreground">
+                    {' '}{unread}<span className="sr-only"> unread</span>
+                  </span>
+                )}
+              </TabsTrigger>
+            ))}
           </TabsList>
-        </div>
+        ) : (
+          <SectionPicker sections={SECTIONS} value={tab} onChange={open} />
+        )}
 
-        <TabsContent value="campaigns">
-          <MyCampaignsTab />
-        </TabsContent>
-
-        <TabsContent value="donations">
-          <MyDonationsTab />
-        </TabsContent>
-
-        <TabsContent value="participation">
-          <ParticipationTab />
-        </TabsContent>
-
-        <TabsContent value="notifications">
-          <NotificationsTab />
+        {/* Without tabs it is a part of the page like any other */}
+        <TabsContent
+          ref={panel}
+          key={tab}
+          value={tab}
+          {...(!hasTabs && { role: 'region', 'aria-label': label })}
+        >
+          <h2 className="sr-only">{label}</h2>
+          {content[tab]()}
         </TabsContent>
       </Tabs>
-    </section>
+
+      <ManagePanel
+        campaign={campaignList?.find(({ _id }) => _id === managing.about?.id)}
+        firstNeed={managing.about?.need}
+        open={managing.isOpen}
+        onOpenChange={(isOpen) => { if (!isOpen) managing.close(); }}
+        onChange={campaigns.reload}
+        // What opened it may be gone, such as "1 pledge to collect"
+        finalFocus={() => (opener.current?.isConnected ? opener.current : panel.current)}
+      />
+    </div>
   );
 }
 
