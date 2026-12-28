@@ -1,15 +1,7 @@
 import { StitchTrack } from '@/components/campaigns/StitchTrack';
-import { pickNeed } from '@/utils/campaigns';
-import { formatCurrency, formatList } from '@/utils/format';
+import { describePart, pickNeed } from '@/utils/campaigns';
+import { formatList } from '@/utils/format';
 import { getTrackName } from '@/utils/ownGifts';
-import { withItem } from '@/utils/units';
-
-/** ₹500 of ₹1,000 raised, 20 of 50 kg of Rice received, 3 of 5 joined */
-const DESCRIPTIONS = {
-  money: ({ given, goal }) => [formatCurrency(given), `of ${formatCurrency(goal)} raised`],
-  goods: ({ given, goal, item }) => [given, `of ${withItem(goal, item.unit, item.name)} received`],
-  people: ({ given, goal }) => [given, `of ${goal} joined`],
-};
 
 const describeOther = ({ need, item }) =>
   ({ money: 'money', people: 'volunteers' })[need] ?? item.name;
@@ -27,7 +19,7 @@ function CardNeed({ campaign, kept }) {
   const { shown, others } = pickNeed(campaign, kept);
   if (!shown) return null;
   const { need, item, given, goal } = shown;
-  const [amount, rest] = DESCRIPTIONS[need](shown);
+  const [amount, rest] = describePart(shown);
 
   return (
     <div>

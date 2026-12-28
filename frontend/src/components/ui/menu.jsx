@@ -32,7 +32,7 @@ function MenuContent({
           data-slot="menu-content"
           finalFocus={finalFocus}
           className={cn(
-            "min-w-48 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none duration-200 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+            "min-w-[min(12rem,var(--available-width))] rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none duration-200 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
             className
           )}
           {...props} />
@@ -42,9 +42,12 @@ function MenuContent({
 }
 
 const ITEM =
-  "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-sm outline-none select-none data-highlighted:bg-accent [&_svg]:size-4 [&_svg]:shrink-0"
+  "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-sm outline-none select-none data-highlighted:bg-accent data-disabled:cursor-default data-disabled:text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0"
 
-/** An action. The menu closes before it happens. */
+/**
+ * An action. The menu closes before it happens. When it is `disabled`, say why
+ * in the item. The arrow keys still reach it.
+ */
 function MenuItem({ className, ...props }) {
   return (
     <MenuPrimitive.Item

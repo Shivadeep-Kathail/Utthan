@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
+import { FieldError } from '@/components/feedback/FieldError';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -27,15 +28,17 @@ const REASON_MAX = 500;
  * - needsReason:   asks for a reason, which is passed to onConfirm
  * - typeToConfirm: a word that must be typed before confirming
  * - loading:       it is being done, so the dialog can't be closed
+ * - error:         why it didn't work, above the buttons
+ * - finalFocus:    see Dialog. For when the button that asked may go
  * - onConfirm:     returns or resolves to true when the server has confirmed it.
  *                  Its button then says "Done" while the dialog closes
  *
  * It starts empty every time it opens.
  */
-function ConfirmDialog({ open, onOpenChange, loading = false, ...props }) {
+function ConfirmDialog({ open, onOpenChange, loading = false, finalFocus, ...props }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} isBusy={loading}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
         <Question loading={loading} {...props} />
       </DialogContent>
     </Dialog>
@@ -54,6 +57,7 @@ function Question({
   needsReason = false,
   typeToConfirm = '',
   loading,
+  error,
   onConfirm,
 }) {
   const [reason, setReason] = useState('');
@@ -136,6 +140,8 @@ function Question({
           />
         </div>
       )}
+
+      <FieldError>{error}</FieldError>
 
       <DialogFooter>
         <DialogClose

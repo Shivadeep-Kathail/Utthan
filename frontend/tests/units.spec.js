@@ -1,6 +1,6 @@
 import {
   API, expect, fillNewCampaign, fillPledge, itemRow, moderate, needBox, openCreator,
-  openNewcomer, quantityOf, sendCampaign, test,
+  openNewcomer, openReview, quantityOf, sendCampaign, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -39,8 +39,8 @@ test('a creator chooses units, and everyone sees them', async ({ openAs }) => {
 
   const moderator = await openAs('moderator');
   await moderator.goto('/admin/campaigns');
-  await moderator.getByRole('button', { name: `Review ${title}` }).click();
-  await expect(moderator.getByRole('dialog').getByText('0 / 10 kg')).toBeVisible();
+  const review = await openReview(moderator, title);
+  await expect(review.getByText('0 of 10 kg of Rice received')).toBeVisible();
   const { data } = await (await creator.request.get(`${API}${page.replace('campaigns', 'campaign')}`)).json();
   await moderate(moderator, data.campaign, 'approve');
 
@@ -84,7 +84,9 @@ test('totals are only in a unit when all items share it', async ({ openAs }) => 
 
   const moderator = await openAs('moderator');
   await moderator.goto('/admin/campaigns');
-  await expect(moderator.getByRole('row').filter({ hasText: title })).toContainText('0 / 15 kg');
+  const review = await openReview(moderator, title);
+  await expect(review.getByText('0 of 10 kg of Rice received')).toBeVisible();
+  await expect(review.getByText('0 of 5 kg of Wheat received')).toBeVisible();
 });
 
 test('a campaign from before units looks the same and can be edited', async ({ openAs }) => {

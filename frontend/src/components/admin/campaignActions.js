@@ -1,17 +1,18 @@
-import {
-  CheckCircle, XCircle, Flag, XSquare, RotateCcw, Trash2, Undo2, Eraser,
-} from 'lucide-react';
+import { CircleStop, Eraser, Trash2 } from 'lucide-react';
 import { moderateCampaign, permanentlyDeleteCampaign } from '@/api/admin.api';
 
 /**
  * What a moderator can do to a campaign. The backend enforces the same rules
  * (backend/services/campaignLifecycle.js), so this only decides which buttons
- * to show and what they say. `look` is for the last button, see ConfirmDialog.
+ * to show and what they say. `look` is for the last button, see ConfirmDialog,
+ * and `shortcut` is the key that asks the question. One with an `icon` is used
+ * least, so it is in the menu behind the others, see splitActions.
  */
 export const ACTIONS = {
   approve: {
     label: 'Approve',
-    icon: CheckCircle,
+    shortcut: 'A',
+    question: 'Approve this campaign?',
     description: 'The campaign will be visible to everyone.',
     done: 'Campaign approved.',
     run: (campaign) =>
@@ -21,9 +22,10 @@ export const ACTIONS = {
   },
   reject: {
     label: 'Reject',
-    icon: XCircle,
+    shortcut: 'R',
     look: 'strong',
     needsReason: true,
+    question: 'Reject this campaign?',
     description:
       'The campaign stays hidden. Its creator can fix it and submit it again.',
     done: 'Campaign rejected.',
@@ -32,9 +34,9 @@ export const ACTIONS = {
   },
   flag: {
     label: 'Flag',
-    icon: Flag,
     look: 'strong',
     needsReason: true,
+    question: 'Flag this campaign?',
     description:
       'The campaign will be hidden from everyone until it is reinstated or rejected.',
     done: 'Campaign flagged.',
@@ -43,7 +45,7 @@ export const ACTIONS = {
   },
   reinstate: {
     label: 'Reinstate',
-    icon: Undo2,
+    question: 'Reinstate this campaign?',
     description: 'The campaign will be active and visible to everyone again.',
     done: 'Campaign reinstated.',
     run: (campaign) =>
@@ -52,10 +54,10 @@ export const ACTIONS = {
       }),
   },
   close: {
-    label: 'Close',
-    confirmLabel: 'Close campaign',
-    icon: XSquare,
+    label: 'Close campaign',
+    icon: CircleStop,
     look: 'strong',
+    question: 'Close this campaign?',
     description:
       'The campaign stays visible but stops accepting contributions. This cannot be undone.',
     done: 'Campaign closed.',
@@ -65,6 +67,7 @@ export const ACTIONS = {
     label: 'Delete',
     icon: Trash2,
     look: 'strong',
+    question: 'Delete this campaign?',
     description:
       'The campaign will be hidden from everyone. You can restore it from the Deleted tab.',
     done: 'Campaign deleted.',
@@ -72,7 +75,7 @@ export const ACTIONS = {
   },
   restore: {
     label: 'Restore',
-    icon: RotateCcw,
+    question: 'Restore this campaign?',
     description: 'The campaign will go back to pending, to be reviewed again.',
     done: 'Campaign restored. It is now pending review.',
     run: (campaign) => moderateCampaign(campaign._id, 'restore'),
@@ -82,6 +85,7 @@ export const ACTIONS = {
     icon: Eraser,
     look: 'destructive',
     typeToConfirm: 'DELETE',
+    question: 'Delete this campaign permanently?',
     description:
       'The campaign will be erased from the database. This cannot be undone.',
     done: 'Campaign permanently deleted.',
@@ -112,4 +116,16 @@ export function getValidActions(campaign, user) {
   return campaign.creator?.isDeleted || isOwn(campaign, user)
     ? actions.filter((name) => !GOES_LIVE.includes(name))
     : actions;
+}
+
+/**
+ * Which of these actions are buttons, and which are in the menu. A menu for the
+ * only one would just be another click.
+ */
+export function splitActions(names) {
+  const isInMenu = (name) => names.length > 1 && Boolean(ACTIONS[name].icon);
+  return {
+    buttons: names.filter((name) => !isInMenu(name)),
+    menu: names.filter(isInMenu),
+  };
 }

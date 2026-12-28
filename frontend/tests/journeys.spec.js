@@ -1,7 +1,7 @@
 import {
   accountButton, API, chooseInAccount, chooseInMenu, createCampaign, expect, fillMoney,
   fillNewCampaign, fillPledge, fillStory, goNext, logIn, moderate, openCampaign, openCreator,
-  PASSWORD, PHOTO, sendCampaign, test,
+  openReview, PASSWORD, PHOTO, sendCampaign, test,
 } from './helpers.js';
 
 test('sign up, log out and log in', async ({ openAs }) => {
@@ -47,12 +47,12 @@ test('create a campaign and approve it', async ({ openAs }) => {
   await expect(visitor.getByText('No campaign found')).toBeVisible();
 
   await moderator.goto('/admin/campaigns');
-  const numbers = moderator.getByRole('region', { name: 'Overview' });
-  await expect(numbers).toContainText('Awaiting review1');
-  await moderator.getByRole('button', { name: `Approve ${title}` }).click();
+  const waiting = moderator.getByRole('tab', { name: /^Pending/ });
+  await expect(waiting).toHaveText('Pending 1');
+  await (await openReview(moderator, title)).getByRole('button', { name: 'Approve' }).click();
   await moderator.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
   await expect(moderator.getByText('Campaign approved.')).toBeVisible();
-  await expect(numbers).toContainText('Awaiting review0');
+  await expect(waiting).toHaveText('Pending 0');
 
   await visitor.goto(address);
   await expect(visitor.getByRole('heading', { level: 1 })).toHaveText(title);
@@ -258,13 +258,10 @@ test('a campaign stays hidden while its creator is deactivated', async ({ openAs
 
   await moderator.goto('/admin/campaigns');
   await moderator.getByRole('tab', { name: /^Flagged/ }).click();
-  await expect(moderator.getByRole('button', { name: `Reject ${title}` })).toBeVisible();
-  await expect(moderator.getByRole('button', { name: `Reinstate ${title}` })).toHaveCount(0);
-
-  await moderator.getByRole('button', { name: `Review ${title}` }).click();
-  const dialog = moderator.getByRole('dialog');
-  await expect(dialog.getByText(/until an admin recovers the account/)).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Reinstate' })).toHaveCount(0);
+  const review = await openReview(moderator, title);
+  await expect(review.getByText(/until an admin recovers the account/)).toBeVisible();
+  await expect(review.getByRole('button', { name: 'Reject' })).toBeVisible();
+  await expect(review.getByRole('button', { name: 'Reinstate' })).toHaveCount(0);
 });
 
 test('going back to another edit page shows and saves that campaign', async ({ openAs }) => {

@@ -771,7 +771,8 @@
 
 /* The menu under the name in the header. Its shadow is stronger than that of
    other popovers. In the dark a shadow is hard to see, so there the menu is
-   also lighter than a card, with a clear outline.
+   also lighter than a card, with a clear outline. The menu of a user on the
+   admin page looks the same.
    What is chosen gets a lighter fill too, or it couldn't be seen on it */
 .account-menu {
     box-shadow: 0 16px 40px rgb(0 0 0 / 0.25);
@@ -784,8 +785,9 @@
     box-shadow: 0 16px 48px rgb(0 0 0 / 0.7);
 }
 
-.account-menu :is(a, button):focus-visible {
+.account-menu :is(a, button, [role="menuitem"]):focus-visible {
     background-color: var(--accent);
+    outline: 2px solid var(--ring);
 }
 
 /* The page doesn't scroll while the account menu is open, so its scrollbar is

@@ -1,29 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useOutletContext } from 'react-router-dom';
-import { toast } from 'sonner';
-import { Eye } from 'lucide-react';
-
-import { useAuth } from '@/context/AuthContext';
-import * as adminApi from '@/api/admin.api';
-import { useQuestion } from '@/hooks/useQuestion';
-
-import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { StatusTag } from '@/components/ui/status-tag';
-import {
-  Table, TableHeader, TableBody, TableHead, TableRow, TableCell,
-} from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Skeleton } from '@/components/ui/skeleton';
-import { PageError } from '@/components/feedback/PageError';
-import { ACTIONS, getValidActions } from '@/components/admin/campaignActions';
-import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CircleCheck, Inbox } from 'lucide-react';
+import { getCampaignCounts } from '@/api/admin.api';
+import { CampaignQueue, QueueSkeleton } from '@/components/admin/CampaignQueue';
+import { CampaignReview } from '@/components/admin/CampaignReview';
+import { CampaignSteps } from '@/components/admin/CampaignSteps';
 import { Pager } from '@/components/admin/Pager';
-import { CampaignReviewDialog } from '@/components/admin/CampaignReviewDialog';
-import { CAMPAIGN_STATUS, getProgress } from '@/utils/campaigns';
-import { formatCurrency, formatDate, formatLabel } from '@/utils/format';
-import { DRIVE, listNeeds } from '@/utils/needs';
-import { describeTotal } from '@/utils/units';
+import { StatusDrawer, StatusTabs } from '@/components/admin/StatusTabs';
+import { ListError } from '@/components/dashboard/Rows';
+import { EmptyState } from '@/components/feedback/EmptyState';
+import { Dialog } from '@/components/ui/dialog';
+import { SidePanelContent } from '@/components/ui/side-panel';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { useHeld } from '@/hooks/useHeld';
+import { useMediaQuery, WIDE } from '@/hooks/useMediaQuery';
+import { useReviewQueue } from '@/hooks/useReviewQueue';
+import { readOption, readPage, useUrlFilters } from '@/hooks/useUrlFilters';
+import { isFocusLost } from '@/utils/focus';
 
 const TABS = [
   { value: 'pending', label: 'Pending' },
@@ -34,340 +26,179 @@ const TABS = [
   { value: 'deleted', label: 'Deleted' },
   { value: 'all', label: 'All' },
 ];
+const FIRST = TABS[0].value;
 
-const COLUMNS = ['Title', 'Type', 'Creator', 'Status', 'Created', 'Progress'];
-const PAGE_LIMIT = 25;
-
-// The table scrolls sideways on narrow screens. The actions stay in view.
-const ACTIONS_CELL = 'sticky right-0 border-l border-border bg-background lg:border-l-0';
-
-/** How far a campaign is with one of the things it asks for */
-function getProgressText(campaign, need) {
-  const { done, goal } = getProgress(campaign, need);
-  if (need === 'money') return `${formatCurrency(done)} / ${formatCurrency(goal)}`;
-  if (need === 'goods') return `${done} / ${describeTotal(goal, campaign.items)}`;
-  // Next to other numbers, it has to say what it counts
-  return campaign.type === DRIVE ? `${done} / ${goal} people` : `${done} / ${goal}`;
-}
+const COLUMNS =
+  'min-[60rem]:grid min-[60rem]:grid-cols-[22rem_minmax(0,42rem)] min-[60rem]:items-start min-[60rem]:gap-16 min-[75rem]:gap-24';
 
 /**
- * Admin Campaign Moderation page.
+ * The review queue: the campaigns of a tab, and everything about the open one.
+ * After a decision the next one opens, so nobody goes back to the list.
+ *
+ * From 960px on both are beside each other. Below that the review is in a panel
+ * over the list, and the tabs are in a drawer. The tab and the page are in the
+ * address.
  */
 function AdminCampaignsPage() {
-  const { user } = useAuth();
-  const refreshStats = useOutletContext();
+  const isWide = useMediaQuery(WIDE);
+  const [params, updateParams] = useUrlFilters();
+  const status = readOption(params, 'status', TABS) || FIRST;
+  const openTab = (next) => updateParams({ status: next === FIRST ? '' : next });
 
-  const [tab, setTab] = useState('pending');
-  const [page, setPage] = useState(1);
-  const [refreshKey, setRefreshKey] = useState(0);
-
-  const [list, setList] = useState({ campaigns: [], total: 0, totalPages: 0 });
+  // The numbers on the tabs are only a hint, so failures stay quiet. Another key
+  // loads them again
+  const [numbersKey, setNumbersKey] = useState(0);
+  const refreshNumbers = () => setNumbersKey((key) => key + 1);
   const [counts, setCounts] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  // The action being confirmed: { name, campaign }
-  const question = useQuestion();
-  const confirming = question.about;
-  const [actionLoading, setActionLoading] = useState(false);
-
-  const [reviewId, setReviewId] = useState(null);
-
-  const refresh = useCallback(() => {
-    setRefreshKey((key) => key + 1);
-    refreshStats();
-  }, [refreshStats]);
-
-  // Load the open tab. When the tab or page changes before a response
-  // arrives, that response is ignored so it can't overwrite newer rows.
   useEffect(() => {
     let ignore = false;
-    setLoading(true);
-    setError(null);
-
-    adminApi
-      .getAdminCampaigns(tab, { page, limit: PAGE_LIMIT })
-      .then(({ data, total, totalPages }) => {
-        if (ignore) return;
-        if (page > 1 && page > totalPages) {
-          // The last row of this page was just moved elsewhere
-          setPage(Math.max(totalPages, 1));
-          return;
-        }
-        setList({ campaigns: data.campaigns, total, totalPages });
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (ignore) return;
-        setError(err);
-        setLoading(false);
-      });
-
-    return () => { ignore = true; };
-  }, [tab, page, refreshKey]);
-
-  // The numbers on the tabs. They are only a hint, so failures stay quiet.
-  useEffect(() => {
-    let ignore = false;
-    adminApi
-      .getCampaignCounts()
+    getCampaignCounts()
       .then(({ data }) => { if (!ignore) setCounts(data.counts); })
       .catch(() => {});
     return () => { ignore = true; };
-  }, [tab, refreshKey]);
+  }, [status, numbersKey]);
 
-  const handleTabChange = (newTab) => {
-    setTab(newTab);
-    setPage(1);
+  const turnTo = useCallback(
+    (page) => updateParams({ page: page > 1 ? String(page) : '' }),
+    [updateParams],
+  );
+  const queue = useReviewQueue({
+    status,
+    page: readPage(params),
+    onPageChange: turnTo,
+    opensFirst: isWide,
+    onSettled: refreshNumbers,
+  });
+  const { list, rows, campaign, visit } = queue;
+
+  // While the panel closes, its campaign is still in it
+  const shown = useHeld(campaign, campaign === null);
+
+  const isEmpty = list.found !== null && rows.length === 0;
+  const isDone = isEmpty && campaign === null;
+  const panel = useRef(null);
+  useEffect(() => {
+    // The last one was decided, and its buttons have gone with it. A tab that was
+    // empty from the start leaves the focus alone
+    if (isDone && visit > 0 && isFocusLost()) panel.current?.focus({ preventScroll: true });
+  }, [isDone, visit]);
+
+  // The other tabs already say it
+  const hasStatus = status === 'all';
+  const steps = {
+    position: queue.position,
+    total: queue.total,
+    goPrevious: queue.goPrevious,
+    goNext: queue.goNext,
   };
-
-  const askToConfirm = (campaign, name) => {
-    setReviewId(null);
-    question.ask({ campaign, name });
-  };
-
-  const runAction = async (reason) => {
-    const { campaign, name } = confirming;
-    setActionLoading(true);
-    try {
-      await ACTIONS[name].run(campaign, reason);
-      toast.success(ACTIONS[name].done);
-      question.close();
-      refresh();
-      return true;
-    } catch (err) {
-      toast.error(err.message || 'Action failed.');
-      // Someone else changed or removed it, so the list is out of date.
-      // After any other error the dialog stays open to try again.
-      if (err.status === 409 || err.status === 404) {
-        question.close();
-        refresh();
-      }
-      return false;
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const action = confirming && ACTIONS[confirming.name];
+  const review = shown && (
+    <CampaignReview
+      // Opened again, it is loaded again
+      key={`${shown._id}/${visit}`}
+      campaign={shown}
+      steps={steps}
+      hasStatus={hasStatus}
+      takesFocus={visit > 0}
+      isInPanel={!isWide}
+      onDecided={(name, decided) =>
+        queue.settle(decided, { leaves: status !== 'all' || name === 'purge' })}
+      onOutdated={() => {
+        list.reload();
+        refreshNumbers();
+      }}
+    />
+  );
 
   return (
-    <div className="space-y-4">
-      <Tabs value={tab} onValueChange={handleTabChange}>
-        {/* Seven tabs don't fit on a phone, so the row scrolls sideways */}
-        <div className="-mx-1 overflow-x-auto p-1">
-          <TabsList>
-            {TABS.map(({ value, label }) => (
-              <TabsTrigger key={value} value={value} className="px-2.5">
-                {label}
-                <Count value={counts[value]} />
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
-
-        <TabsContent value={tab} aria-busy={loading}>
-          {error ? (
-            <PageError error={error} onRetry={refresh} />
-          ) : loading ? (
-            <CampaignTable>
-              <SkeletonRows />
-            </CampaignTable>
-          ) : list.campaigns.length === 0 ? (
-            <EmptyState tab={tab} />
-          ) : (
-            <>
-              <CampaignTable>
-                {list.campaigns.map((campaign) => (
-                  <CampaignRow
-                    key={campaign._id}
-                    campaign={campaign}
-                    user={user}
-                    onAction={askToConfirm}
-                    onReview={() => setReviewId(campaign._id)}
-                  />
-                ))}
-              </CampaignTable>
-
-              <Pager
-                page={page}
-                totalPages={list.totalPages}
-                total={list.total}
-                noun="campaign"
-                onChange={setPage}
-              />
-            </>
-          )}
-        </TabsContent>
-      </Tabs>
-
-      {confirming && (
-        <ConfirmDialog
-          key={`${confirming.campaign._id}-${confirming.name}`}
-          open={question.isOpen}
-          onOpenChange={(open) => {
-            if (!open && !actionLoading) question.close();
-          }}
-          title={`${action.label} campaign`}
-          description={action.description}
-          subject={{ label: 'Campaign', name: confirming.campaign.title }}
-          confirmLabel={action.confirmLabel ?? action.label}
-          look={action.look}
-          needsReason={action.needsReason}
-          typeToConfirm={action.typeToConfirm}
-          loading={actionLoading}
-          onConfirm={runAction}
+    <Tabs value={status} onValueChange={openTab}>
+      {isWide ? (
+        <StatusTabs options={TABS} counts={counts} />
+      ) : (
+        <StatusDrawer
+          options={TABS}
+          counts={counts}
+          value={status}
+          total={list.found && !list.error && !queue.isSwitching ? queue.total : null}
+          onChange={openTab}
         />
       )}
 
-      {reviewId && (
-        <CampaignReviewDialog
-          campaignId={reviewId}
-          user={user}
-          onClose={() => setReviewId(null)}
-          onAction={askToConfirm}
-        />
-      )}
-    </div>
-  );
-}
-
-/**
- * How many campaigns a tab holds. It is as wide for every number, and while
- * there is none yet, so the tabs never move under the pointer.
- */
-function Count({ value }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex h-5 w-10 items-center justify-center rounded-full text-xs tabular-nums',
-        value > 0 && 'bg-foreground text-background',
-        value === 0 && 'bg-foreground/10',
-      )}
-    >
-      {value > 999 ? '999+' : value}
-    </span>
-  );
-}
-
-/** Table frame shared by the rows and the loading skeleton */
-function CampaignTable({ children }) {
-  return (
-    <div className="rounded-lg border border-border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {COLUMNS.map((column) => (
-              <TableHead
-                key={column}
-                className={column === 'Title' ? 'min-w-[200px]' : undefined}
-              >
-                {column}
-              </TableHead>
-            ))}
-            <TableHead className={cn(ACTIONS_CELL, 'text-right')}>Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>{children}</TableBody>
-      </Table>
-    </div>
-  );
-}
-
-/** Campaign table row */
-function CampaignRow({ campaign, user, onAction, onReview }) {
-  const badge = CAMPAIGN_STATUS[campaign.status] ?? CAMPAIGN_STATUS.pending;
-
-  return (
-    <TableRow>
-      <TableCell className="font-medium">
-        {campaign.isDeleted ? (
-          campaign.title
-        ) : (
-          <Link
-            to={`/campaigns/${campaign.slug}`}
-            className="text-primary hover:underline"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {campaign.title}
-          </Link>
+      {/* Without tabs it is a part of the page like any other */}
+      <TabsContent
+        ref={panel}
+        value={status}
+        {...(!isWide && {
+          role: 'region',
+          'aria-label': `${TABS.find(({ value }) => value === status).label} campaigns`,
+        })}
+        className="dims-while-busy text-base"
+        aria-busy={list.found !== null && queue.isSwitching && !list.error}
+      >
+        {list.error && (
+          <ListError title="The campaigns couldn't be loaded" source={list} />
         )}
-      </TableCell>
-      <TableCell className="whitespace-nowrap">{formatLabel(campaign.type)}</TableCell>
-      <TableCell>
-        <div className="text-sm">
-          <p>{campaign.creator?.name || '—'}</p>
-          <p className="text-xs text-muted-foreground">{campaign.creator?.email || ''}</p>
-        </div>
-      </TableCell>
-      <TableCell>
-        <div className="flex gap-1">
-          <StatusTag tone={badge.tone}>{badge.label}</StatusTag>
-          {campaign.isDeleted && <StatusTag tone="error">Deleted</StatusTag>}
-        </div>
-      </TableCell>
-      <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-        {formatDate(campaign.createdAt)}
-      </TableCell>
-      <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-        {listNeeds(campaign).map((need) => (
-          <p key={need}>{getProgressText(campaign, need)}</p>
-        ))}
-      </TableCell>
-      <TableCell className={ACTIONS_CELL}>
-        <div className="flex justify-end gap-1">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={onReview}
-            title="Review"
-            aria-label={`Review ${campaign.title}`}
+        {!list.error && list.found === null && <QueueSkeleton className={COLUMNS} />}
+        {!list.error && isDone && <NothingHere status={status} />}
+        {!list.error && (rows.length > 0 || (isWide && campaign)) && (
+          <div className={COLUMNS}>
+            {/* It stays on the screen beside a long review, and scrolls by itself */}
+            <div className="min-[60rem]:sticky min-[60rem]:top-20 min-[60rem]:flex min-[60rem]:max-h-[calc(100dvh-6rem)] min-[60rem]:flex-col">
+              {isEmpty && <NothingHere status={status} />}
+              <CampaignQueue
+                campaigns={rows}
+                open={isWide ? campaign : null}
+                leavingId={queue.leavingId}
+                hasStatus={hasStatus}
+                onOpen={queue.open}
+                className="min-[60rem]:min-h-0 min-[60rem]:overflow-y-auto"
+              />
+              {queue.totalPages > 1 && (
+                <Pager
+                  page={readPage(params)}
+                  totalPages={queue.totalPages}
+                  total={queue.total}
+                  noun="campaign"
+                  onChange={turnTo}
+                />
+              )}
+            </div>
+            {isWide && campaign && (
+              <section aria-label={`Review of ${campaign.title}`}>{review}</section>
+            )}
+          </div>
+        )}
+      </TabsContent>
+
+      {!isWide && (
+        <Dialog open={campaign !== null} onOpenChange={(open) => { if (!open) queue.close(); }}>
+          <SidePanelContent
+            title={shown?.title}
+            beside={<CampaignSteps {...steps} className="max-sm:-ml-3" />}
+            // Its row may have gone after a decision
+            finalFocus={() =>
+              panel.current.querySelector(`[data-campaign="${shown?._id}"]`) ?? panel.current}
           >
-            <Eye className="size-4" />
-          </Button>
-          {getValidActions(campaign, user).map((name) => {
-            const { icon: Icon, label } = ACTIONS[name];
-            return (
-              <Button
-                key={name}
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => onAction(campaign, name)}
-                title={label}
-                aria-label={`${label} ${campaign.title}`}
-              >
-                <Icon className="size-4" />
-              </Button>
-            );
-          })}
-        </div>
-      </TableCell>
-    </TableRow>
+            {review}
+          </SidePanelContent>
+        </Dialog>
+      )}
+    </Tabs>
   );
 }
 
-/** Rows shown while loading */
-function SkeletonRows() {
-  return Array.from({ length: 5 }, (_, row) => (
-    <TableRow key={row}>
-      {Array.from({ length: COLUMNS.length + 1 }, (_, cell) => (
-        <TableCell key={cell}>
-          <Skeleton className="h-4 w-full" />
-        </TableCell>
-      ))}
-    </TableRow>
-  ));
-}
-
-/** Empty state */
-function EmptyState({ tab }) {
+function NothingHere({ status }) {
+  if (status === 'pending') {
+    return (
+      <EmptyState icon={CircleCheck} title="Nothing waiting for review">
+        New campaigns come here before everyone can see them.
+      </EmptyState>
+    );
+  }
   return (
-    <div className="flex min-h-[30vh] items-center justify-center rounded-lg border border-dashed border-border p-8">
-      <p className="text-sm text-muted-foreground">
-        {tab === 'all' ? 'No campaigns yet.' : `No ${tab} campaigns.`}
-      </p>
-    </div>
+    <EmptyState
+      icon={Inbox}
+      title={status === 'all' ? 'No campaigns yet' : `No ${status} campaigns`}
+    />
   );
 }
 

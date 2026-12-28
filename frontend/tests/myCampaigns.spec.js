@@ -1,6 +1,6 @@
 import {
   API, chooseInAccount, chooseInMenu, createCampaign, expect, fillNewCampaign, openCreator,
-  PHOTO, test,
+  openReview, PHOTO, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -25,15 +25,13 @@ test('someone else approves the campaign of a moderator', async ({ openAs }) => 
   const { slug } = await createCampaign(moderator, title, 'fundraising');
 
   await moderator.goto('/admin/campaigns');
-  await expect(moderator.getByRole('button', { name: `Reject ${title}` })).toBeVisible();
-  await expect(moderator.getByRole('button', { name: `Approve ${title}` })).toHaveCount(0);
-  await moderator.getByRole('button', { name: `Review ${title}` }).click();
-  const dialog = moderator.getByRole('dialog');
-  await expect(dialog.getByText(/your own campaign/)).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  const own = await openReview(moderator, title);
+  await expect(own.getByText(/your own campaign/)).toBeVisible();
+  await expect(own.getByRole('button', { name: 'Reject' })).toBeVisible();
+  await expect(own.getByRole('button', { name: 'Approve' })).toHaveCount(0);
 
   await admin.goto('/admin/campaigns');
-  await admin.getByRole('button', { name: `Approve ${title}` }).click();
+  await (await openReview(admin, title)).getByRole('button', { name: 'Approve' }).click();
   await admin.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
   await expect(admin.getByText('Campaign approved.')).toBeVisible();
 
@@ -43,8 +41,7 @@ test('someone else approves the campaign of a moderator', async ({ openAs }) => 
   });
   expect(changed.status()).toBe(200);
   await admin.getByRole('tab', { name: /^Active/ }).click();
-  await admin.getByRole('button', { name: `Review ${title}` }).click();
-  await expect(admin.getByRole('listitem').filter({ hasText: 'Edited' }))
+  await expect((await openReview(admin, title)).getByRole('listitem').filter({ hasText: 'Edited' }))
     .toContainText('Changed: payout details');
 });
 

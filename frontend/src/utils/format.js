@@ -43,6 +43,18 @@ export function formatDate(value) {
   }).format(new Date(value));
 }
 
+/** 12 Dec, and 12 Dec 2025 when it isn't this year. For lists */
+export function formatShortDate(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  const isThisYear = date.getFullYear() === new Date().getFullYear();
+  return new Intl.DateTimeFormat('en-IN', {
+    month: 'short',
+    day: 'numeric',
+    ...(!isThisYear && { year: 'numeric' }),
+  }).format(date);
+}
+
 /** 12 Dec 2026, 5:30 pm */
 export function formatDateTime(value) {
   if (!value) return '—';

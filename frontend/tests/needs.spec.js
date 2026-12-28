@@ -1,6 +1,6 @@
 import {
   API, createCampaign, donate, expect, fillNewCampaign, fillPledge, itemRow, moderate,
-  openCreator, openNewcomer, pledgeRice, quantityOf, sendCampaign, test, typeButton,
+  openCreator, openNewcomer, openReview, pledgeRice, quantityOf, sendCampaign, test, typeButton,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -84,15 +84,12 @@ test('a creator makes a drive, and a moderator approves it', async ({ openAs }) 
 
   const moderator = await openAs('moderator');
   await moderator.goto('/admin/campaigns');
-  const row = moderator.getByRole('row').filter({ hasText: 'Relief camp by the lake' });
-  await expect(row).toContainText('Community Drive');
-  await expect(row).toContainText('0 / 10 items');
-  await expect(row).toContainText('0 / 20 people');
-  await row.getByRole('button', { name: /^Review/ }).click();
-  const review = moderator.getByRole('dialog');
-  await expect(review.getByText('20 participants')).toBeVisible();
-  await expect(review.getByText('0 / 10', { exact: true })).toBeVisible();
-  await expect(review.getByText('Raised')).toHaveCount(0);
+  await expect(moderator.getByRole('button', { name: 'Review Relief camp by the lake' }))
+    .toContainText('Community Drive');
+  const review = await openReview(moderator, 'Relief camp by the lake');
+  await expect(review.getByText('0 of 10 Rice received')).toBeVisible();
+  await expect(review.getByText('0 of 20 joined')).toBeVisible();
+  await expect(review.getByText(/raised/i)).toHaveCount(0);
   await review.getByRole('button', { name: 'Approve' }).click();
   await moderator.getByRole('dialog').getByRole('button', { name: /approve/i }).last().click();
   await expect(moderator.getByText(/approved/i).first()).toBeVisible();
@@ -347,8 +344,8 @@ test('payout details of a drive', async ({ openAs }) => {
   const admin = await openAs('admin');
   await admin.goto('/admin/campaigns');
   await admin.getByRole('tab', { name: /^Closed/ }).click();
-  await admin.getByRole('button', { name: `Review ${campaign.title}` }).click();
-  await expect(admin.getByRole('dialog').getByText('other@testbank')).toBeVisible();
+  const review = await openReview(admin, campaign.title);
+  await expect(review.getByText('other@testbank')).toBeVisible();
 
   // One that raises no money can't be edited any more
   const { creator: other, campaign: second } = await openDrive(

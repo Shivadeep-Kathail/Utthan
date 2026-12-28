@@ -16,10 +16,14 @@ export function usePageTitle(name) {
   }, [name]);
 }
 
-/** The title of each route, see `handle` in router.jsx. */
+/** What the open page is called, see `handle` in router.jsx. */
+export const useRouteName = () =>
+  useMatches().findLast(({ handle }) => handle?.title)?.handle.title;
+
+/** The title of each route. */
 export function useRouteTitle() {
   const { pathname } = useLocation();
-  const name = useMatches().findLast(({ handle }) => handle?.title)?.handle.title;
+  const name = useRouteName();
   // Before the effects of the page, so that usePageTitle has the last word
   useLayoutEffect(() => { document.title = toTitle(name); }, [name, pathname]);
 }

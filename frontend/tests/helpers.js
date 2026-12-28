@@ -77,6 +77,25 @@ export const settle = (page) =>
     }
   });
 
+/** What can be seen of a control with a few options, and of its options. */
+export const readLook = (control) => control.evaluate((box) => {
+  const line = getComputedStyle(box, '::after');
+  const look = (option) => {
+    const style = getComputedStyle(option);
+    return ['height', 'color', 'backgroundColor', 'fontSize', 'fontWeight', 'paddingLeft',
+      'paddingRight', 'columnGap', 'borderTopWidth', 'boxShadow'].map((name) => style[name]);
+  };
+  const isChosen = (option) => option.matches('[aria-pressed="true"], [aria-selected="true"]');
+  const options = [...box.children];
+  return {
+    line: [line.borderTopWidth, line.borderTopColor, line.borderTopLeftRadius, line.inset],
+    chosen: look(options.find(isChosen)),
+    // Without the first and the last, which are rounded
+    other: look(options.slice(1, -1).find((option) => !isChosen(option))),
+    corners: [options[0], options.at(-1)].map((option) => getComputedStyle(option).borderRadius),
+  };
+});
+
 /**
  * Gives a test `openAs(name)`: a new browser window with that person logged
  * in, or logged out without a name. A test also fails when a page crashes or
@@ -351,6 +370,12 @@ export async function moderate(moderator, campaign, action, data) {
     `${API}/admin/campaigns/${campaign._id}/${action}`, { data },
   );
   expect(res.status()).toBe(200);
+}
+
+/** Open a campaign on the page for moderators. Returns its review. */
+export async function openReview(moderator, title) {
+  await moderator.getByRole('button', { name: `Review ${title}` }).click();
+  return moderator.getByRole('region', { name: `Review of ${title}` });
 }
 
 /** A creator with an approved campaign, and the moderator who approved it. */

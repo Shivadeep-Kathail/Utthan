@@ -1,6 +1,6 @@
 import {
   API, chooseInMenu, createCampaign, donate, DRIVE, expect, moderate, openApproved, openNewcomer,
-  pledgeRice, test,
+  pledgeRice, readLook, test,
 } from './helpers.js';
 
 // The dashboard: what needs somebody, their own lists, and the panel to manage
@@ -217,25 +217,6 @@ test('on phones the sections are in a menu, and the address stays the same', asy
   await page.getByRole('link', { name: 'Notifications' }).click();
   await expect(section).toContainText('Notifications');
   await expect(page.getByRole('region', { name: 'Notifications', exact: true })).toContainText('No notifications');
-});
-
-/** What can be seen of a control with a few options, and of its options. */
-const readLook = (control) => control.evaluate((box) => {
-  const line = getComputedStyle(box, '::after');
-  const look = (option) => {
-    const style = getComputedStyle(option);
-    return ['height', 'color', 'backgroundColor', 'fontSize', 'fontWeight', 'paddingLeft',
-      'paddingRight', 'columnGap', 'borderTopWidth', 'boxShadow'].map((name) => style[name]);
-  };
-  const isChosen = (option) => option.matches('[aria-pressed="true"], [aria-selected="true"]');
-  const options = [...box.children];
-  return {
-    line: [line.borderTopWidth, line.borderTopColor, line.borderTopLeftRadius, line.inset],
-    chosen: look(options.find(isChosen)),
-    // Without the first and the last, which are rounded
-    other: look(options.slice(1, -1).find((option) => !isChosen(option))),
-    corners: [options[0], options.at(-1)].map((option) => getComputedStyle(option).borderRadius),
-  };
 });
 
 test('from 960px the sections are one control, like the campaign type', async ({ openAs }) => {

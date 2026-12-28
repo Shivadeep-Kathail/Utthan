@@ -1,5 +1,6 @@
 import {
-  API, expect, fillStory, finishSteps, moderate, openCreator, openNewcomer, sendCampaign, test,
+  API, expect, fillStory, finishSteps, moderate, openCreator, openNewcomer, openReview,
+  sendCampaign, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -290,8 +291,8 @@ test('finding campaigns by a tag', async ({ openAs }) => {
   await expect(visitor.getByText('No campaigns match your current filters')).toBeVisible();
 
   await moderator.goto('/admin/campaigns');
-  await moderator.getByRole('button', { name: 'Review Kites with a tag' }).click();
-  await expect(moderator.getByRole('dialog').getByText('#kite-flying')).toBeVisible();
+  const review = await openReview(moderator, 'Kites with a tag');
+  await expect(review.getByText('#kite-flying')).toBeVisible();
   await moderate(moderator, campaign, 'approve');
 
   await visitor.goto(`/campaigns/${campaign.slug}`);

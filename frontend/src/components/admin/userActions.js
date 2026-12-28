@@ -3,24 +3,23 @@ import {
   changeUserRole, deactivateUser, recoverUser, permanentlyDeleteUser,
 } from '@/api/admin.api';
 
-/** Role → label, badge and what it allows. */
+/** Role → label and what it allows. */
 export const ROLES = {
-  user: {
-    label: 'User',
-    variant: 'secondary',
-    description: 'Can start and support campaigns.',
-  },
-  moderator: {
-    label: 'Moderator',
-    variant: 'outline',
-    description: 'Can also review campaigns.',
-  },
-  admin: {
-    label: 'Admin',
-    variant: 'default',
-    description: 'Can also manage users and see payout details.',
-  },
+  user: { label: 'User', description: 'Can start and support campaigns.' },
+  moderator: { label: 'Moderator', description: 'Can also review campaigns.' },
+  admin: { label: 'Admin', description: 'Can also manage users and see payout details.' },
 };
+
+/** What the list can be filtered by. '' is for all of them. */
+export const ROLE_OPTIONS = [
+  { value: '', label: 'All roles' },
+  ...Object.entries(ROLES).map(([value, { label }]) => ({ value, label })),
+];
+export const STATE_OPTIONS = [
+  { value: '', label: 'All accounts' },
+  { value: 'active', label: 'Active' },
+  { value: 'deactivated', label: 'Deactivated' },
+];
 
 /**
  * What an admin can do to a user. The backend enforces the same rules
@@ -31,6 +30,7 @@ export const USER_ACTIONS = {
   role: {
     label: 'Change role',
     icon: UserCog,
+    question: 'Change role',
     description: 'The new role applies right away.',
     done: 'Role changed.',
     run: (user, role) => changeUserRole(user._id, role),
@@ -39,6 +39,7 @@ export const USER_ACTIONS = {
     label: 'Deactivate',
     icon: UserX,
     look: 'strong',
+    question: 'Deactivate this account?',
     description:
       'They will be logged out and unable to log in. Their live campaigns will be flagged, their open pledges cancelled, and their places in campaigns freed. You can recover the account later, but not the pledges and places.',
     done: 'User deactivated.',
@@ -47,6 +48,7 @@ export const USER_ACTIONS = {
   recover: {
     label: 'Recover',
     icon: RotateCcw,
+    question: 'Recover this account?',
     description:
       'They will be able to log in again. Flagged campaigns stay flagged until a moderator reinstates them.',
     done: 'User recovered.',
@@ -57,6 +59,7 @@ export const USER_ACTIONS = {
     icon: Eraser,
     look: 'destructive',
     typeToConfirm: 'DELETE',
+    question: 'Delete this account permanently?',
     description:
       'The account will be erased from the database. This cannot be undone.',
     done: 'User permanently deleted.',

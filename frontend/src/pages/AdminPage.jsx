@@ -1,72 +1,48 @@
-import { useCallback, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Shield, ListChecks, Users } from 'lucide-react';
+import { Megaphone, Users } from 'lucide-react';
+import { JOINED, JOINED_OPTION, JoinedLabel } from '@/components/ui/joined';
 import { useAuth } from '@/context/AuthContext';
-import { AdminStats } from '@/components/admin/AdminStats';
+import { useRouteName } from '@/hooks/usePageChange';
 import { cn } from '@/lib/utils';
 
-const ADMIN_NAV = [
-  { to: '/admin/campaigns', label: 'Campaigns', icon: ListChecks },
-  { to: '/admin/users', label: 'Users', icon: Users, adminOnly: true },
+const PAGES = [
+  { to: '/admin/campaigns', label: 'Campaigns', icon: Megaphone },
+  { to: '/admin/users', label: 'Users', icon: Users },
 ];
 
 /**
- * Admin layout — shared header, numbers and sub-navigation, with <Outlet /> for
- * child routes. They get a function to call after changing something, which
- * loads the numbers again: `const refreshStats = useOutletContext();`
+ * What the admin pages have in common: the heading, and beside it the links to
+ * each other. On phones they are always below it, also when a short heading
+ * leaves room for them. So they are at the same place on every admin page.
  */
 function AdminLayout() {
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
-  const links = ADMIN_NAV.filter((link) => isAdmin || !link.adminOnly);
-
-  const [statsKey, setStatsKey] = useState(0);
-  const refreshStats = useCallback(() => setStatsKey((key) => key + 1), []);
 
   return (
-    <section className="space-y-6 py-8">
-      <div className="flex items-center gap-3">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-          <Shield className="size-5 text-primary" aria-hidden="true" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Admin Panel
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {isAdmin
-              ? 'Campaign moderation and user management.'
-              : 'Campaign moderation.'}
-          </p>
-        </div>
+    <div className="pt-2">
+      <div className="flex flex-col items-start gap-x-6 gap-y-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-3xl font-semibold md:text-4xl">{useRouteName()}</h1>
+        {/* Moderators have only one of them */}
+        {user?.role === 'admin' && (
+          <nav aria-label="Admin pages" className={cn(JOINED, 'inline-flex max-w-full shrink-0 flex-wrap')}>
+            {PAGES.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={cn(
+                  JOINED_OPTION,
+                  'aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-foreground',
+                )}
+              >
+                <Icon aria-hidden="true" />
+                <JoinedLabel text={label} />
+              </NavLink>
+            ))}
+          </nav>
+        )}
       </div>
-
-      <AdminStats refreshKey={statsKey} />
-
-      {/* Sub-navigation */}
-      <nav className="flex gap-1 border-b border-border" aria-label="Admin navigation">
-        {links.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={false}
-            className={({ isActive }) =>
-              cn(
-                'relative inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition-colors',
-                isActive
-                  ? 'text-primary after:absolute after:inset-x-0 after:bottom-[-1px] after:h-0.5 after:bg-primary'
-                  : 'text-muted-foreground hover:text-foreground',
-              )
-            }
-          >
-            <Icon className="size-4" aria-hidden="true" />
-            {label}
-          </NavLink>
-        ))}
-      </nav>
-
-      <Outlet context={refreshStats} />
-    </section>
+      <Outlet />
+    </div>
   );
 }
 

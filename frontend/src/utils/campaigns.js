@@ -1,7 +1,9 @@
 /** What a campaign's status and numbers mean, shared by all pages. */
 
 import { getAmountRemaining } from '@/utils/donations';
+import { formatCurrency } from '@/utils/format';
 import { listNeeds, NEEDS } from '@/utils/needs';
+import { withItem } from '@/utils/units';
 
 /** Each status with its label, and the tone of its <StatusTag>. */
 export const CAMPAIGN_STATUS = {
@@ -103,7 +105,7 @@ export function getProgress(campaign, need = listNeeds(campaign)[0]) {
  * Everything a campaign asks for, with each item on its own: { key, need, item,
  * given, goal, isComplete }. In the order money, goods, people.
  */
-const listParts = (campaign) =>
+export const listParts = (campaign) =>
   listNeeds(campaign).flatMap((need) => {
     if (need === 'goods') {
       return (campaign.items ?? []).map((item) => ({
@@ -118,6 +120,18 @@ const listParts = (campaign) =>
     const { done, goal } = getProgress(campaign, need);
     return { key: need, need, given: done, goal, isComplete: isNeedComplete(campaign, need) };
   });
+
+const DESCRIPTIONS = {
+  money: ({ given, goal }) => [formatCurrency(given), `of ${formatCurrency(goal)} raised`],
+  goods: ({ given, goal, item }) => [given, `of ${withItem(goal, item.unit, item.name)} received`],
+  people: ({ given, goal }) => [given, `of ${goal} joined`],
+};
+
+/**
+ * How far one of these is, as [amount, rest]: ₹500 of ₹1,000 raised, 20 of
+ * 50 kg of Rice received, 3 of 5 joined.
+ */
+export const describePart = (part) => DESCRIPTIONS[part.need](part);
 
 /**
  * The one need that a card shows, and the `others` that aren't complete either.

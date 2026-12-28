@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react';
 import { useHeld } from '@/hooks/useHeld';
+import { cn } from '@/lib/utils';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,11 +19,10 @@ const NoPhoto = () => (
 );
 
 /**
- * The photos of a campaign. One opens larger, and from there the arrow keys,
- * the two buttons or a swipe go to the others.
+ * Photos of a campaign. One opens larger, and from there the arrow keys, the
+ * two buttons or a swipe go to the others.
  */
-function CampaignPhotos({ campaign }) {
-  const { images, title } = campaign;
+function PhotoGrid({ images, title, className }) {
   const [open, setOpen] = useState(null); // its place in the list
   const shown = useHeld(open, open === null) ?? 0; // while it closes too
   const swipe = useRef(null);
@@ -48,9 +48,8 @@ function CampaignPhotos({ campaign }) {
   };
 
   return (
-    <section aria-labelledby="photos" className="mt-14 border-t border-border pt-8">
-      <h2 id="photos" className="text-2xl font-semibold">Photos</h2>
-      <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+    <>
+      <ul className={cn('grid grid-cols-2 gap-3 sm:grid-cols-3', className)}>
         {images.map((address, i) => (
           <li key={i}>
             <button
@@ -115,8 +114,18 @@ function CampaignPhotos({ campaign }) {
           )}
         </DialogContent>
       </Dialog>
+    </>
+  );
+}
+
+/** The last section of the campaign page. */
+function CampaignPhotos({ campaign }) {
+  return (
+    <section aria-labelledby="photos" className="mt-14 border-t border-border pt-8">
+      <h2 id="photos" className="text-2xl font-semibold">Photos</h2>
+      <PhotoGrid images={campaign.images} title={campaign.title} className="mt-4 lg:grid-cols-4" />
     </section>
   );
 }
 
-export { CampaignPhotos };
+export { CampaignPhotos, PhotoGrid };

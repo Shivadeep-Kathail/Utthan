@@ -135,8 +135,16 @@ test('a long word stays inside the dialogs', async ({ openAs }) => {
     await expect(page.getByRole('dialog')).toBeHidden();
   };
 
-  await check(moderator, '/admin/campaigns', `Review ${campaign.title}`, (dialog) =>
-    expect(dialog.getByText('0 / 10').first()).toBeVisible());
+  // Beside the list on a computer, and in a panel below 960px
+  await moderator.goto('/admin/campaigns');
+  await moderator.getByRole('button', { name: `Review ${campaign.title}` }).click();
+  await expect(moderator.getByText(`0 of 10 ${LONG_NAME} received`)).toBeVisible();
+  for (const width of WIDTHS) {
+    await moderator.setViewportSize({ width, height: 800 });
+    await expect(moderator.getByRole('dialog')).toHaveCount(width < 960 ? 1 : 0);
+    await expect(moderator.getByText(`0 of 10 ${LONG_NAME} received`)).toBeVisible();
+    await expectFits(moderator);
+  }
   await moderate(moderator, campaign, 'approve');
 
   const campaignPage = `/campaigns/${campaign.slug}`;
