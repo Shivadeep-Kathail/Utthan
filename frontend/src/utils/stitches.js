@@ -8,7 +8,7 @@ const MAX_STITCHES = 40;
 export const MAX_ON_CARD = 20;
 
 /** What one stitch stands for: the smallest of 1, 2, 5, 10, 20, 50… that fits. */
-export function getStitchUnit(goal, most = MAX_STITCHES) {
+function getStitchUnit(goal, most = MAX_STITCHES) {
   if (!Number.isFinite(goal)) return 1;
   for (let power = 1; ; power *= 10) {
     for (const step of [1, 2, 5]) {

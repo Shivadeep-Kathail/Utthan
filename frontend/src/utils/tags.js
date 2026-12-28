@@ -8,7 +8,7 @@ const MAX_LENGTH = 30;
  * "#school_books" are the same tag. The backend does the same, see
  * backend/utils/tags.js.
  */
-export const toTag = (text) =>
+const toTag = (text) =>
   text
     .normalize('NFKC')
     .toLowerCase()

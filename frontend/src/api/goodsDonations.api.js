@@ -58,19 +58,6 @@ export function pledgeGoods(slug, data) {
 }
 
 /**
- * Update an existing goods-donation pledge.
- *
- * @param {string} id — donation _id
- * @param {{ address?, items?, preferredCollectionDate? }} data
- * @returns {{ status, data: { donation } }}
- */
-export function updatePledge(id, data) {
-  return axiosClient
-    .patch(`/goods-donations/${id}`, data)
-    .then((res) => res.data);
-}
-
-/**
  * Cancel a goods-donation pledge.
  *
  * @param {string} id — donation _id

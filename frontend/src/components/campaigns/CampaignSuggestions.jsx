@@ -110,7 +110,8 @@ export function CampaignSuggestions({
           variant="outline"
           // With very large text on a phone it needs two lines
           className="h-auto min-h-11 max-w-full py-1.5 whitespace-normal"
-          loading={isAsking}
+          state={isAsking ? 'sending' : 'idle'}
+          sendingLabel="Asking…"
           onClick={ask}
         >
           <Sparkles className="size-4" aria-hidden="true" />

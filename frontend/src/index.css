@@ -61,7 +61,6 @@
 @theme inline {
     /* Mukta for everything, Laila only for the name "Utthan" */
     --font-sans: 'Mukta', 'Mukta Fallback', system-ui, sans-serif;
-    --font-heading: var(--font-sans);
     --font-wordmark: 'Laila', var(--font-sans);
 
     /* Two weights: normal and strong */
@@ -90,23 +89,9 @@
     --text-5xl: 2.875rem;
     --text-5xl--line-height: 3.25rem;
 
-    /* The same scale by purpose */
-    --text-page-title: var(--page-title-size);
-    --text-section-heading: 1.5625rem;
-    --text-card-heading: 1.1875rem;
-    --text-body: 1.0625rem;
+    /* The two smallest by purpose, for the classes in this file */
     --text-muted: 1rem;
     --text-metadata: 0.875rem;
-    --leading-page-title: var(--page-title-leading);
-    --leading-section-heading: 1.9375rem;
-    --leading-card-heading: 1.5625rem;
-
-    /* Spacing scale */
-    --spacing-page: 2rem;
-    --spacing-section: 1.5rem;
-    --spacing-card: 1.25rem;
-    --spacing-element: 0.75rem;
-    --spacing-tight: 0.5rem;
 
     /* Radius: 10px for controls, 12px for panels, 14px for photos and cards,
        3px for stitches, 6px for small things inside a control */
@@ -121,7 +106,6 @@
     --color-background: var(--background);
     --color-foreground: var(--foreground);
     --color-card: var(--card);
-    --color-card-foreground: var(--card-foreground);
     --color-popover: var(--popover);
     --color-popover-foreground: var(--popover-foreground);
     --color-shade: rgb(0 0 0 / var(--shade));
@@ -137,32 +121,16 @@
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
-    --color-stitch: var(--stitch);
-    --color-stitch-selected: var(--stitch-selected);
 
     /* Status messages */
     --color-success: var(--success);
-    --color-success-foreground: var(--success-foreground);
     --color-success-tint: var(--success-tint);
     --color-warning: var(--warning);
-    --color-warning-foreground: var(--warning-foreground);
     --color-warning-tint: var(--warning-tint);
     --color-destructive: var(--destructive);
     --color-destructive-foreground: var(--destructive-foreground);
     --color-destructive-hover: var(--destructive-hover);
     --color-destructive-tint: var(--destructive-tint);
-
-    /* Campaign status */
-    --color-status-pending: var(--status-pending);
-    --color-status-active: var(--status-active);
-    --color-status-closed: var(--status-closed);
-    --color-status-flagged: var(--status-flagged);
-    --color-status-rejected: var(--status-rejected);
-
-    /* Progress */
-    --color-progress-fundraising: var(--progress-fundraising);
-    --color-progress-participation: var(--progress-participation);
-    --color-progress-goods: var(--progress-goods);
 
     /* Motion: 150ms hover and press, 200ms panels, 250ms overlays */
     --default-transition-duration: 150ms;
@@ -178,7 +146,6 @@
     --shade: 25%;                    /* black over the page, behind the account menu */
 
     --foreground: #231A20;           /* 15.6 / 16.9 */
-    --card-foreground: #231A20;
     --popover-foreground: #231A20;
     --muted-foreground: #645760;     /* 6.3 / 6.8 */
 
@@ -206,20 +173,13 @@
 
     /* Status messages */
     --success: #23713F;              /* 5.5 / 6.0 */
-    --success-foreground: #FFFFFF;
     --success-tint: #E4F1E8;
     --warning: #6B5A00;              /* 6.3 / 6.8 */
-    --warning-foreground: #FFFFFF;
     --warning-tint: #F6F0D2;
     --destructive: #B83A00;          /* 5.3 / 5.8 */
     --destructive-foreground: #FFFFFF;
     --destructive-hover: #9A3000;
     --destructive-tint: #FDEEE6;
-
-    --page-title-size: 1.8125rem;
-    --page-title-leading: 2.125rem;
-
-    --radius: 0.625rem;
 }
 
 .dark {
@@ -229,7 +189,6 @@
     --shade: 55%;
 
     --foreground: #F3EDF0;           /* 15.3 / 13.8 */
-    --card-foreground: #F3EDF0;
     --popover-foreground: #F3EDF0;
     --muted-foreground: #BDB0B7;     /* 8.5 / 7.6 */
 
@@ -252,39 +211,13 @@
     --stitch-selected: #43222F;
 
     --success: #7FCB97;              /* 9.2 / 8.3 */
-    --success-foreground: #1C171A;
     --success-tint: #1F3226;
     --warning: #DCC25A;              /* 10.0 / 9.0 */
-    --warning-foreground: #1C171A;
     --warning-tint: #362F17;
     --destructive: #FF9B70;          /* 8.6 / 7.7 */
     --destructive-foreground: #2B0F00;
     --destructive-hover: #FFB08D;
     --destructive-tint: #3B251B;
-}
-
-/* The same in both themes, because they only point to the colours above */
-:root,
-.dark {
-    --status-pending: var(--warning);
-    --status-active: var(--success);
-    --status-closed: var(--muted-foreground);
-    --status-flagged: var(--destructive);
-    --status-rejected: var(--destructive);
-
-    /* Money, places, goods and drives look alike: their names and icons tell
-       them apart */
-    --progress-fundraising: var(--stitch);
-    --progress-participation: var(--stitch);
-    --progress-goods: var(--stitch);
-    --color-drive: var(--stitch);
-}
-
-@media (min-width: 768px) {
-    :root {
-        --page-title-size: 2.375rem;
-        --page-title-leading: 2.75rem;
-    }
 }
 
 @layer base {
@@ -689,7 +622,6 @@
    LISTS OF CAMPAIGNS: /campaigns, /give and the home page
    ================================================================ */
 
-/* Until /give has its new layout */
 .campaigns-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1103,9 +1035,9 @@ span.nearby-marker,
     to { transform: scaleX(0.95); }
 }
 
-/* ═══════════════════════════════════════════════════════════════════
-   NOTIFICATIONS — Phase 8c
-   ═══════════════════════════════════════════════════════════════════ */
+/* ================================================================
+   NOTIFICATIONS
+   ================================================================ */
 
 /* On the bell */
 .notification-badge {

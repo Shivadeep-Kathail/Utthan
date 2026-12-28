@@ -3,6 +3,7 @@ import { MapPin, Search } from 'lucide-react';
 import { searchAddresses } from '@/api/addresses.api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 
 const MIN_LENGTH = 3;
 
@@ -112,18 +113,26 @@ function AddressSearch({
               size="icon"
               className="absolute top-px right-px"
               aria-label="Search"
-              loading={isSearching}
+              disabled={isSearching}
               // Otherwise the focus would be lost while it searches
               focusableWhenDisabled
               onClick={search}
             >
-              <Search className="size-5" aria-hidden="true" />
+              {isSearching ? <Spinner size="sm" /> : <Search className="size-5" aria-hidden="true" />}
             </Button>
           )}
         </div>
         {!isCompact && (
-          <Button type="button" variant="outline" loading={isSearching} onClick={search}>
-            Search
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isSearching}
+            focusableWhenDisabled
+            onClick={search}
+          >
+            {/* A longer label would take the room of the field on phones */}
+            <span className={isSearching ? 'opacity-0' : undefined}>Search</span>
+            {isSearching && <Spinner size="sm" className="absolute inset-0 m-auto" />}
           </Button>
         )}
       </div>

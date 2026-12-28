@@ -106,9 +106,6 @@ function Labels({ state, sendingLabel, doneLabel, children }) {
  *            useGift
  *
  * It keeps the focus in all three, and screen readers hear when it changes.
- *
- * `loading` is the older way, on pages that don't have `state` yet: a spinner
- * instead of the label, and the button is disabled.
  */
 function Button({
   className,
@@ -117,7 +114,6 @@ function Button({
   state,
   sendingLabel = "Sending…",
   doneLabel = "Done",
-  loading = false,
   disabled,
   children,
   ...props
@@ -134,23 +130,16 @@ function Button({
         // Also with focusableWhenDisabled, but not while it says what it does
         isAtWork ? "cursor-default" : "data-disabled:cursor-default data-disabled:opacity-50"
       )}
-      disabled={disabled || loading || isAtWork}
+      disabled={disabled || isAtWork}
       focusableWhenDisabled={isAtWork}
       {...props}
     >
-      {loading && (
-        <span className="absolute inset-0 flex items-center justify-center">
-          <Spinner size="sm" />
-        </span>
-      )}
       {state ? (
         <Labels state={state} sendingLabel={sendingLabel} doneLabel={doneLabel}>
           {children}
         </Labels>
       ) : (
-        <span className={cn("inline-flex items-center gap-1.5", loading && "opacity-0")}>
-          {children}
-        </span>
+        <span className="inline-flex items-center gap-1.5">{children}</span>
       )}
     </ButtonPrimitive>
   );

@@ -120,7 +120,7 @@ function Buttons() {
         <Button variant="secondary">Quiet, filled</Button>
         <Button variant="ghost">Quiet</Button>
         <Button variant="link">A link</Button>
-        <Button loading>Busy</Button>
+        <Button state="sending">Send</Button>
         <Button disabled>Disabled</Button>
       </div>
       <div className="mt-4 flex flex-wrap gap-3">

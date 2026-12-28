@@ -576,6 +576,48 @@ test('nothing is asked after sending, or when the session has ended', async ({ o
   await expect(leaveDialog(page)).toHaveCount(0);
 });
 
+test('buttons that wait for an answer keep their size and the focus', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Patient');
+  let answer;
+  for (const address of [/nominatim/, '**/ai/suggest-tags']) {
+    await page.route(address, async (route) => {
+      await new Promise((done) => { answer = done; });
+      await route.fallback();
+    });
+  }
+  const press = async (name, busyName) => {
+    const one = page.getByRole('button', { name: new RegExp(`^${name}`) });
+    const before = await one.boundingBox();
+    await one.press('Enter');
+    await expect(one).toBeDisabled();
+    await expect(one.locator('.animate-spin')).toBeVisible();
+    await expect(one).toHaveAccessibleName(busyName);
+    await expect(one).toBeFocused();
+    const { width, height } = await one.boundingBox();
+    expect([width, height]).toEqual([before.width, before.height]);
+    answer();
+    await expect(one).toBeEnabled();
+    await expect(one).toBeFocused();
+    await expect(one).toHaveAccessibleName(name);
+  };
+
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await fillStory(page, 'Blankets for the winter');
+    await press('Suggest category and tags', 'Suggest category and tags , asking');
+    await goNext(page, 'What you need');
+    await fillMoney(page);
+    await goNext(page, 'Place and photos');
+    const field = page.getByLabel('Address');
+    // The example in the field can be read, also on a phone
+    expect(await field.evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
+    await field.fill('Nagpur');
+    await press('Search', 'Search');
+    await expect(button(page, 'Nagpur, India')).toBeVisible();
+    await page.evaluate(() => sessionStorage.clear());
+  }
+});
+
 test('on a phone, the menu asks before leaving too', async ({ openAs }) => {
   const page = await openNewcomer(openAs, 'On the phone');
   await page.setViewportSize({ width: 360, height: 740 });
