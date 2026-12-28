@@ -32,7 +32,7 @@ function MenuContent({
           data-slot="menu-content"
           finalFocus={finalFocus}
           className={cn(
-            "min-w-[min(12rem,var(--available-width))] rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none duration-200 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+            "max-w-(--available-width) min-w-[min(12rem,var(--available-width))] rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none duration-200 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
             className
           )}
           {...props} />

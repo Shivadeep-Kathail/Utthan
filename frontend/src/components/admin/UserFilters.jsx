@@ -36,7 +36,7 @@ function SearchBox({ value, onChange }) {
   };
 
   return (
-    <div className="relative max-sm:col-span-2 sm:w-72">
+    <div className="relative max-sm:col-span-full sm:w-72">
       <Search
         className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
         aria-hidden="true"
@@ -72,7 +72,7 @@ function FilterSelect({ label, options, value, onChange }) {
 /** Which users to list: { search, role, state }. `onChange` gets what changed. */
 function UserFilters({ search, role, state, onChange }) {
   return (
-    <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
+    <div className="grid grid-cols-2 items-center gap-2 max-[20rem]:grid-cols-1 sm:flex sm:flex-wrap">
       <SearchBox value={search} onChange={(next) => onChange({ search: next })} />
       <FilterSelect
         label="Filter by role"

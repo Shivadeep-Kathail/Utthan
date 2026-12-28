@@ -81,7 +81,7 @@ function NearbyCampaigns({
               value={view}
               // One of the two is always chosen
               onValueChange={(next) => next && onChange({ view: next })}
-              className="shrink-0 flex-nowrap"
+              className="shrink-0 flex-nowrap max-[20rem]:shrink max-[20rem]:flex-wrap"
             >
               {VIEWS.map(({ value, label, icon: Icon }) => (
                 <ToggleItem key={value} value={value}>

@@ -58,14 +58,15 @@ function PlacePicker({ status, onLocate, onChoose }) {
 
 /**
  * The chosen place, with a button to choose another one. When it `isShort`,
- * only the city and state can be seen. Screen readers always get all of it.
+ * only the city and state can be seen. Screen readers always get all of it. It
+ * isn't cut off with very large text on a phone, or nothing of it would be left.
  */
 function ChosenPlace({ place, isShort = false, onChange }) {
   const { name, city } = place;
   return (
-    <p className="flex max-w-lg min-w-0 items-center gap-1.5 text-sm">
+    <p className="flex max-w-lg min-w-0 items-center gap-1.5 text-sm max-[20rem]:flex-wrap">
       <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="truncate" title={name}>
+      <span className="min-w-0 truncate max-[20rem]:basis-4/5 max-[20rem]:whitespace-normal" title={name}>
         Near{' '}
         {isShort && city && city !== name ? (
           <>

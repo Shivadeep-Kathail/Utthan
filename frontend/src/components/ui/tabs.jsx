@@ -49,7 +49,7 @@ function TabsList({
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        "inline-flex w-fit items-center group-data-vertical/tabs:flex-col",
+        "inline-flex w-fit items-center max-[20rem]:flex-wrap group-data-vertical/tabs:flex-col",
         LIST_LOOKS[variant],
         className
       )}

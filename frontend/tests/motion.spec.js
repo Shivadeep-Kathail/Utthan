@@ -1,6 +1,6 @@
 import {
-  API, donate, DRIVE, expect, fillPledge, itemRow, openApproved, openNewcomer, pledgeRice,
-  quantityOf, test,
+  API, donate, DRIVE, expect, fillPledge, findStray, itemRow, NOTHING_STRAY, openApproved,
+  openNewcomer, pledgeRice, quantityOf, test,
 } from './helpers.js';
 
 // How the campaign page moves. The times are what the browser was told, and
@@ -428,17 +428,7 @@ test('no broken lines, and nothing goes on for ever', async ({ openAs }) => {
   await pledgeRice(moderator, campaign, 1);
   const page = await openNewcomer(openAs, 'Apprentice');
 
-  const check = async (each) => {
-    expect(await each.evaluate(() =>
-      [...document.querySelectorAll('main *')]
-        .filter((element) => /dashed|dotted/.test(getComputedStyle(element).borderStyle))
-        .map((element) => element.outerHTML.slice(0, 120)))).toEqual([]);
-    expect(await each.evaluate(() =>
-      document.getAnimations()
-        .filter(({ effect }) => effect.getComputedTiming().iterations === Infinity)
-        .map(({ effect }) => effect.target.closest('.animate-spin')?.tagName ?? 'other')
-        .filter((name) => name === 'other'))).toEqual([]);
-  };
+  const check = async (each) => expect(await findStray(each)).toEqual(NOTHING_STRAY);
 
   // While it is loading
   const release = await hold(page, `**/api/campaign/${campaign.slug}`);

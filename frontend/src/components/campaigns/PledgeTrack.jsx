@@ -21,9 +21,15 @@ const ENDINGS = {
   },
 };
 
+// The line at the left, through the middle of the circles
+const DOWN =
+  'max-[20rem]:min-h-6 max-[20rem]:pt-0 max-[20rem]:pl-10.5 max-[20rem]:text-left '
+  + 'max-[20rem]:before:-top-2 max-[20rem]:before:right-auto max-[20rem]:before:-bottom-8 max-[20rem]:before:left-3.5 max-[20rem]:before:h-auto max-[20rem]:before:w-0.5 '
+  + 'max-[20rem]:after:-top-2 max-[20rem]:after:right-auto max-[20rem]:after:-bottom-8 max-[20rem]:after:left-3.5 max-[20rem]:after:h-auto max-[20rem]:after:w-0.5';
+
 function Point({ icon, isReached, children, note }) {
   return (
-    <li className="relative z-10 flex w-24 shrink-0 flex-col items-center gap-1.5 text-center">
+    <li className="relative z-10 flex w-24 shrink-0 flex-col items-center gap-1.5 text-center max-[20rem]:w-auto max-[20rem]:flex-row max-[20rem]:gap-3 max-[20rem]:text-left">
       <PointCircle icon={icon} isReached={isReached} />
       <div>
         <PointText isReached={isReached} note={note}>{children}</PointText>
@@ -36,7 +42,8 @@ function Point({ icon, isReached, children, note }) {
  * Where a goods pledge is: pledged, then collected. A released or cancelled
  * one ends there instead. The day the donor prefers is written between them,
  * but isn't a step: nothing happens by itself on that day. When the pledge is
- * finished while it is on the screen, the line fills up to its last point.
+ * finished while it is on the screen, the line fills up to its last point. With
+ * very large text on a phone, it goes from top to bottom.
  *
  * - viewer:   'donor' or 'organiser'
  * - children: what this viewer can do now, such as "Cancel pledge"
@@ -49,7 +56,7 @@ function PledgeTrack({ pledge, viewer, children }) {
 
   return (
     <div>
-      <ol className="flex items-start" aria-label="Where this pledge is">
+      <ol className="flex items-start max-[20rem]:flex-col max-[20rem]:gap-2" aria-label="Where this pledge is">
         <Point icon={Check} isReached note={formatDate(createdAt)}>
           {PLEDGE_STATUS.pledged.label}
         </Point>
@@ -61,6 +68,7 @@ function PledgeTrack({ pledge, viewer, children }) {
             'before:absolute before:top-3.5 before:-right-8 before:-left-8 before:h-0.5 before:bg-input',
             'after:absolute after:top-3.5 after:-right-8 after:-left-8 after:h-0.5 after:origin-left after:bg-foreground after:transition-transform after:duration-200',
             isOpen && 'after:scale-x-0',
+            DOWN,
           )}
         >
           {preferredCollectionDate && (status === 'pledged' || status === 'collected') && (

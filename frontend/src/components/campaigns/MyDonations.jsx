@@ -7,9 +7,9 @@ import { formatCurrency, formatDate } from '@/utils/format';
 import { cn } from '@/lib/utils';
 
 const WIDTHS = {
-  short: '@min-[520px]:flex-[0_1_10rem]',
-  long: '@min-[520px]:flex-[0_1_12.5rem]',
-  far: '@min-[520px]:flex-1',
+  short: '@min-[32.5rem]:flex-[0_1_10rem]',
+  long: '@min-[32.5rem]:flex-[0_1_12.5rem]',
+  far: '@min-[32.5rem]:flex-1',
 };
 
 /**
@@ -23,18 +23,18 @@ function Point({ icon, isReached = true, note, lineClass, width = 'short', child
   return (
     <li
       className={cn(
-        'relative animate-in pb-4 duration-200 fade-in-0 last:pb-0 @min-[520px]:min-w-0 @min-[520px]:pb-0 @min-[520px]:last:flex-none',
+        'relative animate-in pb-4 duration-200 fade-in-0 last:pb-0 @min-[32.5rem]:min-w-0 @min-[32.5rem]:pb-0 @min-[32.5rem]:last:flex-none',
         WIDTHS[width],
         lineClass && [
           lineClass,
           'before:absolute before:top-7.75 before:bottom-px before:left-3.5 before:w-0.5',
-          '@min-[520px]:before:top-3.5 @min-[520px]:before:right-px @min-[520px]:before:bottom-auto @min-[520px]:before:left-7.75 @min-[520px]:before:h-0.5 @min-[520px]:before:w-auto',
+          '@min-[32.5rem]:before:top-3.5 @min-[32.5rem]:before:right-px @min-[32.5rem]:before:bottom-auto @min-[32.5rem]:before:left-7.75 @min-[32.5rem]:before:h-0.5 @min-[32.5rem]:before:w-auto',
         ],
       )}
     >
-      <div className="flex gap-3 @min-[520px]:flex-col @min-[520px]:gap-1.5">
+      <div className="flex gap-3 @min-[32.5rem]:flex-col @min-[32.5rem]:gap-1.5">
         <PointCircle icon={icon} isReached={isReached} />
-        <div className={cn('min-w-0 [overflow-wrap:anywhere]', lineClass && '@min-[520px]:pr-4')}>
+        <div className={cn('min-w-0 [overflow-wrap:anywhere]', lineClass && '@min-[32.5rem]:pr-4')}>
           <PointText isReached={isReached} note={note}>{children}</PointText>
         </div>
       </div>
@@ -107,7 +107,7 @@ function MyDonations({ donations, campaign }) {
   return (
     <div className={cn(PANEL, '@container')}>
       <div className={PANEL_GRID}>
-        <div className="mb-4 flex flex-wrap items-baseline gap-x-2.5 @min-[880px]:mb-0 @min-[880px]:block">
+        <div className="mb-4 flex flex-wrap items-baseline gap-x-2.5 @min-[55rem]:mb-0 @min-[55rem]:block">
           <h4 className="text-xl font-semibold">
             {total > 0
               ? `You gave ${formatCurrency(total)}`
@@ -119,7 +119,7 @@ function MyDonations({ donations, campaign }) {
             </p>
           )}
         </div>
-        <ol className="@min-[520px]:flex @min-[520px]:items-start" aria-label="Your donations">
+        <ol className="@min-[32.5rem]:flex @min-[32.5rem]:items-start" aria-label="Your donations">
           {earlier && <Earlier {...earlier} lineClass={reached} />}
           {points.map(({ _id, amount, status, paidAt, createdAt }, i) => {
             const isRefunded = status === 'refunded';

@@ -100,7 +100,7 @@ function PeopleNeed({ campaign: latest, canTakePart, refresh, holdStatus, liveSt
           <Button
             variant={isLeaving ? 'outline' : 'default'}
             // Wide enough for both
-            className="min-w-39"
+            className="min-w-39 max-[18rem]:min-w-0"
             state={isChecking ? 'sending' : gift.state}
             sendingLabel={isChecking ? 'Checking…' : undefined}
             onClick={handleClick}
@@ -117,9 +117,9 @@ function PeopleNeed({ campaign: latest, canTakePart, refresh, holdStatus, liveSt
       )}
       {(canTakePart || hasJoined) && (
         // Always as high as one line, so nothing moves
-        <div className="-mt-3 min-h-[calc(1.4375rem+0.75rem)] pb-3 min-[960px]:text-right">
+        <div className="-mt-3 min-h-[calc(1.4375rem+0.75rem)] pb-3 min-[60rem]:text-right">
           <Thanks>{gift.thanks}</Thanks>
-          <FieldError className="min-[960px]:justify-end">{participation.error}</FieldError>
+          <FieldError className="min-[60rem]:justify-end">{participation.error}</FieldError>
         </div>
       )}
 

@@ -9,8 +9,9 @@ function Step({ label, shortcut, icon: Icon, go }) {
     <Tooltip text={label} shortcut={shortcut}>
       <Button
         variant="ghost"
+        size="icon"
         // 44px also with larger text, so on a phone all of it stays on one line
-        className="size-[44px] p-0"
+        className="size-[44px]"
         aria-label={label}
         aria-keyshortcuts={shortcut}
         disabled={!go}

@@ -64,8 +64,8 @@ function CampaignDetail({ slug }) {
       </Page>
     );
   }
-  if (error) return <PageError error={error} onRetry={reload} />;
-  if (!latest) return <PageError error="Campaign not found." />;
+  if (error) return <PageError isPage error={error} onRetry={reload} />;
+  if (!latest) return <PageError isPage error="Campaign not found." />;
 
   const campaign = { ...latest, status };
   const isCreator = Boolean(user) && user._id === campaign.creator?._id;

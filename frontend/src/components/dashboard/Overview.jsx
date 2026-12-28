@@ -16,7 +16,7 @@ function Task({ icon: Icon, title, action, children }) {
   return (
     // On phones the button is below the text, and starts where the text does
     <Row
-      end={<div className="max-sm:ml-8">{action}</div>}
+      end={<div className="max-sm:ml-8 max-[12rem]:ml-0">{action}</div>}
       className={children && 'sm:items-start'}
     >
       <div className="flex items-start gap-3">

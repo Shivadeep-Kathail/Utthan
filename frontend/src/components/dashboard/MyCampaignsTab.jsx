@@ -30,7 +30,7 @@ const canEdit = (campaign) =>
   !['flagged', 'closed'].includes(campaign.status) || asksFor(campaign, 'money');
 
 /** As wide as there is room on phones, and in its own column from 960px on. */
-const MAIN_ACTION = 'min-w-0 flex-1 sm:max-w-52';
+const MAIN_ACTION = 'min-w-0 flex-1 max-[20rem]:basis-full sm:max-w-52';
 
 const toRowId = ({ _id }) => `campaign-${_id}`;
 const editPageOf = ({ slug }) => `/campaigns/${slug}/edit`;
@@ -127,7 +127,8 @@ function MyCampaignsTab({ campaigns, onManage }) {
 /**
  * One campaign. From 960px on, everything is beside each other: photo, what it
  * is, how far it is, and what can be done. Below that, the photo is beside the
- * title, and the rest comes under them.
+ * title, and the rest comes under them. With very large text on a phone, all of
+ * it is one below the other.
  */
 function Campaign({ campaign, onManage, onDelete }) {
   const { slug, title, status, category, createdAt, coverImage } = campaign;
@@ -138,7 +139,7 @@ function Campaign({ campaign, onManage, onDelete }) {
     <li
       id={toRowId(campaign)}
       tabIndex={-1}
-      className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-3 p-4 focus-visible:-outline-offset-2 min-[60rem]:grid-cols-[8.5rem_minmax(0,1fr)_16rem_12.5rem] min-[60rem]:gap-x-6"
+      className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-3 p-4 max-[20rem]:grid-cols-1 focus-visible:-outline-offset-2 min-[60rem]:grid-cols-[8.5rem_minmax(0,1fr)_16rem_12.5rem] min-[60rem]:gap-x-6"
     >
       <CampaignImage
         address={coverImage}
@@ -169,7 +170,7 @@ function Campaign({ campaign, onManage, onDelete }) {
         <CardNeed campaign={campaign} />
       </div>
       <Attention campaign={campaign} onManage={onManage} />
-      <div className="col-span-full flex items-start gap-2 min-[60rem]:col-span-1 min-[60rem]:col-start-4 min-[60rem]:row-start-1">
+      <div className="col-span-full flex items-start gap-2 max-[20rem]:flex-wrap min-[60rem]:col-span-1 min-[60rem]:col-start-4 min-[60rem]:row-start-1">
         {isRejected ? (
           <Link
             to={editPageOf(campaign)}

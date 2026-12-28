@@ -39,22 +39,22 @@ function DatePicker({
         aria-labelledby={`${labelId} ${id}`}
         aria-describedby={errorId}
         className={cn(
-          "flex h-11.5 w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border-[1.5px] border-input bg-card px-3 text-left text-base transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60",
+          "flex min-h-11.5 w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border-[1.5px] border-input bg-card px-3 py-1.5 text-left text-base transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60",
           !selected && "text-muted-foreground",
           errorId && "border-destructive",
           className
         )}
       >
-        <CalendarDays className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="truncate">
+        <CalendarDays className="size-5 shrink-0 text-muted-foreground max-[12rem]:hidden" aria-hidden="true" />
+        <span>
           {selected ? format(selected, "EEEE, d MMMM yyyy") : placeholder}
         </span>
       </PopoverTrigger>
       {/* 7 days of 44px also have to fit into 320px */}
-      <PopoverContent aria-label="Choose a day" className="max-[359px]:px-0">
+      <PopoverContent aria-label="Choose a day" className="max-[22.4375rem]:px-0">
         <Suspense
           fallback={
-            <div className="flex h-89 w-77 items-center justify-center" role="status" aria-label="Loading">
+            <div className="flex h-[356px] w-[308px] items-center justify-center" role="status" aria-label="Loading">
               <Spinner />
             </div>
           }

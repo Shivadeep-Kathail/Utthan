@@ -20,6 +20,15 @@ const page = (load) => async () => ({ Component: (await load()).default });
 const titled = (title, path, load) => ({ path, handle: { title }, lazy: page(load) });
 
 /**
+ * Admin pages for some roles. The check is around what these pages have in
+ * common, so that nothing but "Not authorized" is shown to somebody else.
+ */
+const adminPages = (allowedRoles, children) => ({
+  element: <ProtectedRoute allowedRoles={allowedRoles} />,
+  children: [{ path: 'admin', lazy: page(() => import('@/pages/AdminPage')), children }],
+});
+
+/**
  * Application router.
  *
  * Route groups:
@@ -73,23 +82,13 @@ const router = createBrowserRouter([
           },
 
           // Admin routes (must be admin or moderator)
-          {
-            element: <ProtectedRoute allowedRoles={['admin', 'moderator']} />,
-            children: [
-              {
-                path: 'admin',
-                lazy: page(() => import('@/pages/AdminPage')),
-                children: [
-                  { index: true, element: <Navigate to="campaigns" replace /> },
-                  titled('Review campaigns', 'campaigns', () => import('@/pages/AdminCampaignsPage')),
-                  {
-                    element: <ProtectedRoute allowedRoles={['admin']} />,
-                    children: [titled('Manage users', 'users', () => import('@/pages/AdminUsersPage'))],
-                  },
-                ],
-              },
-            ],
-          },
+          adminPages(['admin', 'moderator'], [
+            { index: true, element: <Navigate to="campaigns" replace /> },
+            titled('Review campaigns', 'campaigns', () => import('@/pages/AdminCampaignsPage')),
+          ]),
+          adminPages(['admin'], [
+            titled('Manage users', 'users', () => import('@/pages/AdminUsersPage')),
+          ]),
 
           // Catch-all
           { path: '*', handle: { title: 'Page not found' }, element: <NotFoundPage /> },

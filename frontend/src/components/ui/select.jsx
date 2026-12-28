@@ -19,7 +19,8 @@ function SelectValue({
 }
 
 const TRIGGER_LOOKS = {
-  outline: "gap-1.5 rounded-lg border-[1.5px] border-input bg-card py-2 pr-2.5 pl-3 text-base data-[size=default]:h-11.5",
+  // With very large text on a phone, it takes two lines instead of being cut off
+  outline: "gap-1.5 rounded-lg border-[1.5px] border-input bg-card py-2 pr-2.5 pl-3 text-base data-[size=default]:h-11.5 max-[20rem]:min-h-11.5 max-[20rem]:whitespace-normal max-[20rem]:data-[size=default]:h-auto max-[20rem]:*:data-[slot=select-value]:line-clamp-none max-[20rem]:*:data-[slot=select-value]:whitespace-normal",
   // Only text and an arrow
   quiet: "gap-1 rounded-lg px-2 text-sm data-[size=default]:h-11",
 }

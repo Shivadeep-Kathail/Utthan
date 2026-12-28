@@ -137,12 +137,12 @@ function AddressSearch({
         )}
       </div>
 
-      {/* The list says enough to those who can see it */}
+      {/* The loading sign and the list say enough to those who can see them */}
       <p
         role="status"
         className={places.length > 0 || !message ? 'sr-only' : 'text-xs text-muted-foreground'}
       >
-        {message}
+        {isSearching ? 'Searching…' : message}
       </p>
 
       {places.length > 0 && (

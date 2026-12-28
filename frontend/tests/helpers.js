@@ -469,4 +469,34 @@ export async function fillPledge(page, quantities, day = inDays(3)) {
   return page.getByRole('button', { name: 'Confirm pledge' });
 }
 
+/**
+ * What the design doesn't allow, on the page and in what is open on it: berry on
+ * anything but main buttons, your own stitches and the focus, dashed borders,
+ * and anything that moves forever. Only loading signs may do that.
+ */
+export const findStray = (page) => page.evaluate(() => {
+  const sample = document.body.appendChild(document.createElement('i'));
+  sample.style.color = 'var(--primary)';
+  const berry = getComputedStyle(sample).color;
+  sample.remove();
+  const ALLOWED = '.bg-primary, .stitch-piece--mine, .stitch-piece--selected, .stitch-label';
+  const show = (element) => element.outerHTML.slice(0, 120);
+  const all = [...document.querySelectorAll('body *')];
+  return {
+    berry: all.filter((element) => {
+      const style = getComputedStyle(element);
+      const colours = [style.color, style.backgroundColor, style.fill, style.stroke];
+      if (parseFloat(style.borderTopWidth) > 0) colours.push(style.borderTopColor);
+      return colours.includes(berry) && !element.closest(ALLOWED);
+    }).map(show),
+    dashed: all.filter((element) =>
+      /dashed|dotted/.test(getComputedStyle(element).borderStyle)).map(show),
+    moving: document.getAnimations()
+      .filter(({ effect }) => effect.getComputedTiming().iterations === Infinity)
+      .map(({ effect }) => effect.target)
+      .filter((element) => !element.closest('.animate-spin')).map(show),
+  };
+});
+export const NOTHING_STRAY = { berry: [], dashed: [], moving: [] };
+
 export { API, expect, PASSWORD };

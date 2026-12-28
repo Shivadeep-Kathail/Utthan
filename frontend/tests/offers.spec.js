@@ -910,8 +910,13 @@ test('the place is one field with the search in it, and one line afterwards', as
   await page.keyboard.press('Enter');
   await expect(search).toBeDisabled();
   await expect(search).toBeFocused();
+  // Read out, because the loading sign can only be seen
+  const status = form.getByRole('status').filter({ hasText: /Searching…|place found/ });
+  await expect(status).toHaveText('Searching…');
+  expect((await status.boundingBox()).width).toBe(1);
   release();
   await expect(page.getByRole('button', { name: 'Nagpur, India' })).toBeVisible();
+  await expect(status).toHaveText('1 place found.');
   expect(searches).toHaveLength(1);
 
   // Enter searches too, and doesn't send the form

@@ -9,9 +9,12 @@ const ICON_MAP = {
 
 /**
  * Page-level error display with optional retry.
- * Accepts an ApiError instance or a plain string.
+ * Accepts an ApiError instance or a plain string. `isPage` is for when there is
+ * nothing else on the page: its heading is the one of the page then, which gets
+ * the focus and is read out (see usePageChange).
  */
-function PageError({ error, onRetry }) {
+function PageError({ error, onRetry, isPage = false }) {
+  const Heading = isPage ? 'h1' : 'h2';
   const message =
     typeof error === 'string'
       ? error
@@ -30,9 +33,9 @@ function PageError({ error, onRetry }) {
         <Icon className="size-8 text-destructive" aria-hidden="true" />
       </div>
       <div className="max-w-md space-y-2">
-        <h2 className="text-2xl font-semibold text-foreground">
+        <Heading className="text-2xl font-semibold text-foreground outline-none">
           Something went wrong
-        </h2>
+        </Heading>
         <p className="text-base text-muted-foreground">{message}</p>
       </div>
       {(onRetry && isRetryable) && (

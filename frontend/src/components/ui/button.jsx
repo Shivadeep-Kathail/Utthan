@@ -7,6 +7,10 @@ import { cn } from "@/lib/utils"
 import { announce } from "@/utils/announce"
 import { Spinner } from "@/components/ui/spinner"
 
+// With very large text on a phone, the text of a button takes two lines
+const WRAPS =
+  "max-[20rem]:h-auto max-[20rem]:min-h-11 max-[20rem]:max-w-full max-[20rem]:shrink max-[20rem]:py-1.5 max-[20rem]:whitespace-normal max-[12rem]:px-2"
+
 /**
  * The looks:
  * - default:     berry, the main action. At most one next to another
@@ -39,10 +43,10 @@ const looks = cva(
         link: "text-foreground underline underline-offset-4 hover:decoration-2",
       },
       size: {
-        default: "h-11 gap-2 px-4 text-base",
-        xs: "h-9 gap-1.5 px-2.5 text-xs",
-        sm: "h-11 gap-1.5 px-3 text-sm md:h-9",
-        lg: "h-12 gap-2 px-5 text-base",
+        default: `h-11 gap-2 px-4 text-base ${WRAPS}`,
+        xs: `h-9 gap-1.5 px-2.5 text-xs ${WRAPS}`,
+        sm: `h-11 gap-1.5 px-3 text-sm md:h-9 ${WRAPS}`,
+        lg: `h-12 gap-2 px-5 text-base ${WRAPS}`,
         icon: "size-11",
         "icon-xs": "size-9",
         "icon-sm": "size-11 md:size-9",

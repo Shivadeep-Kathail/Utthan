@@ -30,7 +30,7 @@ function EditCampaign({ slug }) {
   const {
     campaign, isOrganiser, mayEdit, isPayoutUnknown, error, reload,
   } = useCampaignToEdit(slug);
-  if (error) return <PageError error={error} onRetry={reload} />;
+  if (error) return <PageError isPage error={error} onRetry={reload} />;
 
   if (!campaign) return <Page><FormSkeleton /></Page>;
   if (!mayEdit) {

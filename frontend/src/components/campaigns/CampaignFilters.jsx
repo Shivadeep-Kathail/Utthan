@@ -156,7 +156,8 @@ function FilterDrawer(props) {
           <TypeToggles
             value={filters.type}
             onChange={(type) => onChange({ type })}
-            className="grid grid-cols-2 *:justify-start max-[400px]:*:px-2.5 max-[400px]:*:text-xs"
+            // With large text on a phone, one below the other, in two lines if needed
+            className="grid grid-cols-2 *:h-auto *:min-h-11.5 *:justify-start *:py-1.5 *:text-left *:whitespace-normal max-[25rem]:*:px-2.5 max-[25rem]:*:text-xs max-[20rem]:grid-cols-1"
           />
         ))}
         {getSelects(props).map(({ title, ...select }) =>

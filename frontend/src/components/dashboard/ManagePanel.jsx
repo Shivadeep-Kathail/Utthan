@@ -89,7 +89,7 @@ function Donations({ campaign }) {
                     key={donation._id}
                     isShort
                     end={
-                      <div className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-4">
+                      <div className="flex flex-col items-end gap-1 max-[20rem]:items-start sm:flex-row sm:items-center sm:gap-4">
                         <span className="font-semibold">{formatCurrency(donation.amount)}</span>
                         <StatusTag tone={tone}>{label}</StatusTag>
                       </div>

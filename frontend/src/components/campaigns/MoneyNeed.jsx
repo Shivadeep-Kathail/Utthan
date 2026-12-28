@@ -246,17 +246,17 @@ function DonateForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className={PANEL_GRID}>
-      <div className="mb-2.5 flex flex-wrap items-baseline gap-x-2.5 @min-[880px]:mb-0 @min-[880px]:block">
+      <div className="mb-2.5 flex flex-wrap items-baseline gap-x-2.5 @min-[55rem]:mb-0 @min-[55rem]:block">
         <label htmlFor={id} className="block text-base font-semibold">
           Amount in whole rupees
         </label>
         <p id={`${id}-range`} className="text-sm text-muted-foreground">Any amount from ₹1</p>
       </div>
 
-      <div className="grid gap-x-4 gap-y-1.5 @min-[560px]:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="grid gap-x-4 gap-y-1.5 @min-[35rem]:grid-cols-[minmax(0,1fr)_auto]">
         <div
           className={cn(
-            'flex flex-col rounded-lg border-[1.5px] border-input transition-colors @min-[560px]:flex-row',
+            'flex flex-col rounded-lg border-[1.5px] border-input transition-colors @min-[35rem]:flex-row',
             problem && 'border-destructive',
           )}
         >
@@ -281,17 +281,18 @@ function DonateForm({
             <div
               role="group"
               aria-label="Usual amounts"
-              className="flex border-t border-border @min-[560px]:border-t-0"
+              // With very large text on a phone, two next to each other
+              className="grid grid-cols-2 border-t border-border @min-[13rem]:flex @min-[35rem]:border-t-0"
             >
               {presets.map((preset) => (
                 <div
                   key={preset}
-                  className="flex-1 border-l border-border first:border-l-0 @min-[560px]:first:border-l"
+                  className="flex-1 border-border last:odd:col-span-2 even:border-l @max-[13rem]:nth-[n+3]:border-t @min-[13rem]:not-first:border-l @min-[35rem]:border-l"
                 >
                   <Button
                     variant="ghost"
                     aria-pressed={amount === String(preset)}
-                    className="h-11.25 w-full border-0 px-1 focus-visible:z-10 aria-pressed:bg-accent aria-pressed:shadow-[inset_0_0_0_2px_var(--foreground)] @min-[560px]:w-16 @min-[1000px]:w-20"
+                    className="h-11.25 w-full border-0 px-1 focus-visible:z-10 @max-[7rem]:px-0 @max-[7rem]:text-sm aria-pressed:bg-accent aria-pressed:shadow-[inset_0_0_0_2px_var(--foreground)] @min-[35rem]:w-16 @min-[62.5rem]:w-20"
                     disabled={isBusy}
                     onClick={() => {
                       prepare();
@@ -306,7 +307,7 @@ function DonateForm({
           )}
         </div>
 
-        <div id={`${id}-hint`} className="min-h-[2lh] text-sm @min-[560px]:col-span-2 @min-[560px]:row-start-2 @min-[560px]:min-h-[1lh]">
+        <div id={`${id}-hint`} className="min-h-[2lh] text-sm @min-[35rem]:col-span-2 @min-[35rem]:row-start-2 @min-[35rem]:min-h-[1lh]">
           <FieldError>{problem || error}</FieldError>
           {hint() && <p className="text-muted-foreground">{hint()}</p>}
           <Thanks ref={thanksRef}>{thanks}</Thanks>
@@ -318,7 +319,7 @@ function DonateForm({
           size="lg"
           state={state}
           sendingLabel="Opening payment…"
-          className="w-full @min-[560px]:col-start-2 @min-[560px]:row-start-1 @min-[560px]:w-auto"
+          className="w-full @min-[35rem]:col-start-2 @min-[35rem]:row-start-1 @min-[35rem]:w-auto"
         >
           {label}
         </Button>

@@ -143,8 +143,9 @@ const CELL = 'md:px-4 md:py-3';
 
 /**
  * A table from 768px on. On phones each donation is two lines: the campaign and
- * the amount, and below them the day and the status. The roles are written out,
- * because a table that is laid out differently may lose them.
+ * the amount, and below them the day and the status. With very large text, all
+ * four are one below the other. The roles are written out, because a table that
+ * is laid out differently may lose them.
  */
 function Donations({ donations, items }) {
   return (
@@ -166,16 +167,16 @@ function Donations({ donations, items }) {
                 key={donation._id}
                 role="row"
                 tabIndex={-1}
-                className="focus-visible:-outline-offset-2 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-4 max-md:gap-y-1 max-md:p-4"
+                className="focus-visible:-outline-offset-2 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-4 max-md:gap-y-1 max-md:p-4 max-[20rem]:grid-cols-1"
               >
                 <td role="cell" className={CELL}><CampaignLink campaign={donation.campaign} /></td>
-                <td role="cell" className={cn(CELL, 'text-right font-semibold whitespace-nowrap')}>
+                <td role="cell" className={cn(CELL, 'text-right font-semibold whitespace-nowrap max-[20rem]:text-left')}>
                   {formatCurrency(donation.amount)}
                 </td>
                 <td role="cell" className={cn(CELL, 'whitespace-nowrap text-muted-foreground max-md:text-xs')}>
                   {formatDate(donation.paidAt ?? donation.createdAt)}
                 </td>
-                <td role="cell" className={cn(CELL, 'max-md:text-right')}>
+                <td role="cell" className={cn(CELL, 'max-md:text-right max-[20rem]:text-left')}>
                   <StatusTag tone={tone}>{label}</StatusTag>
                 </td>
               </tr>

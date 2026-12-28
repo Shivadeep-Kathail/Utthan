@@ -15,7 +15,10 @@ function MenuDrawer({ links }) {
 
   return (
     <Drawer open={isOpen} onOpenChange={setIsOpen}>
-      <DrawerTrigger render={<Button variant="ghost" size="icon" aria-label="Open menu" />}>
+      <DrawerTrigger
+        // 44px also with larger text, see NotificationBell
+        render={<Button variant="ghost" size="icon" className="size-[44px]" aria-label="Open menu" />}
+      >
         <Menu className="size-5" aria-hidden="true" />
       </DrawerTrigger>
       <DrawerContent title="Menu" finalFocus={finalFocus}>
@@ -32,7 +35,7 @@ function MenuDrawer({ links }) {
               <ThemeButton isInMenu />
             )}
             {!isAuthenticated && !isLoading && (
-              <div className="mt-3 grid grid-cols-2 gap-3">
+              <div className="mt-3 grid grid-cols-2 gap-3 max-[20rem]:grid-cols-1">
                 <Link to="/login" className={buttonVariants({ variant: 'outline' })}>Log in</Link>
                 <Link to="/signup" className={buttonVariants({ variant: 'outline' })}>Sign up</Link>
               </div>

@@ -14,7 +14,8 @@ function Rows({ className, ...props }) {
 
 /**
  * One row: what it is, and `end` with what belongs to it or can be done. On
- * phones `end` is below the rest, or stays beside it with `isShort`.
+ * phones `end` is below the rest, or stays beside it with `isShort`, but not
+ * with very large text.
  *
  * It can get the focus when the row next to it goes, see focusNextTo.
  */
@@ -24,7 +25,7 @@ function Row({ end, isShort = false, className, children, ...props }) {
       tabIndex={-1}
       className={cn(
         'flex gap-x-4 gap-y-3 p-4 focus-visible:-outline-offset-2',
-        isShort ? 'items-center' : 'flex-col sm:flex-row sm:items-center',
+        isShort ? 'items-center max-[20rem]:flex-col max-[20rem]:items-start' : 'flex-col sm:flex-row sm:items-center',
         className,
       )}
       {...props}

@@ -26,7 +26,7 @@ function MenuButton({ icon: Icon, children, ...props }) {
   return (
     <Button
       variant="ghost"
-      className="w-full justify-start border-0 px-3 font-normal [&>span]:gap-3"
+      className="w-full justify-start border-0 px-3 text-left font-normal [&>span]:gap-3"
       {...props}
     >
       <Icon aria-hidden="true" />

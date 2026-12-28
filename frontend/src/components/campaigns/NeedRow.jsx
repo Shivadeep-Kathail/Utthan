@@ -4,7 +4,8 @@ import { cn } from '@/lib/utils';
 /**
  * One thing a campaign needs: what it is and how far it is, its stitches, and
  * what the visitor can do. Side by side from 960px on. Below that, the stitches
- * have the full width under the rest.
+ * have the full width under the rest. With very large text on a phone, all of
+ * it is one below the other, or the name would break into single letters.
  *
  * - title:     its name, a heading of `level` 3 or 4
  * - titleRef:  lets the heading get the focus, for a link that leads to it
@@ -23,7 +24,7 @@ function NeedRow({
   const canChange = after !== undefined;
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 py-4 min-[960px]:grid-cols-[15.5rem_minmax(0,1fr)_12rem] min-[960px]:grid-rows-[auto_1fr] min-[960px]:gap-x-8 min-[960px]:gap-y-0">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 py-4 max-[18rem]:block max-[18rem]:space-y-1.5 min-[60rem]:grid-cols-[15.5rem_minmax(0,1fr)_12rem] min-[60rem]:grid-rows-[auto_1fr] min-[60rem]:gap-x-8 min-[60rem]:gap-y-0">
       <div className="min-w-0">
         <Heading
           ref={titleRef}
@@ -38,7 +39,7 @@ function NeedRow({
             className={cn(
               'text-xs text-muted-foreground',
               // Next to a button it soon needs a second line on phones
-              children && 'min-h-[2lh] min-[960px]:min-h-0',
+              children && 'min-h-[2lh] min-[60rem]:min-h-0',
             )}
           >
             {facts}
@@ -47,9 +48,9 @@ function NeedRow({
       </div>
       <p
         className={cn(
-          'col-span-2 row-start-2 min-w-0 font-semibold min-[960px]:col-span-1',
+          'col-span-2 row-start-2 min-w-0 font-semibold min-[60rem]:col-span-1',
           isMain ? 'text-xl' : 'text-lg',
-          canChange && (isMain ? 'min-h-[2lh]' : 'min-[960px]:min-h-[2lh]'),
+          canChange && (isMain ? 'min-h-[2lh]' : 'min-[60rem]:min-h-[2lh]'),
         )}
       >
         {headline}
@@ -57,10 +58,10 @@ function NeedRow({
           <>, <span className="inline-block text-sm font-normal">{after}</span></>
         )}
       </p>
-      <div className="col-span-2 row-start-3 min-w-0 min-[960px]:col-span-1 min-[960px]:col-start-2 min-[960px]:row-span-2 min-[960px]:row-start-1">
+      <div className="col-span-2 row-start-3 min-w-0 min-[60rem]:col-span-1 min-[60rem]:col-start-2 min-[60rem]:row-span-2 min-[60rem]:row-start-1">
         {track}
       </div>
-      <div className="col-start-2 row-start-1 justify-self-end min-[960px]:col-start-3 min-[960px]:row-span-2">
+      <div className="col-start-2 row-start-1 justify-self-end max-[18rem]:justify-self-stretch min-[60rem]:col-start-3 min-[60rem]:row-span-2">
         {children}
       </div>
     </div>
@@ -76,7 +77,7 @@ const PANEL_OPENS = 'animate-in duration-200 fade-in-0 slide-in-from-top-2';
  * enough: the second one starts where the stitches of the row start.
  */
 const PANEL_GRID =
-  '@min-[880px]:grid @min-[880px]:grid-cols-[calc(14.25rem-1px)_minmax(0,1fr)] @min-[880px]:gap-x-8';
+  '@min-[55rem]:grid @min-[55rem]:grid-cols-[calc(14.25rem-1px)_minmax(0,1fr)] @min-[55rem]:gap-x-8';
 
 /** What a complete need says instead of how much is to go. */
 function Complete() {

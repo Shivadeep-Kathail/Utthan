@@ -585,13 +585,16 @@ test('buttons that wait for an answer keep their size and the focus', async ({ o
       await route.fallback();
     });
   }
-  const press = async (name, busyName) => {
+  const press = async (name, busyName, readOut) => {
     const one = page.getByRole('button', { name: new RegExp(`^${name}`) });
     const before = await one.boundingBox();
     await one.press('Enter');
     await expect(one).toBeDisabled();
     await expect(one.locator('.animate-spin')).toBeVisible();
     await expect(one).toHaveAccessibleName(busyName);
+    // The loading sign can only be seen
+    await expect(page.locator('[role="status"], [aria-live="polite"]').filter({ hasText: readOut }))
+      .toBeAttached();
     await expect(one).toBeFocused();
     const { width, height } = await one.boundingBox();
     expect([width, height]).toEqual([before.width, before.height]);
@@ -604,7 +607,7 @@ test('buttons that wait for an answer keep their size and the focus', async ({ o
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 });
     await fillStory(page, 'Blankets for the winter');
-    await press('Suggest category and tags', 'Suggest category and tags , asking');
+    await press('Suggest category and tags', 'Suggest category and tags , asking', 'Asking…');
     await goNext(page, 'What you need');
     await fillMoney(page);
     await goNext(page, 'Place and photos');
@@ -612,7 +615,7 @@ test('buttons that wait for an answer keep their size and the focus', async ({ o
     // The example in the field can be read, also on a phone
     expect(await field.evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
     await field.fill('Nagpur');
-    await press('Search', 'Search');
+    await press('Search', 'Search', 'Searching…');
     await expect(button(page, 'Nagpur, India')).toBeVisible();
     await page.evaluate(() => sessionStorage.clear());
   }

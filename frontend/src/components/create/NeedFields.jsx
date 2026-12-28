@@ -45,7 +45,7 @@ function NeedOptions({ value, onChange, error }) {
           return (
             <label
               key={need}
-              className="flex cursor-pointer items-center gap-2.5 rounded-lg border-[1.5px] border-input bg-card p-3 transition-colors hover:bg-accent has-checked:border-foreground has-checked:bg-accent has-checked:shadow-[inset_0_0_0_0.5px_var(--foreground)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
+              className="flex cursor-pointer items-center gap-2.5 rounded-lg border-[1.5px] border-input bg-card p-3 transition-colors hover:bg-accent max-[12rem]:p-2 has-checked:border-foreground has-checked:bg-accent has-checked:shadow-[inset_0_0_0_0.5px_var(--foreground)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
             >
               <Checkbox
                 // The box around it shows the focus
@@ -57,7 +57,7 @@ function NeedOptions({ value, onChange, error }) {
               />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 font-semibold">
-                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  <Icon className="size-4 shrink-0 max-[12rem]:hidden" aria-hidden="true" />
                   {label}
                 </span>
                 <span className="block text-xs text-muted-foreground">{hint}</span>

@@ -28,7 +28,7 @@ function ProtectedRoute({ allowedRoles }) {
   }
 
   if (!isAuthenticated && sessionError) {
-    return <PageError error={sessionError} onRetry={retrySession} />;
+    return <PageError isPage error={sessionError} onRetry={retrySession} />;
   }
 
   if (!isAuthenticated) {

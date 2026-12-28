@@ -281,7 +281,7 @@ function NotificationsTab() {
         <p className="text-sm text-muted-foreground" role="status">
           {unread > 0 ? `${unread} unread` : 'You have read everything'}
         </p>
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-[20rem]:flex-wrap">
           <Button
             variant="outline"
             size="sm"

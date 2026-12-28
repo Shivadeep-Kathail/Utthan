@@ -6,6 +6,9 @@ import { useNotifications } from '@/context/notifications';
 /**
  * Opens the notifications on the dashboard, and shows how many are unread. A
  * longer number would cover the bell. The dashboard has the exact one.
+ *
+ * On phones it is 44px also with larger text, like the button for the menu, or
+ * the header would be wider than the screen.
  */
 function NotificationBell() {
   const { unread } = useNotifications();
@@ -14,7 +17,7 @@ function NotificationBell() {
     <Link
       to="/dashboard?tab=notifications"
       aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
-      className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'relative' })}
+      className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'relative max-[56.25rem]:size-[44px]' })}
     >
       <Bell className="size-4" aria-hidden="true" />
       {unread > 0 && (

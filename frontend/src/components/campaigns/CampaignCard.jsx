@@ -77,7 +77,7 @@ const CampaignCard = memo(function CampaignCard({
           <p
             // It fades in its own place, and doesn't grow with the photo
             style={{ viewTransitionName: isOpening ? 'campaign-type' : undefined }}
-            className="absolute top-3 right-3 flex h-7.5 items-center gap-1.5 rounded-md bg-card px-2.5 text-xs font-semibold"
+            className="absolute top-3 right-3 left-3 ml-auto flex min-h-7.5 w-fit items-center gap-1.5 rounded-md bg-card px-2.5 text-xs font-semibold"
           >
             {TypeIcon && <TypeIcon className="size-4 shrink-0" aria-hidden="true" />}
             {formatLabel(type)}
@@ -89,7 +89,8 @@ const CampaignCard = memo(function CampaignCard({
         <div>
           <p
             className={cn(
-              'flex min-h-6 items-center gap-x-3 text-xs text-muted-foreground',
+              // With very large text on a phone, the distance is below the place
+              'flex min-h-6 items-center gap-x-3 text-xs text-muted-foreground max-[20rem]:flex-wrap',
               isRow && 'flex-wrap justify-between gap-y-1',
             )}
           >
@@ -100,7 +101,7 @@ const CampaignCard = memo(function CampaignCard({
               </span>
             ) : (
               // Cut off only for the eye, and never what is at the right end
-              <span className="min-w-0 flex-1 truncate">{describePlace(campaign)}</span>
+              <span className="min-w-0 flex-1 truncate max-[20rem]:basis-full">{describePlace(campaign)}</span>
             )}
             {distance !== undefined && (
               <span className="shrink-0">{formatDistance(distance)}</span>

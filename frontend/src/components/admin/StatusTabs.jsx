@@ -71,7 +71,7 @@ function StatusDrawer({ options, counts, value, total, onChange }) {
           value={value}
           onValueChange={choose}
           // With very large text on a phone, one below the other
-          className="grid grid-cols-2 *:justify-start max-[400px]:*:px-2.5 max-[400px]:*:text-xs max-[18rem]:grid-cols-1"
+          className="grid grid-cols-2 *:justify-start max-[25rem]:*:px-2.5 max-[25rem]:*:text-xs max-[18rem]:grid-cols-1"
         >
           {options.map((option) => (
             <ToggleItem key={option.value} value={option.value}>

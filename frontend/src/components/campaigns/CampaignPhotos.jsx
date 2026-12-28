@@ -91,7 +91,7 @@ function PhotoGrid({ images, title, className }) {
             />
           </div>
           {images.length > 1 && (
-            <div className="flex justify-between gap-3">
+            <div className="flex flex-wrap justify-between gap-3">
               <Button
                 variant="outline"
                 disabled={shown === 0}

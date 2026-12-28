@@ -1,6 +1,7 @@
 import {
-  API, createCampaign, donate, DRIVE, expect, expectOnlyDigits, fillPledge, findDay, inDays, itemRow,
-  moderate, openApproved, openCreator, openNewcomer, pledgeRice, quantityOf, submitLogin, test,
+  API, createCampaign, donate, DRIVE, expect, expectOnlyDigits, fillPledge, findDay, findStray,
+  inDays, itemRow, moderate, NOTHING_STRAY, openApproved, openCreator, openNewcomer, pledgeRice,
+  quantityOf, submitLogin, test,
 } from './helpers.js';
 
 // The campaign page. No campaign may await review for longer than a moment,
@@ -786,22 +787,7 @@ test('berry is only for main buttons, your stitches and the focus', async ({ ope
   for (const isDark of [false, true]) {
     await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), isDark);
     await page.waitForTimeout(300); // the colours of the buttons fade
-    const wrong = await page.evaluate(() => {
-      const sample = document.body.appendChild(document.createElement('i'));
-      sample.style.color = 'var(--primary)';
-      const berry = getComputedStyle(sample).color;
-      sample.remove();
-      const ALLOWED = '.bg-primary, .stitch-piece--mine, .stitch-piece--selected, .stitch-label';
-      return [...document.querySelectorAll('main *')]
-        .filter((element) => {
-          const style = getComputedStyle(element);
-          const colours = [style.color, style.backgroundColor, style.fill, style.stroke];
-          if (parseFloat(style.borderTopWidth) > 0) colours.push(style.borderTopColor);
-          return colours.includes(berry) && !element.closest(ALLOWED);
-        })
-        .map((element) => element.outerHTML.slice(0, 120));
-    });
-    expect(wrong).toEqual([]);
+    expect(await findStray(page)).toEqual(NOTHING_STRAY);
   }
   const main = page.getByRole('main').locator('.bg-primary');
   await expect(main).not.toHaveCount(0);

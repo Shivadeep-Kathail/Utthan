@@ -1,5 +1,6 @@
 import {
-  accountButton, expect, findDay, inDays, openCampaign, openNewcomer, quantityOf, settle, test,
+  accountButton, expect, findDay, inDays, OLDEST_FIRST, openCampaign, openNewcomer, quantityOf,
+  settle, test,
 } from './helpers.js';
 
 // The menu under the name in the header, on desktop. What is in it, and that it
@@ -84,6 +85,7 @@ for (const role of ['user', 'admin']) {
       await expect(heading(page)).toHaveText('What can you give?');
       await expectSecondClick(page, headerLink(page, 'Campaigns'), '/campaigns');
 
+      await page.goto(OLDEST_FIRST);
       const card = page.getByRole('link', { name: 'Books for the village', includeHidden: true });
       await card.scrollIntoViewIfNeeded();
       await settle(page);
@@ -153,10 +155,10 @@ for (const [colorScheme, left, nameFill] of [
     const page = await openAs('user');
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1280, height: 700 });
-    for (const [address, down] of [['/', 0], ['/', 700], ['/campaigns', 0], ['/dashboard', 0]]) {
+    for (const [address, down] of [['/', 0], ['/', 700], [OLDEST_FIRST, 0], ['/dashboard', 0]]) {
       await page.goto(address);
       await expect(accountButton(page)).toBeVisible();
-      if (address === '/campaigns') {
+      if (address === OLDEST_FIRST) {
         await expect(page.getByRole('link', { name: 'Books for the village' })).toBeVisible();
       }
       await page.mouse.move(5, 300);
@@ -241,7 +243,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     const page = await openAs('user');
     await page.emulateMedia({ reducedMotion });
     await page.setViewportSize({ width: 1280, height: 500 });
-    await page.goto('/campaigns');
+    await page.goto(OLDEST_FIRST);
     await expect(page.getByRole('link', { name: 'Books for the village' })).toBeVisible();
 
     /** What `action` changes: how clear the layer and the menu are in every frame. */
@@ -297,7 +299,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
 test('nothing moves while the menu is open, and the page does not scroll', async ({ openAs }) => {
   const page = await openAs('user');
   await page.setViewportSize({ width: 1280, height: 500 });
-  await page.goto('/campaigns');
+  await page.goto(OLDEST_FIRST);
   await expect(page.getByRole('link', { name: 'Books for the village' })).toBeVisible();
   const bar = await page.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
   expect(bar).toBeGreaterThan(0); // otherwise this test proves nothing
@@ -346,7 +348,7 @@ test('nothing moves while the menu is open, and the page does not scroll', async
 test('a finger does not scroll the page while the menu is open', async ({ openAs }) => {
   const page = await openAs('user');
   await page.setViewportSize({ width: 1024, height: 500 }); // a tablet
-  await page.goto('/campaigns');
+  await page.goto(OLDEST_FIRST);
   await expect(page.getByRole('link', { name: 'Books for the village' })).toBeVisible();
   const touch = await page.context().newCDPSession(page);
   await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });

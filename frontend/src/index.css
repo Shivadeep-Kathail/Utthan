@@ -231,6 +231,12 @@
         outline: 2px solid var(--ring);
         outline-offset: 2px;
     }
+    /* What gets the focus stops 1rem below the header. Otherwise the Tab key
+       also leads to buttons that are behind it. Not for the whole window: then
+       the page would also move for a button in the header */
+    :is(main, footer) :is(a, button, input, select, textarea, [tabindex]) {
+        scroll-margin-top: 5rem;
+    }
     /* Only there for screen readers, see useHeadingFocus. Nothing to press */
     h1:focus {
         outline: none;
@@ -873,7 +879,7 @@ span.nearby-marker,
 }
 
 /* Next to the buttons, and in line with the first row of them */
-@media (min-width: 640px) {
+@media (min-width: 40rem) {
     .suggestions-row {
         flex-direction: row;
         gap: 0.75rem;
@@ -1056,6 +1062,15 @@ span.nearby-marker,
     text-align: center;
 }
 
+/* With large text on a phone, the button stays 44px (see NotificationBell). The
+   number grows to the left, or it would cover the button for the menu */
+@media (width < 20rem) {
+    .notification-badge {
+        right: -8px;
+        left: auto;
+    }
+}
+
 .notifications {
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
@@ -1156,7 +1171,7 @@ span.nearby-marker,
     color: var(--foreground);
 }
 
-@media (max-width: 640px) {
+@media (width < 40rem) {
     .notification {
         flex-wrap: wrap;
     }
@@ -1169,5 +1184,22 @@ span.nearby-marker,
     .notification-mark {
         order: 1;
         margin-left: 2.375rem;
+    }
+}
+
+/* With very large text on a phone, the text is below the icon and the delete
+   button, or it would break into single letters */
+@media (width < 20rem) {
+    .notification {
+        justify-content: space-between;
+    }
+
+    .notification-body {
+        order: 1;
+        flex-basis: 100%;
+    }
+
+    .notification-mark {
+        margin-left: 0;
     }
 }
