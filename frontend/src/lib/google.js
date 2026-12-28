@@ -40,10 +40,11 @@ export async function loadGoogleButton(clientId) {
     isSetUp = true;
   }
 
-  return (element, { width, isDark }) => {
+  return (element, width) => {
     element.replaceChildren();
     google.renderButton(element, {
-      theme: isDark ? 'filled_black' : 'outline',
+      // In the dark theme too: Google's black one is hard to see on our dark page
+      theme: 'outline',
       text: 'continue_with',
       width: Math.min(Math.floor(width), MAX_WIDTH),
       locale: 'en', // like the rest of the website

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod/v4';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -7,14 +7,16 @@ import { toast } from 'sonner';
 
 import * as authApi from '@/api/auth.api';
 import { useAuth } from '@/context/AuthContext';
+import { useNewPassword } from '@/hooks/useNewPassword';
+import { useSending } from '@/hooks/useSending';
 import { AuthLayout } from '@/components/auth/AuthLayout';
-import { PasswordInput } from '@/components/ui/password-input';
-import { Button } from '@/components/ui/button';
+import { AuthLink } from '@/components/auth/AuthLink';
+import { NewPasswordFields } from '@/components/auth/NewPasswordFields';
 import { FieldError } from '@/components/feedback/FieldError';
 import { Notice } from '@/components/feedback/Notice';
-import { newPasswordSchema } from '@/utils/passwords';
-
-import foodBoxesImg from '@/assets/Volunteers-assemblying-food-boxes-12-22-24.webp';
+import { Button } from '@/components/ui/button';
+import { ERROR_CODES } from '@/utils/apiError';
+import { newPasswordSchema, PASSWORDS_DIFFER } from '@/utils/passwords';
 
 const resetSchema = z
   .object({
@@ -23,120 +25,80 @@ const resetSchema = z
   })
   .refine((data) => data.password === data.passwordConfirm, {
     path: ['passwordConfirm'],
-    message: 'Passwords do not match',
+    message: PASSWORDS_DIFFER,
   });
 
 /**
- * Reset password page.
- * Reads the reset token from the URL, calls PATCH /users/resetPassword/:token.
- *
- * On success: backend sets the login cookie and returns the user → auto-login.
+ * Opened with the link from the email, which has the token. It leads to the
+ * dashboard, because the backend also logs them in. People who only used Google
+ * so far set their first password here.
  */
 function ResetPasswordPage() {
   const { token } = useParams();
   const { setUser } = useAuth();
   const navigate = useNavigate();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [tokenError, setTokenError] = useState(null);
+  const sending = useSending();
+  const [linkError, setLinkError] = useState(null);
 
   const {
     register,
+    control,
     handleSubmit,
+    setError,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(resetSchema),
     defaultValues: { password: '', passwordConfirm: '' },
   });
+  const check = useNewPassword(control);
 
   const onSubmit = async (data) => {
-    setIsSubmitting(true);
-    setTokenError(null);
+    setLinkError(null);
     try {
-      const res = await authApi.resetPassword(token, data);
-      // Auto-login: backend sets cookie + returns user
+      const res = await sending.send(() => authApi.resetPassword(token, data));
       setUser(res.data.user);
       toast.success('Password reset successfully!');
       navigate('/dashboard', { replace: true });
     } catch (err) {
-      // Invalid or expired token
-      if (err.code === 'VALIDATION' || err.status === 400) {
-        setTokenError(err.message);
-      } else {
-        toast.error(err.message);
-      }
-    } finally {
-      setIsSubmitting(false);
+      // The link is wrong, too old, or was used already
+      if (err.code === ERROR_CODES.VALIDATION) setLinkError(err.message);
+      else setError('root', { message: err.message });
     }
   };
 
   return (
     <AuthLayout
-      image={foodBoxesImg}
-      imageAlt="Volunteers assembling food boxes at a community drive"
+      title="Set a new password"
+      intro="You will be logged in here, and logged out on every other device."
     >
-      <div className="space-y-2 mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Set a new password
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Choose a strong password for your account.
-        </p>
-      </div>
+      <form onSubmit={handleSubmit(onSubmit, check.compare)} noValidate className="space-y-5">
+        <NewPasswordFields
+          id="reset-password"
+          register={register}
+          errors={errors}
+          check={check}
+        />
 
-      {tokenError && (
-        <Notice look="error" title={tokenError} className="mb-4">
-          <Link
-            to="/forgot-password"
-            className="mt-1 inline-block font-medium underline underline-offset-4"
-          >
-            Request a new reset link
-          </Link>
-        </Notice>
-      )}
-
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
-        <div className="form-group">
-          <div className="form-field">
-            <label htmlFor="reset-password" className="form-label">
-              New password
-            </label>
-            <PasswordInput
-              id="reset-password"
-              autoComplete="new-password"
-              aria-invalid={!!errors.password}
-              {...register('password')}
-            />
-            {errors.password && (
-              <FieldError>{errors.password.message}</FieldError>
-            )}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="reset-password-confirm" className="form-label">
-              Confirm new password
-            </label>
-            <PasswordInput
-              id="reset-password-confirm"
-              autoComplete="new-password"
-              aria-invalid={!!errors.passwordConfirm}
-              {...register('passwordConfirm')}
-            />
-            {errors.passwordConfirm && (
-              <FieldError>{errors.passwordConfirm.message}</FieldError>
-            )}
-          </div>
-
-          <div className="form-footer">
-            <Button type="submit" className="w-full" loading={isSubmitting}>
-              Reset password
-            </Button>
-            <p className="form-footer-links">
-              Remember your password?{' '}
-              <Link to="/login">Log in</Link>
-            </p>
-          </div>
-        </div>
+        {linkError && (
+          <Notice look="error" title={linkError}>
+            <AuthLink to="/forgot-password">Request a new reset link</AuthLink>
+          </Notice>
+        )}
+        <FieldError>{errors.root?.message}</FieldError>
+        <Button
+          type="submit"
+          className="w-full"
+          onMouseDown={check.holdFocus}
+          state={sending.state}
+          sendingLabel="Saving…"
+          doneLabel="Saved"
+        >
+          Reset password
+        </Button>
       </form>
+      <p className="text-sm text-muted-foreground">
+        Remember your password? <AuthLink to="/login">Log in</AuthLink>
+      </p>
     </AuthLayout>
   );
 }

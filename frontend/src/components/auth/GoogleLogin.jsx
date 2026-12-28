@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { getGoogle } from '@/api/auth.api';
 import { ConnectGoogleDialog } from '@/components/auth/ConnectGoogleDialog';
 import { GoogleButton } from '@/components/auth/GoogleButton';
+import { FieldError } from '@/components/feedback/FieldError';
 import { useAuth } from '@/context/AuthContext';
 import { ERROR_CODES } from '@/utils/apiError';
 
@@ -19,6 +20,7 @@ function GoogleLogin() {
   // Undefined until the server has answered, so the form doesn't jump
   const [clientId, setClientId] = useState(undefined);
   const [isBusy, setIsBusy] = useState(false);
+  const [problem, setProblem] = useState(null);
   // A login that needs the password first: { credential, question }
   const [waiting, setWaiting] = useState(null);
 
@@ -48,13 +50,14 @@ function GoogleLogin() {
   const handleLogin = useCallback(
     async (credential) => {
       setIsBusy(true);
+      setProblem(null);
       try {
         await logIn({ credential });
       } catch (err) {
         if (err.code === ERROR_CODES.CONFLICT) {
           setWaiting({ credential, question: err.message });
         } else {
-          toast.error(err.message);
+          setProblem(err.message);
         }
       } finally {
         setIsBusy(false);
@@ -71,7 +74,7 @@ function GoogleLogin() {
       // Google's login is too old by now, so start again with the button
       if (err.isUnauthorized) {
         setWaiting(null);
-        toast.error(err.message);
+        setProblem(err.message);
       }
       return err.message;
     }
@@ -80,13 +83,14 @@ function GoogleLogin() {
   if (clientId === null) return null;
 
   return (
-    <div className="google-login">
+    <div>
       <div className="google-login-space">
         {isBusy && <p role="status">Logging you in…</p>}
         {clientId && !isBusy && (
           <GoogleButton clientId={clientId} onLogin={handleLogin} />
         )}
       </div>
+      <FieldError className="mt-2">{problem}</FieldError>
       <p className="google-login-divider">or use your email</p>
 
       {waiting && (

@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { loadGoogleButton, onGoogleLogin } from '@/lib/google';
-import { isDarkTheme, watchTheme } from '@/utils/theme';
 
 /**
  * The button that Google draws, as wide as the form around it.
@@ -13,7 +12,6 @@ function GoogleButton({ clientId, onLogin }) {
   const [draw, setDraw] = useState(null);
   const [problem, setProblem] = useState(null);
   const [width, setWidth] = useState(0);
-  const isDark = useSyncExternalStore(watchTheme, isDarkTheme);
 
   useEffect(() => onGoogleLogin(onLogin), [onLogin]);
 
@@ -41,8 +39,8 @@ function GoogleButton({ clientId, onLogin }) {
   }, []);
 
   useEffect(() => {
-    if (draw && width > 0) draw(element.current, { width, isDark });
-  }, [draw, width, isDark]);
+    if (draw && width > 0) draw(element.current, width);
+  }, [draw, width]);
 
   return (
     <>

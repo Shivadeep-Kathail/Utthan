@@ -5,6 +5,7 @@ import { useGift } from '@/hooks/useGift';
 import { useHeld } from '@/hooks/useHeld';
 import { useParticipation } from '@/hooks/useParticipation';
 import { getProgress, isNeedComplete, roundPercentage } from '@/utils/campaigns';
+import { toLogin } from '@/utils/login';
 import { getTrackName } from '@/utils/ownGifts';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { LiveNote } from '@/components/campaigns/LiveNote';
@@ -45,7 +46,7 @@ function PeopleNeed({ campaign: latest, canTakePart, refresh, holdStatus, liveSt
   const canJoin = canTakePart && !isFull;
 
   const handleClick = () => {
-    if (!isAuthenticated) navigate('/login', { state: { from: location } });
+    if (!isAuthenticated) navigate('/login', toLogin(campaign, 'join this campaign', location));
     else if (!hasJoined) participation.join();
     // There is no way back into a campaign that has ended
     else if (isActive) participation.leave();

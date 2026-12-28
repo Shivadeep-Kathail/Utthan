@@ -1,19 +1,22 @@
-import { useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod/v4';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 
 import { useAuth } from '@/context/AuthContext';
+import { useSending } from '@/hooks/useSending';
 import { AuthLayout } from '@/components/auth/AuthLayout';
+import { AuthLink } from '@/components/auth/AuthLink';
 import { GoogleLogin } from '@/components/auth/GoogleLogin';
+import { FieldError } from '@/components/feedback/FieldError';
+import { Notice } from '@/components/feedback/Notice';
+import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
-import { Button } from '@/components/ui/button';
-import { FieldError } from '@/components/feedback/FieldError';
-
-import volunteersImg from '@/assets/pexels-volunteers-team-6647026.jpg';
+import { ERROR_CODES } from '@/utils/apiError';
+import { getReason } from '@/utils/login';
 
 const loginSchema = z.object({
   email: z.email('Please enter a valid email address'),
@@ -21,22 +24,22 @@ const loginSchema = z.object({
 });
 
 /**
- * Login page — split-screen layout.
- * Supports redirect-after-login: if the user was redirected here by
- * ProtectedRoute, they'll be sent back to their original destination.
+ * Says why somebody is here ("Log in to donate ₹500"), and leads back to that
+ * page afterwards.
  */
 function LoginPage() {
   const { login, sessionEnded } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const redirectTo = location.state?.from ?? '/dashboard';
+  const { state } = useLocation();
+  const sending = useSending();
+  // After the end of a session, the notice says where they go back to
+  const reason = !sessionEnded && getReason(state);
 
   const {
     register,
     handleSubmit,
     setError,
+    setFocus,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(loginSchema),
@@ -44,104 +47,52 @@ function LoginPage() {
   });
 
   const onSubmit = async (data) => {
-    setIsSubmitting(true);
     try {
-      await login(data);
+      await sending.send(() => login(data));
       toast.success('Welcome back!');
-      navigate(redirectTo, { replace: true });
+      navigate(state?.from ?? '/dashboard', { replace: true });
     } catch (err) {
-      // "Incorrect email or password" → show as form-level error, not a toast
-      if (err.code === 'UNAUTHORIZED') {
-        setError('root', { message: 'Incorrect email or password' });
-      } else {
-        toast.error(err.message);
-      }
-    } finally {
-      setIsSubmitting(false);
+      const isWrong = err.code === ERROR_CODES.UNAUTHORIZED;
+      setError('root', { message: isWrong ? 'Incorrect email or password' : err.message });
+      if (isWrong) setFocus('password');
     }
   };
 
   return (
     <AuthLayout
-      image={volunteersImg}
-      imageAlt="Volunteers with cleaning equipment smiling outdoors"
+      title={reason ? `Log in to ${reason}` : 'Log in'}
+      intro={state?.campaign && `For “${state.campaign.title}”`}
     >
-      <div className="space-y-2 mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Welcome back
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Log in to your Utthan account to continue.
-        </p>
-      </div>
-
       {sessionEnded && (
-        <p
-          className="mb-4 rounded-lg border border-border bg-muted/50 p-3 text-sm text-foreground"
-          role="status"
-        >
-          Your session has ended. Log in again to go back to where you were.
-        </p>
+        <Notice title="Your session has ended">Log in again to go back to where you were.</Notice>
       )}
 
       <GoogleLogin />
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
-        <div className="form-group">
-          <div className="form-field">
-            <label htmlFor="login-email" className="form-label">
-              Email address
-            </label>
-            <Input
-              id="login-email"
-              type="email"
-              autoComplete="email"
-              aria-invalid={!!errors.email}
-              {...register('email')}
-            />
-            {errors.email && (
-              <FieldError>{errors.email.message}</FieldError>
-            )}
-          </div>
-
-          <div className="form-field">
-            <div className="flex items-center justify-between">
-              <label htmlFor="login-password" className="form-label">
-                Password
-              </label>
-              <Link
-                to="/forgot-password"
-                className="text-xs font-medium text-primary hover:opacity-80 transition-opacity"
-              >
-                Forgot password?
-              </Link>
-            </div>
-            <PasswordInput
-              id="login-password"
-              autoComplete="current-password"
-              aria-invalid={!!errors.password}
-              {...register('password')}
-            />
-            {errors.password && (
-              <FieldError>{errors.password.message}</FieldError>
-            )}
-          </div>
-
-          {errors.root && (
-            <FieldError>{errors.root.message}</FieldError>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+        <Field id="login-email" label="Email address" error={errors.email?.message}>
+          {(props) => (
+            <Input type="email" autoComplete="email" {...props} {...register('email')} />
           )}
+        </Field>
+        <Field id="login-password" label="Password" error={errors.password?.message}>
+          {(props) => (
+            <PasswordInput autoComplete="current-password" {...props} {...register('password')} />
+          )}
+        </Field>
+        <p className="text-sm">
+          <AuthLink to="/forgot-password">Forgot password?</AuthLink>
+        </p>
 
-          <div className="form-footer">
-            <Button type="submit" className="w-full" loading={isSubmitting}>
-              Log in
-            </Button>
-            <p className="form-footer-links">
-              Don&apos;t have an account?{' '}
-              <Link to="/signup" state={location.state}>Sign up</Link>
-            </p>
-          </div>
-        </div>
+        <FieldError>{errors.root?.message}</FieldError>
+        <Button type="submit" className="w-full" state={sending.state} sendingLabel="Logging in…">
+          Log in
+        </Button>
       </form>
+
+      <p className="text-sm text-muted-foreground">
+        Don&apos;t have an account? <AuthLink to="/signup" state={state}>Sign up</AuthLink>
+      </p>
     </AuthLayout>
   );
 }

@@ -1,20 +1,22 @@
-import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod/v4';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 
 import { useAuth } from '@/context/AuthContext';
+import { useNewPassword } from '@/hooks/useNewPassword';
+import { useSending } from '@/hooks/useSending';
 import { AuthLayout } from '@/components/auth/AuthLayout';
+import { AuthLink } from '@/components/auth/AuthLink';
 import { GoogleLogin } from '@/components/auth/GoogleLogin';
-import { Input } from '@/components/ui/input';
-import { PasswordInput } from '@/components/ui/password-input';
-import { Button } from '@/components/ui/button';
+import { NewPasswordFields } from '@/components/auth/NewPasswordFields';
 import { FieldError } from '@/components/feedback/FieldError';
-import { newPasswordSchema } from '@/utils/passwords';
-
-import communityImg from '@/assets/pexels-community-helping-6646917.jpg';
+import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { getReason } from '@/utils/login';
+import { newPasswordSchema, PASSWORDS_DIFFER } from '@/utils/passwords';
 
 const signupSchema = z
   .object({
@@ -25,22 +27,23 @@ const signupSchema = z
   })
   .refine((data) => data.password === data.passwordConfirm, {
     path: ['passwordConfirm'],
-    message: 'Passwords do not match',
+    message: PASSWORDS_DIFFER,
   });
 
 /**
- * Signup page — split-screen layout with form validation.
- * No role field (backend assigns 'user' by default).
- * Like LoginPage, it leads back to the page the visitor came from.
+ * No role field, because the backend gives everybody 'user'. Like LoginPage, it
+ * says why somebody is here and leads back to that page.
  */
 function SignupPage() {
   const { signup } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { state } = useLocation();
+  const sending = useSending();
+  const reason = getReason(state);
 
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors },
@@ -48,124 +51,66 @@ function SignupPage() {
     resolver: zodResolver(signupSchema),
     defaultValues: { name: '', email: '', password: '', passwordConfirm: '' },
   });
+  const check = useNewPassword(control);
 
   const onSubmit = async (data) => {
-    setIsSubmitting(true);
     try {
-      await signup(data);
+      await sending.send(() => signup(data));
       toast.success('Account created successfully!');
-      navigate(location.state?.from ?? '/dashboard', { replace: true });
+      navigate(state?.from ?? '/dashboard', { replace: true });
     } catch (err) {
-      // Map duplicate email error to the email field
-      if (
-        err.message?.toLowerCase().includes('duplicate') &&
-        err.message?.toLowerCase().includes('value')
-      ) {
-        setError('email', { message: 'This email is already in use' });
-      } else if (err.code === 'VALIDATION') {
-        setError('root', { message: err.message });
+      // How the backend says that there already is an account
+      if (/duplicate/i.test(err.message) && /value/i.test(err.message)) {
+        setError('email', { message: 'This email is already in use' }, { shouldFocus: true });
       } else {
-        toast.error(err.message);
+        setError('root', { message: err.message });
       }
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
   return (
     <AuthLayout
-      image={communityImg}
-      imageAlt="Community members joining hands in support"
+      title={reason ? `Sign up to ${reason}` : 'Create an account'}
+      intro={
+        state?.campaign
+          ? `For “${state.campaign.title}”`
+          : 'With an account you can give, join and start campaigns.'
+      }
     >
-      <div className="space-y-2 mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Create an account
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Join Utthan and start making an impact today.
-        </p>
-      </div>
-
       <GoogleLogin />
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
-        <div className="form-group">
-          <div className="form-field">
-            <label htmlFor="signup-name" className="form-label">
-              Full name
-            </label>
-            <Input
-              id="signup-name"
-              autoComplete="name"
-              aria-invalid={!!errors.name}
-              {...register('name')}
-            />
-            {errors.name && (
-              <FieldError>{errors.name.message}</FieldError>
-            )}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="signup-email" className="form-label">
-              Email address
-            </label>
-            <Input
-              id="signup-email"
-              type="email"
-              autoComplete="email"
-              aria-invalid={!!errors.email}
-              {...register('email')}
-            />
-            {errors.email && (
-              <FieldError>{errors.email.message}</FieldError>
-            )}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="signup-password" className="form-label">
-              Password
-            </label>
-            <PasswordInput
-              id="signup-password"
-              autoComplete="new-password"
-              aria-invalid={!!errors.password}
-              {...register('password')}
-            />
-            {errors.password && (
-              <FieldError>{errors.password.message}</FieldError>
-            )}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="signup-password-confirm" className="form-label">
-              Confirm password
-            </label>
-            <PasswordInput
-              id="signup-password-confirm"
-              autoComplete="new-password"
-              aria-invalid={!!errors.passwordConfirm}
-              {...register('passwordConfirm')}
-            />
-            {errors.passwordConfirm && (
-              <FieldError>{errors.passwordConfirm.message}</FieldError>
-            )}
-          </div>
-
-          {errors.root && (
-            <FieldError>{errors.root.message}</FieldError>
+      <form onSubmit={handleSubmit(onSubmit, check.compare)} noValidate className="space-y-5">
+        <Field id="signup-name" label="Full name" error={errors.name?.message}>
+          {(props) => <Input autoComplete="name" {...props} {...register('name')} />}
+        </Field>
+        <Field id="signup-email" label="Email address" error={errors.email?.message}>
+          {(props) => (
+            <Input type="email" autoComplete="email" {...props} {...register('email')} />
           )}
+        </Field>
+        <NewPasswordFields
+          id="signup-password"
+          label="Password"
+          register={register}
+          errors={errors}
+          check={check}
+        />
 
-          <div className="form-footer">
-            <Button type="submit" className="w-full" loading={isSubmitting}>
-              Create account
-            </Button>
-            <p className="form-footer-links">
-              Already have an account?{' '}
-              <Link to="/login" state={location.state}>Log in</Link>
-            </p>
-          </div>
-        </div>
+        <FieldError>{errors.root?.message}</FieldError>
+        <Button
+          type="submit"
+          className="w-full"
+          onMouseDown={check.holdFocus}
+          state={sending.state}
+          sendingLabel="Creating account…"
+        >
+          Create account
+        </Button>
       </form>
+
+      <p className="text-sm text-muted-foreground">
+        Already have an account? <AuthLink to="/login" state={state}>Log in</AuthLink>
+      </p>
     </AuthLayout>
   );
 }

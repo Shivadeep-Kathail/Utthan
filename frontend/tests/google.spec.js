@@ -231,22 +231,23 @@ test('the forms work without Google', async ({ openAs }) => {
   await submitLogin(blocked, 'user@example.com');
 });
 
-test('the button fits the screen and the theme', async ({ openAs }) => {
+test('the button is exactly as wide as the form, and the same in both themes', async ({ openAs }) => {
   const page = await openAs();
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto('/signup');
   const button = googleButton(page);
   const submit = page.getByRole('button', { name: 'Create account' });
   const fits = async () => {
-    const [google, form] = await Promise.all(
-      [button, submit].map((one) => one.boundingBox()),
+    const [google, field, form] = await Promise.all(
+      [button, page.getByLabel('Email'), submit].map((one) => one.boundingBox()),
     );
     // Missing for a moment while it is drawn again
-    return Math.abs(google?.width - Math.min(form.width, 400)) < 1;
+    return [field, form].every((one) => one.width <= 400
+      && Math.abs(google?.x - one.x) < 1 && Math.abs(google?.width - one.width) < 1);
   };
 
   await expect(button).toBeVisible();
-  for (const width of [390, 320, 768, 1280]) {
+  for (const width of [390, 320, 768, 959, 960, 1440]) {
     await page.setViewportSize({ width, height: 700 });
     await expect.poll(fits, `at ${width} px`).toBe(true);
     await expect(button).toHaveCount(1);
@@ -254,5 +255,7 @@ test('the button fits the screen and the theme', async ({ openAs }) => {
 
   await expect(button).toHaveAttribute('data-theme', 'outline');
   await page.getByRole('button', { name: /dark/i }).click();
-  await expect(button).toHaveAttribute('data-theme', 'filled_black');
+  await page.reload(); // drawn for the dark page from the start
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(button).toHaveAttribute('data-theme', 'outline');
 });

@@ -13,6 +13,7 @@ import {
 import { getAmountRemaining } from '@/utils/donations';
 import { formatCurrency } from '@/utils/format';
 import { readDonate, toDonateLink } from '@/utils/give';
+import { toLogin } from '@/utils/login';
 import { getTrackName } from '@/utils/ownGifts';
 import { DonateDialog } from '@/components/campaigns/DonateDialog';
 import { LiveNote } from '@/components/campaigns/LiveNote';
@@ -91,7 +92,7 @@ function MoneyNeed({
     // The second click of a double click would close it again
     if (event.detail > 1) return;
     if (!isAuthenticated && !isOpen) {
-      navigate('/login', { state: { from: location } });
+      navigate('/login', toLogin(campaign, 'donate money', location));
       return;
     }
     if (isOpen) donation.setAmount('');
@@ -165,7 +166,11 @@ function MoneyNeed({
               givenSoFar={myGifts.amount}
               gift={gift}
               onLogin={isAuthenticated ? undefined : (amount) =>
-                navigate('/login', { state: { from: toDonateLink(campaign.slug, amount) } })}
+                navigate('/login', toLogin(
+                  campaign,
+                  `donate ${formatCurrency(Number(amount))}`,
+                  toDonateLink(campaign.slug, amount),
+                ))}
               buttonRef={button}
               thanksRef={thanks}
             />

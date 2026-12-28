@@ -1,38 +1,37 @@
-import { Link } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
+import { CampaignPanel } from '@/components/auth/CampaignPanel';
+import { useMediaQuery, WIDE } from '@/hooks/useMediaQuery';
 
 /**
- * Split-screen layout for auth forms (login, signup, forgot/reset password).
+ * The page around the forms for logging in, signing up and a new password. From
+ * 960px on, a real campaign is beside it. Phones don't even ask for it.
  *
- * Left: form content (scrollable on short viewports).
- * Right: decorative photo panel (hidden on mobile).
+ * The form is 400px wide, in pixels: Google doesn't draw its button wider, and
+ * it should start and end where the fields do.
+ *
+ * `headingRef` is for a page whose form goes away, so that its heading can have
+ * the focus then.
  */
-function AuthLayout({ children, image, imageAlt }) {
-  return (
-    <div className="auth-split">
-      {/* Form side */}
-      <div className="auth-split-form">
-        <div className="auth-split-form-inner">
-          <Link
-            to="/"
-            className="mb-8 inline-flex items-center gap-2 font-wordmark text-2xl font-semibold text-foreground"
-          >
-            <span className="text-2xl" aria-hidden="true">✦</span>
-            Utthan
-          </Link>
-          {children}
-        </div>
-      </div>
+function AuthLayout({ title, intro, headingRef, children }) {
+  const { state } = useLocation();
+  const isWide = useMediaQuery(WIDE);
 
-      {/* Photo side */}
-      <div className="auth-split-photo" aria-hidden="true">
-        <img
-          src={image}
-          alt={imageAlt}
-          className="auth-split-photo-img"
-          loading="eager"
-        />
-        <div className="auth-split-photo-scrim" />
+  return (
+    <div className="mx-auto max-w-[400px] min-[60rem]:grid min-[60rem]:max-w-none min-[60rem]:grid-cols-[400px_minmax(0,1fr)] min-[60rem]:gap-16">
+      <div>
+        <h1
+          ref={headingRef}
+          tabIndex={headingRef && -1}
+          className="text-3xl font-semibold text-balance [overflow-wrap:anywhere] outline-none"
+        >
+          {title}
+        </h1>
+        {intro && (
+          <p className="mt-1 text-pretty [overflow-wrap:anywhere] text-muted-foreground">{intro}</p>
+        )}
+        <div className="mt-6 space-y-5">{children}</div>
       </div>
+      {isWide && <CampaignPanel slug={state?.campaign?.slug} />}
     </div>
   );
 }

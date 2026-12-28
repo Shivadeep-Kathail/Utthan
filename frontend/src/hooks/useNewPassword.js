@@ -12,6 +12,9 @@ import { isLongEnough, PASSWORDS_DIFFER } from '@/utils/passwords';
  *   getError      (error) => what is wrong with the second field. `error` is
  *                 what the form says about it. That they differ is said from
  *                 `compare` until they are the same, whichever field is changed
+ *   holdFocus     for onMouseDown of the button: pressing it doesn't leave the
+ *                 second field. What `compare` says would come at that moment,
+ *                 and move the button away from the click
  */
 export function useNewPassword(control) {
   const [password, confirm] = useWatch({ control, name: ['password', 'passwordConfirm'] });
@@ -25,5 +28,6 @@ export function useNewPassword(control) {
       if (isDifferent) return PASSWORDS_DIFFER;
       return error === PASSWORDS_DIFFER ? undefined : error;
     },
+    holdFocus: (event) => event.preventDefault(),
   };
 }

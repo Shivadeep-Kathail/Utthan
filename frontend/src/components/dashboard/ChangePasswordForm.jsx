@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
-import { Check } from 'lucide-react';
 import { z } from 'zod/v4';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as authApi from '@/api/auth.api';
+import { NewPasswordFields } from '@/components/auth/NewPasswordFields';
 import { SettingsSection } from '@/components/dashboard/SettingsSection';
 import { FieldError } from '@/components/feedback/FieldError';
 import { Notice } from '@/components/feedback/Notice';
@@ -48,7 +48,7 @@ function ChangePasswordForm() {
     resolver: zodResolver(changePasswordSchema),
     defaultValues: { passwordCurrent: '', password: '', passwordConfirm: '' },
   });
-  const { isLongEnough, compare, getError } = useNewPassword(control);
+  const check = useNewPassword(control);
 
   const onSubmit = async (data) => {
     setIsChanged(false);
@@ -81,7 +81,7 @@ function ChangePasswordForm() {
     >
       <form
         ref={form}
-        onSubmit={handleSubmit(onSubmit, compare)}
+        onSubmit={handleSubmit(onSubmit, check.compare)}
         noValidate
         className="space-y-5"
       >
@@ -98,39 +98,7 @@ function ChangePasswordForm() {
             />
           )}
         </Field>
-        <Field
-          id="pwd-new"
-          label="New password"
-          hint={
-            <span className="flex items-center gap-1">
-              At least 8 characters
-              {isLongEnough && (
-                <>
-                  <Check className="size-4 text-success" aria-hidden="true" />
-                  <span className="sr-only">, done</span>
-                </>
-              )}
-            </span>
-          }
-          error={errors.password?.message}
-        >
-          {(props) => (
-            <PasswordInput autoComplete="new-password" {...props} {...register('password')} />
-          )}
-        </Field>
-        <Field
-          id="pwd-new-confirm"
-          label="Confirm new password"
-          error={getError(errors.passwordConfirm?.message)}
-        >
-          {(props) => (
-            <PasswordInput
-              autoComplete="new-password"
-              {...props}
-              {...register('passwordConfirm', { onBlur: compare })}
-            />
-          )}
-        </Field>
+        <NewPasswordFields id="pwd-new" register={register} errors={errors} check={check} />
 
         <FieldError>{errors.root?.message}</FieldError>
         {isChanged && (
@@ -141,9 +109,7 @@ function ChangePasswordForm() {
         <Button
           type="submit"
           className="max-sm:w-full"
-          // Pressing it doesn't leave the field above. "Passwords do not match"
-          // would come at that moment and move the button away from the click
-          onMouseDown={(event) => event.preventDefault()}
+          onMouseDown={check.holdFocus}
           state={saving.state}
           sendingLabel="Saving…"
           doneLabel="Saved"

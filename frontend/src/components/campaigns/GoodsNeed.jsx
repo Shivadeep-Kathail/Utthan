@@ -11,6 +11,7 @@ import {
 } from '@/utils/campaigns';
 import { listItems } from '@/utils/donations';
 import { readGive, toGiveLink } from '@/utils/give';
+import { describePledge, toLogin } from '@/utils/login';
 import { getTrackName } from '@/utils/ownGifts';
 import { describeTotal, getCommonUnit, withUnit } from '@/utils/units';
 import { LiveNote } from '@/components/campaigns/LiveNote';
@@ -320,7 +321,7 @@ function PledgeForm({ campaign, pledge, gift, canGive, thanksRef }) {
       focusField('address');
     } else {
       const items = chosen.map(({ item, quantity }) => ({ name: item, quantity }));
-      navigate('/login', { state: { from: toGiveLink(campaign.slug, items) } });
+      navigate('/login', toLogin(campaign, describePledge(chosen), toGiveLink(campaign.slug, items)));
     }
   };
 

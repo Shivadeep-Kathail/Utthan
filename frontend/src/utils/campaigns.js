@@ -157,6 +157,19 @@ export function pickFurthest(campaigns) {
   );
 }
 
+/**
+ * Of a list with the newest first, the newest campaign that isn't complete and
+ * has some progress: something has arrived for one of its needs. Without any
+ * progress it is the newest that isn't complete. Only when all are complete it
+ * is simply the newest, and null for an empty list.
+ */
+export function pickUnderway(campaigns) {
+  const open = campaigns.filter((campaign) =>
+    listParts(campaign).some(({ isComplete }) => !isComplete));
+  const hasProgress = (campaign) => listParts(campaign).some(({ given }) => given > 0);
+  return open.find(hasProgress) ?? open[0] ?? campaigns[0] ?? null;
+}
+
 /** The campaign with newer totals, as they come over the live connection. */
 export function withProgress(campaign, { items, ...totals }) {
   const updated = { ...campaign, ...totals };
