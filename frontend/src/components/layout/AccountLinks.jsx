@@ -2,6 +2,7 @@ import { LayoutDashboard, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { MenuButton, MenuLink } from '@/components/layout/MenuItem';
 import { ThemeButton } from '@/components/layout/ThemeButton';
+import { Avatar } from '@/components/ui/avatar';
 import { useAuth } from '@/context/AuthContext';
 
 const LINKS = [
@@ -28,9 +29,14 @@ function AccountLinks({ onClose }) {
 
   return (
     <>
-      <p className="px-3 py-2 text-sm [overflow-wrap:anywhere] text-muted-foreground">
-        Signed in as <strong className="text-foreground">{user.name}</strong>
-      </p>
+      {/* Below each other when very large text needs the room */}
+      <div className="flex items-start gap-3 px-3 py-2 max-[12rem]:flex-col max-[12rem]:gap-2">
+        <Avatar name={user.name} className="mt-0.5 size-10" />
+        <div className="min-w-0 max-w-full text-sm [overflow-wrap:anywhere]">
+          <p className="font-semibold">{user.name}</p>
+          <p className="text-muted-foreground">{user.email}</p>
+        </div>
+      </div>
       <ul>
         {LINKS.filter(({ roles }) => !roles || roles.includes(user.role)).map(
           ({ to, label, icon }) => (

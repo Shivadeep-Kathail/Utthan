@@ -1,6 +1,6 @@
 import {
-  API, chooseInAccount, chooseInMenu, createCampaign, expect, fillNewCampaign, openCreator,
-  openReview, PHOTO, test,
+  accountButton, API, chooseInAccount, chooseInMenu, createCampaign, expect, fillNewCampaign,
+  openCreator, openReview, PHOTO, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -113,8 +113,8 @@ test('a slow save never takes people away from the next page', async ({ openAs }
     // Saving takes a moment, enough to be taken away in
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
-    // The header shows the first name that was saved
-    await expect(page.getByRole('banner').getByText(method)).toBeVisible();
+    // The header has the name that was saved
+    await expect(accountButton(page)).toHaveAccessibleName(`Account of ${typed}`);
     await expect(page).toHaveURL('/profile');
     await expect(name).toHaveValue(typed);
   };

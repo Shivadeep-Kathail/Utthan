@@ -318,7 +318,7 @@ export async function sendCampaign(page) {
   await page.getByRole('link', { name: 'See your campaign' }).click();
 }
 
-/** Your first name in the header. It is only there while somebody is logged in. */
+/** Your initials in the header. They are only there while somebody is logged in. */
 export const accountButton = (page) => page.getByRole('button', { name: /^Account of/ });
 
 /** Open the menu under it and press 'Dashboard', 'Profile', 'Admin' or 'Log out'. */

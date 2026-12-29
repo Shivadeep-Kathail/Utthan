@@ -110,7 +110,7 @@ test('your own long name fits on every page', async ({ openAs }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('link', { name: 'Admin' })).toBeHidden();
   await page.getByRole('button', { name: 'Open menu' }).click();
-  await expect(page.getByText('Signed in as')).toBeVisible();
+  await expect(page.getByRole('dialog').getByText(LONG_NAME)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Admin' })).toBeVisible();
   await expectFits(page);
 });
@@ -385,10 +385,10 @@ test('the menu on phones closes when you go to another page', async ({ openAs })
   await page.setViewportSize({ width: 375, height: 700 });
   const openMenu = async () => {
     await page.getByRole('button', { name: 'Open menu' }).click();
-    await expect(page.getByText('Signed in as')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
   };
   const expectClosed = async () => {
-    await expect(page.getByText('Signed in as')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Log out' })).toBeHidden();
     await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible();
   };
 

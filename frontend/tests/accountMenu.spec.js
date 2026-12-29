@@ -1,10 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import {
-  accountButton, expect, findDay, inDays, OLDEST_FIRST, openCampaign, openNewcomer, quantityOf,
-  settle, test,
+  accountButton, API, expect, findDay, findStray, inDays, NOTHING_STRAY, OLDEST_FIRST,
+  openCampaign, openNewcomer, PASSWORD, quantityOf, settle, test,
 } from './helpers.js';
 
-// The menu under the name in the header, on desktop. What is in it, and that it
-// stays open while a page loads, is in header.spec.js.
+// The initials in the header and the menu under them, on desktop. What is in the
+// menu, and that it stays open while a page loads, is in header.spec.js.
 
 // With a scrollbar that takes up room, as on Windows. Playwright hides it, and on
 // a Mac it can lie on top of the page. Then nothing could jump sideways when the
@@ -18,10 +19,12 @@ test.use({
 const LOOKS = {
   light: {
     menu: 'rgb(255, 255, 255)', border: 'rgb(218, 210, 215)', fill: 'rgb(236, 231, 234)',
+    outline: 'rgb(130, 117, 125)',
     shadow: 'rgba(0, 0, 0, 0.25) 0px 16px 40px 0px',
   },
   dark: {
     menu: 'rgb(50, 42, 46)', border: 'rgb(149, 135, 143)', fill: 'rgb(71, 60, 66)',
+    outline: 'rgb(149, 135, 143)',
     shadow: 'rgba(0, 0, 0, 0.7) 0px 16px 48px 0px',
   },
 };
@@ -421,3 +424,142 @@ test('the page can still be used while the date picker is open', async ({ openAs
   await page.mouse.click(...await middleOf(headerLink(page, 'Campaigns')));
   await expect(page).toHaveURL('/campaigns');
 });
+
+// ── The initials ───────────────────────────────────────────────
+
+const avatarIn = (place) => place.locator('[data-slot=avatar]');
+
+/** Save another name and load the page again. */
+const rename = async (page, name) => {
+  const saved = await page.request.patch(`${API}/users/updateMe`, { data: { name } });
+  expect(saved.status(), name).toBe(200);
+  await page.reload();
+};
+
+/** Is there room left at both sides of the initials? */
+const isInCircle = (avatar) => avatar.evaluate((circle) => {
+  const content = document.createRange();
+  content.selectNodeContents(circle);
+  const text = content.getBoundingClientRect();
+  const box = circle.getBoundingClientRect();
+  return box.width === box.height && text.width > 0
+    && text.width <= box.width * 0.85 && text.left >= box.left && text.right <= box.right;
+});
+
+const setTextSize = async (page, size) => {
+  const browser = await page.context().newCDPSession(page);
+  await browser.send('Page.enable');
+  await browser.send('Page.setFontSizes', { fontSizes: { standard: size, fixed: 13 } });
+};
+
+test('the initials of every kind of name', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Asha');
+  for (const [name, initials] of [
+    ['Asha', 'A'],
+    ['asha devi rao', 'AR'],
+    ['  Meera    Joshi  ', 'MJ'],
+    ['(Ravi) - Kumar!', 'RK'],
+    ['Élodie 2', 'É'],
+    // A letter keeps its vowel, but not the sign that joins it to the next one
+    ['शिवदीप काठाइल', 'शिका'],
+    ['श्री', 'श'],
+    ['राम श्रीवास्तव', 'राश'],
+  ]) {
+    await rename(page, name);
+    const avatar = avatarIn(accountButton(page));
+    await expect(avatar, name).toHaveText(new RegExp(`^${initials}$`, 'u'));
+    await expect(avatar.locator('svg'), name).toHaveCount(0);
+    expect(await isInCircle(avatar), name).toBe(true);
+    // Screen readers get the name, and not the letters
+    await expect(accountButton(page)).toHaveAccessibleName(
+      `Account of ${name.trim().replace(/\s+/g, ' ')}`,
+    );
+  }
+
+  for (const name of ['123', '★ 🙂']) {
+    await rename(page, name);
+    const avatar = avatarIn(accountButton(page));
+    await expect(avatar.locator('svg'), name).toBeVisible();
+    await expect(avatar, name).toHaveText('');
+    await expect(accountButton(page)).toHaveAccessibleName(`Account of ${name}`);
+  }
+});
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`the initials fit in the header, also with text of twice the size, ${colorScheme}`, async ({ openAs }) => {
+    const page = await openNewcomer(openAs, 'Asha');
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1920, height: 900 });
+    for (const [textSize, larger] of [[16, 1], [32, 2]]) {
+      await setTextSize(page, textSize);
+      // Wide letters, and Hindi ones with their vowels
+      for (const [name, initials] of [['Meera Wagh', 'MW'], ['शिवदीप काठाइल', 'शिका'], ['खौ खौ', 'खौखौ']]) {
+        const at = `${name}, text ${textSize}px`;
+        await rename(page, name);
+        const button = accountButton(page);
+        const avatar = avatarIn(button);
+        await expect(avatar, at).toHaveText(initials);
+        expect(await isInCircle(avatar), at).toBe(true);
+        expect((await avatar.boundingBox()).width, at).toBe(36 * larger);
+        await expect(avatar, at).toHaveCSS('border-color', LOOKS[colorScheme].outline);
+
+        // It leaves the header as high, the button as easy to press, and the bell as close
+        const header = await page.getByRole('banner').boundingBox();
+        const pressed = await button.boundingBox();
+        const bell = await page.getByRole('banner').getByRole('link', { name: 'Notifications' }).boundingBox();
+        expect(header.height, at).toBe(64 * larger);
+        expect(pressed.height, at).toBe(44 * larger);
+        expect(pressed.width, at).toBeGreaterThanOrEqual(44 * larger);
+        expect(pressed.x - bell.x - bell.width, at).toBe(8);
+      }
+    }
+    await openMenu(page);
+    await expect(avatarIn(menuOf(page))).toHaveCSS('border-color', LOOKS[colorScheme].outline);
+    expect((await avatarIn(menuOf(page)).boundingBox()).width).toBe(80); // 40px, twice as large
+  });
+
+  test(`the menus show who is logged in, also with a long name and email, ${colorScheme}`, async ({ openAs }) => {
+    // Longer than any column, and without a place to break
+    const name = `W${'ohltaetigkeitsverein'.repeat(4)} M${'uenchen'.repeat(2)}`;
+    const email = `${randomUUID()}-${'verylong'.repeat(3)}@${'organisation'.repeat(5)}.example.com`;
+    const page = await openAs();
+    const signedUp = await page.request.post(`${API}/users/signup`, {
+      data: { name, email, password: PASSWORD, passwordConfirm: PASSWORD },
+    });
+    expect(signedUp.status()).toBe(201);
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+
+    for (const textSize of [16, 32]) {
+      await setTextSize(page, textSize);
+      // The header has the button from 900px on, and twice that with text twice as large
+      for (const width of [320, 360, 768, 1920]) {
+        const at = `${width}px, text ${textSize}px`;
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/campaigns');
+        const isWide = width === 1920;
+        const opener = isWide ? accountButton(page) : page.getByRole('button', { name: 'Open menu' });
+        await opener.click();
+        const menu = page.getByRole('dialog', { name: isWide ? 'Account' : 'Menu' });
+        await expect(menu.getByText(name, { exact: true }), at).toBeVisible();
+        await expect(menu.getByText(email, { exact: true }), at).toBeVisible();
+        await expect(menu.getByText('Signed in as'), at).toHaveCount(0);
+        await expect(avatarIn(menu), at).toHaveText('WM');
+        await settle(page);
+
+        for (const avatar of isWide ? [avatarIn(menu), avatarIn(opener)] : [avatarIn(menu)]) {
+          expect(await isInCircle(avatar), at).toBe(true);
+          await expect(avatar, at).toHaveAttribute('aria-hidden', 'true');
+        }
+        // Nothing sticks out of the menu, or of the box with the name and email
+        const tooWide = await avatarIn(menu).evaluate((avatar) => {
+          const box = avatar.parentElement;
+          return [document.documentElement, box.closest('[role=dialog]'), box, ...box.querySelectorAll('p')]
+            .map((one) => one.scrollWidth - one.clientWidth).filter((more) => more > 0);
+        });
+        expect(tooWide, at).toEqual([]);
+        // Neither berry nor a colour of its own
+        expect((await findStray(page)).berry, at).toEqual(NOTHING_STRAY.berry);
+      }
+    }
+  });
+}

@@ -1,12 +1,13 @@
 import { ChevronDown } from 'lucide-react';
 import { AccountLinks } from '@/components/layout/AccountLinks';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAuth } from '@/context/AuthContext';
 import { useMenu } from '@/hooks/useMenu';
 
 /**
- * The menu under your first name, on desktop. While it is open, the rest of the
+ * The menu under your initials, on desktop. While it is open, the rest of the
  * page can't be used. Its colours are at .account-menu in index.css.
  */
 function AccountMenu() {
@@ -16,10 +17,14 @@ function AccountMenu() {
   return (
     <Popover modal open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger
-        render={<Button variant="ghost" className="max-w-44 px-3 [&>span]:min-w-0" />}
+        render={<Button variant="ghost" className="px-2" />}
       >
-        <span className="sr-only">Account of</span>
-        <span className="truncate">{user.name.split(' ')[0]}</span>
+        <span className="sr-only">Account of {user.name}</span>
+        <Avatar
+          name={user.name}
+          // The button has the same fill then
+          className="transition-colors group-hover/button:bg-background group-aria-expanded/button:bg-background"
+        />
         <ChevronDown aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent

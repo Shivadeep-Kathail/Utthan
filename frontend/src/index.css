@@ -707,8 +707,8 @@
     }
 }
 
-/* The menu under the name in the header. Its shadow is stronger than that of
-   other popovers. In the dark a shadow is hard to see, so there the menu is
+/* The menu under the initials in the header. Its shadow is stronger than that
+   of other popovers. In the dark a shadow is hard to see, so there the menu is
    also lighter than a card, with a clear outline. The menu of a user on the
    admin page looks the same.
    What is chosen gets a lighter fill too, or it couldn't be seen on it */
