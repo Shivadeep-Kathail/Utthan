@@ -932,6 +932,8 @@ test('when the campaign at the top closes, an open one takes its place', async (
   // Back doesn't bring it back
   await card.getByRole('link').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Benches by the lake');
+  // Going back while the photo still moves is an error in the browser
+  await page.waitForFunction(() => document.activeViewTransition === null);
   await page.goBack();
   await expect(card).toContainText('Benches by the lake');
   await expect(page.getByText('Shade for the market')).toHaveCount(0);

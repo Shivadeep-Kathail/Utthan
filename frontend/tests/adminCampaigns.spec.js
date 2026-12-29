@@ -601,12 +601,12 @@ test('a review has everything there is to check', async ({ openAs }) => {
   await expect(part('Place')).toContainText(LONG);
   await expect(part('Creator')).toContainText('Account deactivated');
   await expect(part('Payout details')).toContainText('UPI IDasha@testbank');
-  await expect(part('Dates')).toContainText('Created 20 Dec 2026, 10:00 am');
+  await expect(part('Dates')).toContainText('Created 20 Dec 2026, 3:30 pm');
   // The newest first
   await expect(part('History').getByRole('listitem')).toHaveText([
     /^Edited by a deleted user.*Changed: title, payout details$/,
     /^Flagged by .*Donau/,
-    /^Approved by moderator · 21 Dec 2026, 10:00 am$/,
+    /^Approved by moderator · 21 Dec 2026, 3:30 pm$/,
   ]);
   await expect(box.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/campaigns/campaign-1');
 

@@ -451,9 +451,12 @@ export async function findDay(page, day) {
   return button;
 }
 
-/** `days` from now, as findDay needs it. */
+/**
+ * `days` from now, as findDay needs it. The day in India, like in the browser
+ * (playwright.config.js): until 5:30 am there, the UTC date is still yesterday.
+ */
 export const inDays = (days) =>
-  new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+  new Date(Date.now() + days * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
 /**
  * Pledge on the campaign page, up to the button that sends it: { Rice: 4 }.

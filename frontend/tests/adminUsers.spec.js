@@ -299,7 +299,7 @@ test('details, and why an account cannot be erased', async ({ openAs }) => {
   await missing.getByRole('button', { name: 'Try again' }).click();
 
   await expect(box.getByRole('definition')).toHaveText([
-    'person3@example.com', '9876543210', '1 Dec 2026, 10:00 am', '10 Dec 2026, 10:00 am by Kiran',
+    'person3@example.com', '9876543210', '1 Dec 2026, 3:30 pm', '10 Dec 2026, 3:30 pm by Kiran',
     '1,200', '3', '0', '1',
   ]);
   await expect(inDialog(box, 'Delete permanently')).toBeDisabled();

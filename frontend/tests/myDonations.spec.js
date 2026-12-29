@@ -28,8 +28,8 @@ const changeDonations = (page, change) =>
     await route.fulfill({ response, json });
   });
 
-/** On 1 December, 2 December, and so on. */
-const onDay = (i) => new Date(2026, 11, i + 1, 12).toISOString();
+/** On 1 December, 2 December, and so on, in every time zone of the computer. */
+const onDay = (i) => new Date(Date.UTC(2026, 11, i + 1, 12)).toISOString();
 
 /**
  * The card at both widths and in both themes: everything inside it, nothing on
