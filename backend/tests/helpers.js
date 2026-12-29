@@ -100,6 +100,7 @@ OAuth2Client.prototype.getFederatedSignonCertsAsync = () => google.sendKeys();
 
 const app = require('../app');
 const live = require('../services/live');
+const { atTime } = require('../utils/indiaTime');
 const User = require('../models/userModel');
 const Campaign = require('../models/campaignModel');
 const Donation = require('../models/donationModel');
@@ -122,6 +123,7 @@ const start = async (port = 0) => {
   io = live.attach(server);
   await new Promise((resolve) => server.once('listening', resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
+  return server;
 };
 
 const stop = async () => {
@@ -190,6 +192,20 @@ const emailTo = async (address) => {
   throw new Error(`No email to ${address}.`);
 };
 
+/**
+ * An event that starts in so many days from now, and how many days it covers.
+ * With a negative `inDays` it has started, or is over: see setEvent.
+ */
+const makeEvent = ({
+  inDays = 7,
+  days = 1,
+  from = '10:00',
+  to = '13:00',
+} = {}) => ({
+  eventStart: atTime(new Date(), inDays, from).toISOString(),
+  eventEnd: atTime(new Date(), inDays + days - 1, to).toISOString(),
+});
+
 /** A valid request body for creating a campaign. */
 const campaignBody = (fields = {}) => {
   const type = fields.type || 'fundraising';
@@ -205,12 +221,13 @@ const campaignBody = (fields = {}) => {
       address: 'Nagpur, Maharashtra',
     },
     ...(type === 'fundraising' && { amountNeeded: 1000, payoutDetails: UPI }),
-    ...(type === 'participation' && { participantGoal: 10 }),
+    ...(type === 'participation' && { participantGoal: 10, ...makeEvent() }),
     ...(type === 'goods-donation' && { items: [{ name: 'Rice', needed: 10 }] }),
     ...(type === 'community-drive' && {
       amountNeeded: 1000,
       payoutDetails: UPI,
       participantGoal: 10,
+      ...makeEvent(),
       items: [{ name: 'Rice', needed: 10, unit: 'kg' }],
     }),
     ...fields,
@@ -234,6 +251,23 @@ const makeCampaign = (creator, fields = {}) => {
     ...campaign,
   });
 };
+
+/**
+ * Give a campaign any dates, also ones that have passed and that the app would
+ * refuse. With `{}` it has none, like campaigns from before there were dates.
+ */
+const setEvent = ({ _id }, { eventStart, eventEnd }) =>
+  Campaign.collection.updateOne(
+    { _id },
+    eventStart
+      ? {
+          $set: {
+            eventStart: new Date(eventStart),
+            eventEnd: new Date(eventEnd),
+          },
+        }
+      : { $unset: { eventStart: 1, eventEnd: 1 } },
+  );
 
 /**
  * Send a request. `as` is a user from makeUser, or nothing when logged out.
@@ -379,6 +413,8 @@ module.exports = {
   PASSWORD,
   makeCampaign,
   campaignBody,
+  makeEvent,
+  setEvent,
   createOrder,
   verifyPayment,
   sendWebhook,

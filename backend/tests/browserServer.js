@@ -5,6 +5,7 @@
  *
  * Usage: node tests/browserServer.js <port>
  */
+const { json } = require('node:stream/consumers');
 const startMongod = require('./mongod');
 
 /**
@@ -32,6 +33,25 @@ const readOffer = ({ offer, wanted }) => ({
   time: offer.includes('time'),
 });
 
+/**
+ * PUT /test/event/<slug> gives a campaign any dates, see setEvent in helpers.js.
+ * Only this server has it: the app refuses an event that has started already,
+ * and a test can't wait for one.
+ */
+const addEventRoute = (server, t) => {
+  const [answer] = server.listeners('request');
+  server.off('request', answer);
+  server.on('request', async (req, res) => {
+    const [, slug] = req.url.match(/^\/test\/event\/([\w-]+)$/) ?? [];
+    if (!slug) {
+      answer.call(server, req, res);
+      return;
+    }
+    await t.setEvent(await t.Campaign.findOne({ slug }), await json(req));
+    res.end();
+  });
+};
+
 const main = async () => {
   const [port] = process.argv.slice(2);
   if (!port) throw new Error('Usage: node tests/browserServer.js <port>');
@@ -50,7 +70,7 @@ const main = async () => {
   try {
     process.env.TEST_DB_PORT = String(mongod.port);
     const t = require('./helpers');
-    await t.start(Number(port));
+    addEventRoute(await t.start(Number(port)), t);
 
     const { respond } = t.gemini;
     t.gemini.respond = (question) => {

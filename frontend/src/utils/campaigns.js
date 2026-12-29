@@ -1,6 +1,7 @@
 /** What a campaign's status and numbers mean, shared by all pages. */
 
 import { getAmountRemaining } from '@/utils/donations';
+import { canJoinAt } from '@/utils/eventTime';
 import { formatCurrency } from '@/utils/format';
 import { listNeeds, NEEDS } from '@/utils/needs';
 import { withItem } from '@/utils/units';
@@ -50,15 +51,16 @@ const IS_COMPLETE = {
 /** Has everything arrived that it asks for of 'money', 'goods' or 'people'? */
 export const isNeedComplete = (campaign, need) => IS_COMPLETE[need](campaign);
 
-/**
- * Can somebody still give this? Goods that are all promised can't be pledged,
- * although they haven't arrived yet.
- */
+const IS_OPEN = {
+  money: (campaign) => !isNeedComplete(campaign, 'money'),
+  // Those that are all promised can't be pledged, although they haven't arrived
+  goods: ({ items }) => (items ?? []).some((item) => getAvailable(item) > 0),
+  people: (campaign) => !isNeedComplete(campaign, 'people') && canJoinAt(campaign),
+};
+
+/** Can somebody still give this? */
 export const canStillGive = (campaign, need) =>
-  campaign.status === 'active' &&
-  (need === 'goods'
-    ? (campaign.items ?? []).some((item) => getAvailable(item) > 0)
-    : !isNeedComplete(campaign, need));
+  campaign.status === 'active' && IS_OPEN[need](campaign);
 
 /** A percentage between 0 and 100, also when the goal is missing. */
 export function toPercentage(part, whole) {
@@ -103,7 +105,8 @@ export function getProgress(campaign, need = listNeeds(campaign)[0]) {
 
 /**
  * Everything a campaign asks for, with each item on its own: { key, need, item,
- * given, goal, isComplete }. In the order money, goods, people.
+ * given, goal, isComplete, isOver }. In the order money, goods, people. It is
+ * over when nobody can join the event any more.
  */
 export const listParts = (campaign) =>
   listNeeds(campaign).flatMap((need) => {
@@ -118,7 +121,14 @@ export const listParts = (campaign) =>
       }));
     }
     const { done, goal } = getProgress(campaign, need);
-    return { key: need, need, given: done, goal, isComplete: isNeedComplete(campaign, need) };
+    return {
+      key: need,
+      need,
+      given: done,
+      goal,
+      isComplete: isNeedComplete(campaign, need),
+      isOver: need === 'people' && !canJoinAt(campaign),
+    };
   });
 
 const DESCRIPTIONS = {
@@ -134,18 +144,18 @@ const DESCRIPTIONS = {
 export const describePart = (part) => DESCRIPTIONS[part.need](part);
 
 /**
- * The one need that a card shows, and the `others` that aren't complete either.
- * It is the one furthest from its goal in percent, and of equal ones the first.
- * When all are complete it is simply the first.
+ * The one need that a card shows, and the `others` that are still open too. It
+ * is the one furthest from its goal in percent, and of equal ones the first.
+ * When none is open it is simply the first.
  *
- * `kept` is the key of the one that is shown already. It stays until it is
- * complete, so a card that is live doesn't change its subject.
+ * `kept` is the key of the one that is shown already. It stays as long as it is
+ * open, so a card that is live doesn't change its subject.
  */
 export function pickNeed(campaign, kept) {
   const parts = listParts(campaign);
   // Sorting keeps the order of equal ones
   const open = parts
-    .filter(({ isComplete }) => !isComplete)
+    .filter(({ isComplete, isOver }) => !isComplete && !isOver)
     .sort((a, b) => toPercentage(a.given, a.goal) - toPercentage(b.given, b.goal));
   const shown = open.find(({ key }) => key === kept) ?? open[0] ?? parts[0];
   const others = open

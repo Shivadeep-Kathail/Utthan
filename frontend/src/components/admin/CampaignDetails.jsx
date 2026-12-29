@@ -65,6 +65,8 @@ const FIELD_LABELS = {
   images: 'gallery',
   location: 'location',
   payoutDetails: 'payout details',
+  eventStart: 'start of the event',
+  eventEnd: 'end of the event',
 };
 
 /** Who changed the campaign's status, when and why. Newest first. */

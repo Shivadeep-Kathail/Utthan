@@ -11,10 +11,12 @@ const Campaign = require('../models/campaignModel');
 const Notification = require('../models/notificationModel');
 const Participation = require('../models/participationModel');
 const User = require('../models/userModel');
+const event = require('../utils/eventTime');
 const formatRupees = require('../utils/formatRupees');
 const safely = require('../utils/safely');
 const { DRIVE } = require('../utils/needs');
 const { describeItem } = require('../utils/units');
+const { canParticipantSee } = require('./campaignAccess');
 const live = require('./live');
 
 const MAX_NAME = 60;
@@ -60,6 +62,7 @@ const pageOf = (campaign) =>
   campaign.isDeleted ? undefined : `/campaigns/${campaign.slug}`;
 
 const MY_DONATIONS = '/dashboard?tab=donations';
+const MY_CAMPAIGNS_JOINED = '/dashboard?tab=participation';
 
 const MODERATION = {
   approve: ({ title }) => ({
@@ -97,16 +100,21 @@ const describeModeration = (action, campaign, reason) => ({
   ...MODERATION[action](campaign, reason),
 });
 
-const tellParticipants = async (campaign, text) => {
+/** The same for everyone who joined. */
+const tellParticipants = async (campaign, notification) => {
   const joined = await Participation.find({ campaign: campaign._id }).lean();
   return joined.map(({ participant }) => ({
     recipient: participant,
-    type: 'joined-campaign-closed',
-    title: 'A campaign you joined was closed',
-    text,
-    link: pageOf(campaign),
+    ...notification,
   }));
 };
+
+const describeClosed = (campaign, text) => ({
+  type: 'joined-campaign-closed',
+  title: 'A campaign you joined was closed',
+  text,
+  link: pageOf(campaign),
+});
 
 /** A moderator changed a campaign. Closing one also affects participants. */
 exports.campaignModerated = notifier(async (action, campaign, reason) => {
@@ -114,7 +122,7 @@ exports.campaignModerated = notifier(async (action, campaign, reason) => {
     action === 'close'
       ? await tellParticipants(
           campaign,
-          `A moderator closed "${campaign.title}".`,
+          describeClosed(campaign, `A moderator closed "${campaign.title}".`),
         )
       : [];
   return [describeModeration(action, campaign, reason), ...toParticipants];
@@ -122,7 +130,31 @@ exports.campaignModerated = notifier(async (action, campaign, reason) => {
 
 /** The creator ended their own campaign, so only the others are told. */
 exports.campaignEnded = notifier((campaign) =>
-  tellParticipants(campaign, `The organizer ended "${campaign.title}".`),
+  tellParticipants(
+    campaign,
+    describeClosed(campaign, `The organizer ended "${campaign.title}".`),
+  ),
+);
+
+const describeChange = (campaign, { hasNewDate, isFirstDate, hasMoved }) => {
+  const { title, location } = campaign;
+  if (!canParticipantSee(campaign)) {
+    return `Something about "${title}" has changed. The campaign is hidden at the moment, so you can't see what.`;
+  }
+  const place = `a new place: ${location.address.trim().replace(/\.$/, '')}.`;
+  if (!hasNewDate) return `"${title}" has ${place}`;
+  const date = `${isFirstDate ? 'now has a date' : 'has a new date or time'}: ${event.describe(campaign)}.`;
+  return `"${title}" ${date}${hasMoved ? ` It also has ${place}` : ''}`;
+};
+
+/** People who joined have to know when and where to come. */
+exports.eventChanged = notifier((campaign, change) =>
+  tellParticipants(campaign, {
+    type: 'joined-campaign-changed',
+    title: 'A campaign you joined has changed',
+    text: describeChange(campaign, change),
+    link: MY_CAMPAIGNS_JOINED,
+  }),
 );
 
 /** Campaigns were hidden because their creator's account was deactivated. */

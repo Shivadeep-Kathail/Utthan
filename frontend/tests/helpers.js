@@ -98,16 +98,16 @@ export const readLook = (control) => control.evaluate((box) => {
 
 /**
  * Gives a test `openAs(name)`: a new browser window with that person logged
- * in, or logged out without a name. A test also fails when a page crashes or
- * reports an error.
+ * in, or logged out without a name. `options` are those of the browser, such as
+ * its time zone. A test also fails when a page crashes or reports an error.
  */
 export const test = base.extend({
   openAs: async ({ browser, baseURL }, provide) => {
     const problems = [];
     const contexts = [];
 
-    await provide(async (name) => {
-      const context = await browser.newContext({ baseURL });
+    await provide(async (name, options) => {
+      const context = await browser.newContext({ baseURL, ...options });
       contexts.push(context);
       // Nothing may leave this computer
       await context.route(
@@ -193,6 +193,31 @@ const TYPES = {
   'goods-donation': { items: [{ name: 'Rice', needed: 10 }] },
 };
 
+/**
+ * `days` from now, as findDay needs it. The day in India, like in the browser
+ * (playwright.config.js): until 5:30 am there, the UTC date is still yesterday.
+ */
+export const inDays = (days) =>
+  new Date(Date.now() + days * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+/**
+ * The dates of an event that starts in so many days, and how many days it
+ * covers. With a negative `start` it has started or is over, see setEvent.
+ */
+export const makeEvent = ({ start = 7, days = 1, from = '10:00', to = '13:00' } = {}) => ({
+  eventStart: `${inDays(start)}T${from}:00+05:30`,
+  eventEnd: `${inDays(start + days - 1)}T${to}:00+05:30`,
+});
+
+/**
+ * Give a campaign dates that the server would refuse, because they have passed.
+ * With `{}` it has none, like campaigns from before there were dates.
+ */
+export async function setEvent(page, { slug }, event) {
+  const res = await page.request.put(`${API.replace('/api', '')}/test/event/${slug}`, { data: event });
+  expect(res.status()).toBe(200);
+}
+
 /** Create a campaign as the person logged in on this page. Returns it. */
 export async function createCampaign(page, title, type, fields = {}) {
   const created = await page.request.post(`${API}/campaign`, {
@@ -204,6 +229,8 @@ export async function createCampaign(page, title, type, fields = {}) {
       coverImage: 'https://example.com/cover.png',
       location: { type: 'Point', coordinates: [77.2, 28.6], address: 'Delhi' },
       ...TYPES[type],
+      // Whoever asks for people says when
+      ...((TYPES[type]?.participantGoal || fields.participantGoal) && makeEvent()),
       ...fields,
     },
   });
@@ -233,7 +260,7 @@ export async function fillStory(
 
 /** Go to the next step for a new campaign. */
 export async function goNext(page, heading) {
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.getByRole('heading', { level: 2, name: heading })).toBeFocused();
 }
 
@@ -284,6 +311,18 @@ export async function fillMoney(page) {
   await needBox(page, 'Money').check();
   await page.getByLabel('How much do you need?').fill('500');
   await page.getByLabel('UPI ID').fill('creator@testbank');
+}
+
+/**
+ * The rest of the second step, for a campaign that asks for people. With a
+ * `lastDay` it lasts several days.
+ */
+export async function fillEvent(page, { day = inDays(7), lastDay, from = '10:00', to = '13:00' } = {}) {
+  if (lastDay) await page.getByLabel('It lasts several days or repeats').check();
+  await (await findDay(page, day, lastDay ? 'First day' : 'Date')).click();
+  if (lastDay) await (await findDay(page, lastDay, 'Last day')).click();
+  await page.getByLabel('Starts at').fill(from);
+  await page.getByLabel('Ends at').fill(to);
 }
 
 async function fillPlace(page) {
@@ -338,9 +377,9 @@ export async function chooseInMenu(page, title, name) {
 export const typeButton = (page, name) =>
   page.getByRole('group', { name: 'Type' }).getByRole('button', { name });
 
-/** Sign up someone only this test uses, and open the website as them. */
-export async function openNewcomer(openAs, name) {
-  const page = await openAs();
+/** Sign up someone only this test uses, and open the website as them. For `options` see openAs. */
+export async function openNewcomer(openAs, name, options) {
+  const page = await openAs(undefined, options);
   // The page shares the cookie, so this also logs them in
   const signedUp = await page.request.post(`${API}/users/signup`, {
     data: {
@@ -438,25 +477,22 @@ export const itemRow = (page, item) =>
   page.getByRole('region', { name: 'Goods' }).getByRole('listitem')
     .filter({ has: page.getByRole('heading', { name: item, exact: true }) });
 
-/** Open the calendar and go to the month of a day: 2027-01-02. Returns the day. */
-export async function findDay(page, day) {
-  await page.getByRole('button', { name: /^Preferred collection date/ }).click();
+/** Open the calendar of a field and go to the month of a day: 2027-01-02. Returns the day. */
+export async function findDay(page, day, field = 'Preferred collection date') {
   const calendar = page.getByRole('dialog', { name: 'Choose a day' });
-  await expect(calendar.getByRole('grid')).toBeVisible();
+  await expect(calendar).toHaveCount(0); // the one of another field may still close
+  await page.getByRole('button', { name: new RegExp(`^${field}`) }).click();
+  const month = calendar.getByRole('grid');
+  await expect(month).toBeVisible();
   const button = calendar
     .locator(`[data-day="${day}"]:not([data-outside="true"])`).getByRole('button');
   while ((await button.count()) === 0) {
+    const name = await month.getAttribute('aria-label');
     await calendar.getByRole('button', { name: /next month/i }).click();
+    await expect(month).not.toHaveAttribute('aria-label', name);
   }
   return button;
 }
-
-/**
- * `days` from now, as findDay needs it. The day in India, like in the browser
- * (playwright.config.js): until 5:30 am there, the UTC date is still yesterday.
- */
-export const inDays = (days) =>
-  new Date(Date.now() + days * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
 /**
  * Pledge on the campaign page, up to the button that sends it: { Rice: 4 }.

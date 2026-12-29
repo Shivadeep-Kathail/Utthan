@@ -22,6 +22,8 @@ const LIST_OPTIONS = {
     'amountRaised',
     'participantGoal',
     'participantCount',
+    'eventStart',
+    'eventEnd',
     'items',
     'coverImage',
     'images',

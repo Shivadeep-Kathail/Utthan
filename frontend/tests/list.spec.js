@@ -1,6 +1,6 @@
 import {
-  API, createCampaign, donate, DRIVE, expect, moderate, OLDEST_FIRST, openApproved, openNewcomer,
-  test, typeButton,
+  API, createCampaign, donate, DRIVE, expect, makeEvent, moderate, OLDEST_FIRST, openApproved,
+  openNewcomer, test, typeButton,
 } from './helpers.js';
 
 // The list of campaigns, its filters, and what it shares with the campaign page
@@ -792,6 +792,15 @@ test('a card shows the one need furthest from its goal, and names the others', a
     ['Everything is complete',
       { ...money(1000), items: [item('Rice', 50, 50, 'kg')], ...people(5, 5), status: 'closed' },
       '₹1,000 of ₹1,000 raised'],
+    ['Nobody can join any more',
+      { ...money(500), ...people(1, 4), ...makeEvent({ start: -1 }) },
+      '₹500 of ₹1,000 raised'],
+    ['It has started, but goes on',
+      { ...money(500), ...people(1, 4), ...makeEvent({ start: -1, days: 9 }) },
+      '1 of 4 joined', 'Also needs money'],
+    ['It was only for people, and is over',
+      { type: 'participation', ...people(1, 4), ...makeEvent({ start: -1 }) },
+      '1 of 4 joined'],
   ];
   const campaigns = CASES.map(([title, fields], i) => ({
     _id: `case-${i}`, slug: `case-${i}`, title, type: 'community-drive', category: 'social',

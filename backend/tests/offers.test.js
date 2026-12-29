@@ -601,15 +601,17 @@ describe('finding who needs it', () => {
   test('a card has no private fields', async () => {
     await goods([['Blankets', 5]]);
     await t.makeCampaign(creator);
+    await t.makeCampaign(creator, { type: 'participation' });
     const data = await find({
       items: [have(1, 'pieces', 'Blankets')],
       money: true,
+      time: true,
     });
-    const cards = [data.goods[0].campaign, data.fundraisers[0]];
+    const cards = [data.goods[0].campaign, data.fundraisers[0], data.events[0]];
     for (const card of cards) {
       const extra = Object.keys(card).filter(
         (key) =>
-          !/^(_id|distance|title|slug|type|category|coverImage|location|amount(Needed|Raised)|participant(Goal|Count)|items|\w+Progress)$/.test(
+          !/^(_id|distance|title|slug|type|category|coverImage|location|amount(Needed|Raised)|participant(Goal|Count)|event(Start|End)|items|\w+Progress)$/.test(
             key,
           ),
       );

@@ -104,6 +104,7 @@ function DraggableMarker({ position, onDragEnd }) {
  * Props:
  *   value     — current location value: { type, coordinates: [lng, lat], address }
  *   onChange  — called with updated location object
+ *   hint      — what the place is for, below the address (optional)
  *   error     — error message to display
  *   limit     — how far the campaign can be moved: { center: [lng, lat], km }.
  *               The map shows it as a circle, and nothing outside is accepted.
@@ -112,7 +113,7 @@ function DraggableMarker({ position, onDragEnd }) {
  * Outputs GeoJSON-style: coordinates are [longitude, latitude].
  * Leaflet uses [latitude, longitude] internally — this component handles the swap.
  */
-export function LocationPicker({ value, onChange, error, limit }) {
+export function LocationPicker({ value, onChange, hint, error, limit }) {
   const mapRef = useRef(null);
   const [isTooFar, setIsTooFar] = useState(false);
   // The address of the last place that was accepted. The field also has what
@@ -194,11 +195,14 @@ export function LocationPicker({ value, onChange, error, limit }) {
         initialText={savedAddress}
         fallback="You can click the map instead."
         invalid={error}
-        describedBy={error ? 'location-error' : undefined}
+        describedBy={
+          [hint && 'location-hint', error && 'location-error'].filter(Boolean).join(' ') || undefined
+        }
         onSelect={handleAddressSelect}
         onTextChange={handleTextChange}
       />
 
+      {hint && <p id="location-hint" className="-mt-1.5 text-xs text-muted-foreground">{hint}</p>}
       <FieldError id="location-error">{error}</FieldError>
 
       <div className="location-picker-map-wrap">

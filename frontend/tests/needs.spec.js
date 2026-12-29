@@ -1,5 +1,5 @@
 import {
-  API, createCampaign, donate, expect, fillNewCampaign, fillPledge, itemRow, moderate,
+  API, createCampaign, donate, expect, fillEvent, fillNewCampaign, fillPledge, itemRow, makeEvent, moderate,
   openCreator, openNewcomer, openReview, pledgeRice, quantityOf, sendCampaign, test, typeButton,
 } from './helpers.js';
 
@@ -48,6 +48,7 @@ test('a creator makes a drive, and a moderator approves it', async ({ openAs }) 
       await page.getByLabel('Quantity', { exact: true }).fill('10');
       await needs.getByLabel('Volunteers').check();
       await page.getByLabel('Number of people', { exact: true }).fill('20');
+      await fillEvent(page);
 
       // What was typed for something that isn't needed after all is left out
       await needs.getByLabel('Money').check();
@@ -62,7 +63,7 @@ test('a creator makes a drive, and a moderator approves it', async ({ openAs }) 
   });
   await sendCampaign(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
-  expect(sent).toMatchObject({ type: DRIVE, participantGoal: 20 });
+  expect(sent).toMatchObject({ type: DRIVE, participantGoal: 20, ...makeEvent() });
   for (const field of ['needs', 'amountNeeded', 'payoutDetails']) expect(sent).not.toHaveProperty(field);
 
   await expect(part(page, 'Goods')).toBeVisible();
@@ -77,7 +78,10 @@ test('a creator makes a drive, and a moderator approves it', async ({ openAs }) 
   const locked = page.getByRole('region', { name: 'What you need' });
   await expect(locked.getByRole('term')).toHaveText(['Type', 'Goods', 'Volunteers']);
   await expect(locked.getByRole('definition')).toHaveText(['Community Drive', '10 × Rice', '20 people']);
-  await expect(locked.locator('input, button')).toHaveCount(0);
+  // Only when it takes place: several days, the day, and both times
+  const event = locked.getByRole('group', { name: 'When does it take place?' });
+  await expect(event.locator('input, button')).toHaveCount(4);
+  await expect(locked.locator('input, button')).toHaveCount(4);
   await page.getByLabel('Title').fill('Relief camp by the lake');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Relief camp by the lake');

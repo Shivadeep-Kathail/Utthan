@@ -32,6 +32,7 @@ const notificationSchema = new mongoose.Schema(
         'pledge-released',
         'participant-joined',
         'joined-campaign-closed',
+        'joined-campaign-changed',
       ],
     },
     title: {

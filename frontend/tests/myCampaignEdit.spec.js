@@ -72,13 +72,18 @@ test('all sections are on one page, and what is needed is locked', async ({ open
   await expect(needs.getByRole('term')).toHaveText(['Type', 'Money', 'Goods', 'Volunteers']);
   await expect(needs.getByRole('definition'))
     .toHaveText(['Community Drive', '₹1,000', '10 kg Rice', '5 people']);
-  await expect(needs.getByRole('checkbox')).toHaveCount(0);
+  await expect(needs.getByRole('checkbox')).toHaveCount(1); // of the date, see below
   await expect(needs.getByRole('spinbutton')).toHaveCount(0);
+
+  // When it takes place can be changed. As long as it isn't, it isn't sent
+  const event = needs.getByRole('group', { name: 'When does it take place?' });
+  await expect(event.getByRole('checkbox')).not.toBeChecked();
+  await expect(event.getByLabel('Starts at')).toHaveValue('10:00');
 
   // The payout details can be changed, and are only in this form
   const payout = needs.getByRole('group', { name: 'Where should we send the money?' });
   await expect(payout.getByText("Only you and Utthan's admins can see this.", { exact: true })).toBeVisible();
-  await expect(needs.getByRole('textbox')).toHaveCount(3);
+  await expect(payout.getByRole('textbox')).toHaveCount(3);
   await expect(button(page, 'Bank account')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Account number')).toHaveValue(BANK.accountNumber);
   await expect(page.getByLabel('Account number')).toHaveAttribute('autocomplete', 'off');
@@ -928,7 +933,8 @@ for (const colorScheme of ['light', 'dark']) {
               .filter((one) => shown(one) && one.getBoundingClientRect().right > window.innerWidth + 0.5)
               .map((one) => one.outerHTML.slice(0, 120)),
             more: main.scrollWidth - main.clientWidth,
-            low: [...main.querySelectorAll('button:not(.tag-remove), input:not([type=file])')]
+            // A checkbox can be pressed on all of its label
+            low: [...main.querySelectorAll('button:not(.tag-remove), input:not([type=file], [type=checkbox]), label:has([type=checkbox])')]
               .filter((one) => shown(one) && !one.ariaHidden && one.getBoundingClientRect().height < (window.innerWidth < 768 ? 44 : 36))
               .map((one) => one.outerHTML.slice(0, 120)),
           };
@@ -952,10 +958,10 @@ for (const colorScheme of ['light', 'dark']) {
     await page.getByLabel('Title').fill('');
     await page.getByLabel('Description').fill('');
     await page.getByLabel('Address').fill('');
-    for (const name of ["Account holder's name", 'Account number', 'IFSC code']) await page.getByLabel(name).fill('');
+    for (const name of ["Account holder's name", 'Account number', 'IFSC code', 'Starts at', 'Ends at']) await page.getByLabel(name).fill('');
     await button(page, 'Remove cover photo').click();
     await save(page);
-    await expect(summary(page).getByRole('link')).toHaveCount(7);
+    await expect(summary(page).getByRole('link')).toHaveCount(9);
     await expectFits('all errors');
 
     page.on('dialog', (question) => question.accept());

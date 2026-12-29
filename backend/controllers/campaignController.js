@@ -2,9 +2,11 @@ const { isDeepStrictEqual } = require('util');
 const Campaign = require('../models/campaignModel');
 const AppError = require('../utils/appError');
 const ApiFeatures = require('../utils/apiFeatures');
+const event = require('../utils/eventTime');
 const filterObject = require('../utils/filterObj');
 const { canSee, findVisible, notFound } = require('../services/campaignAccess');
 const lifecycle = require('../services/campaignLifecycle');
+const notifications = require('../services/notifications');
 const nearby = require('../services/nearbyCampaigns');
 const { checkMove, describeLimit } = require('../services/campaignPlace');
 const { listItems } = require('../services/campaignProgress');
@@ -40,6 +42,7 @@ const LIST_OPTIONS = {
     'amountRaised',
     'participantGoal',
     'participantCount',
+    ...event.FIELDS,
     'items',
     'coverImage',
     'images',
@@ -58,14 +61,26 @@ const REVIEWED_FIELDS = [
   'coverImage',
   'images',
 ];
-const EDITABLE_FIELDS = [...REVIEWED_FIELDS, 'location', 'payoutDetails'];
+const EDITABLE_FIELDS = [
+  ...REVIEWED_FIELDS,
+  'location',
+  'payoutDetails',
+  ...event.FIELDS,
+];
 
-// The goal each campaign type needs. Goals of other types are dropped.
+// The goal each campaign type needs, and what belongs to it. Those of other
+// types are dropped.
 const TYPE_FIELDS = {
   fundraising: ['amountNeeded', 'payoutDetails'],
-  participation: ['participantGoal'],
+  participation: ['participantGoal', ...event.FIELDS],
   'goods-donation': ['items'],
-  [DRIVE]: ['amountNeeded', 'payoutDetails', 'participantGoal', 'items'],
+  [DRIVE]: [
+    'amountNeeded',
+    'payoutDetails',
+    'participantGoal',
+    ...event.FIELDS,
+    'items',
+  ],
 };
 
 // Internal fields that must never be in a response to a creator or visitor
@@ -102,6 +117,26 @@ const createWithFreeSlug = async (fields, attempts = 10) => {
   }
 };
 
+const isMissing = (value) => value == null || value === '';
+
+/**
+ * The dates in a request are text. They have to be read before anything else:
+ * a text is never equal to the date that is saved, so every edit would look
+ * like a change.
+ */
+const readEvent = (fields, saved) => {
+  for (const field of event.FIELDS) {
+    if (!Object.hasOwn(fields, field)) continue;
+    if (!isMissing(fields[field])) {
+      fields[field] = event.readMoment(fields[field]);
+    } else if (saved?.[field]) {
+      throw new AppError("The date of an event can't be removed.", 400);
+    } else {
+      delete fields[field];
+    }
+  }
+};
+
 exports.createCampaign = async (req, res, next) => {
   const type = req.body?.type ?? 'fundraising';
   if (typeof type !== 'string') {
@@ -120,6 +155,9 @@ exports.createCampaign = async (req, res, next) => {
   );
 
   if (data.tags !== undefined) data.tags = readTags(data.tags);
+  // The model drops them when nobody is asked to come
+  if (asksFor({ ...data, type }, 'people')) readEvent(data);
+  else event.FIELDS.forEach((field) => delete data[field]);
 
   // A drive that doesn't collect goods can leave the items out
   if (type === DRIVE && (data.items == null || data.items.length === 0)) {
@@ -340,6 +378,9 @@ exports.updateCampaign = async (req, res, next) => {
   if (!asksFor(campaign, 'money')) {
     delete filteredBody.payoutDetails;
   }
+  // And only those that ask for people have an event
+  const isEvent = asksFor(campaign, 'people');
+  if (!isEvent) event.FIELDS.forEach((field) => delete filteredBody[field]);
   if (Object.keys(filteredBody).length === 0) {
     return next(new AppError('No valid fields provided for update.', 422));
   }
@@ -353,6 +394,7 @@ exports.updateCampaign = async (req, res, next) => {
   if (filteredBody.tags !== undefined) {
     filteredBody.tags = readTags(filteredBody.tags);
   }
+  readEvent(filteredBody, campaign);
 
   // The edit form sends every field, so work out what really changed
   const { payoutDetails } = filteredBody;
@@ -378,7 +420,25 @@ exports.updateCampaign = async (req, res, next) => {
     );
   }
 
+  const hasNewDate = event.FIELDS.some((field) => changed.includes(field));
+  const dateBefore = {
+    eventStart: campaign.eventStart ?? null,
+    eventEnd: campaign.eventEnd ?? null,
+  };
+  // The date can pass before anybody has reviewed it, and then it needs another
+  const isWaitingAlone =
+    ['pending', 'rejected'].includes(status) && campaign.participantCount === 0;
+  if (hasNewDate && event.hasStarted(campaign) && !isWaitingAlone) {
+    return next(
+      new AppError(
+        "The event has started, so its date can't be changed any more.",
+        409,
+      ),
+    );
+  }
+
   const placeBefore = [...campaign.location.coordinates];
+  const addressBefore = campaign.location.address;
   changed.forEach((field) => campaign.set(field, filteredBody[field]));
   const hasNewLocation = changed.includes('location');
   if (hasNewLocation) await checkMove(campaign, placeBefore, isCreator);
@@ -411,11 +471,13 @@ exports.updateCampaign = async (req, res, next) => {
   // Save only if nobody moderated the campaign in the meantime. Otherwise an
   // edit could slip into a campaign that was approved a moment ago. An admin
   // may also have moved it, and then the distance was measured from the old
-  // place.
+  // place. And of two new dates at the same moment, one could have the start and
+  // the other the end.
   campaign.$where = {
     status,
     isDeleted: false,
     ...(hasNewLocation && { originalLocation }),
+    ...(hasNewDate && dateBefore),
   };
   try {
     await campaign.save();
@@ -427,6 +489,19 @@ exports.updateCampaign = async (req, res, next) => {
         409,
       ),
     );
+  }
+
+  const { address, coordinates } = campaign.location;
+  const hasMoved =
+    address.trim() !== addressBefore?.trim() ||
+    coordinates.some((value, i) => value !== placeBefore[i]);
+  // Where it was is no news once it is over
+  if (isEvent && (hasNewDate || (hasMoved && !event.hasEnded(campaign)))) {
+    await notifications.eventChanged(campaign, {
+      hasNewDate,
+      isFirstDate: dateBefore.eventStart === null,
+      hasMoved,
+    });
   }
 
   res.status(200).json({

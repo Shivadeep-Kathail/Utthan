@@ -1,4 +1,4 @@
-import { Answer, NeedAnswers } from '@/components/create/Answer';
+import { Answer, EventAnswer, NeedAnswers } from '@/components/create/Answer';
 import { Button } from '@/components/ui/button';
 import { isUploading } from '@/hooks/usePhotos';
 import { formatLabel } from '@/utils/format';
@@ -68,7 +68,8 @@ function describeUploads(photos) {
  * gets the number of the step to open.
  */
 function CheckAnswers({ answers, cover, images, isBusy, onChange }) {
-  const { story, needs: { needs, payoutDetails, ...goals }, place } = answers;
+  const { story, needs: { needs, payoutDetails, event, ...goals }, place } = answers;
+  const campaign = { type: getTypeOfNeeds(needs), ...goals, ...event };
   const uploads = describeUploads([...cover, ...images]);
 
   return (
@@ -92,7 +93,10 @@ function CheckAnswers({ answers, cover, images, isBusy, onChange }) {
         isBusy={isBusy}
         onChange={() => onChange(1)}
       >
-        <NeedAnswers campaign={{ type: getTypeOfNeeds(needs), ...goals }} />
+        <NeedAnswers campaign={campaign} />
+        <EventAnswer campaign={campaign}>
+          <p className="text-sm text-muted-foreground">You can change this until the event starts.</p>
+        </EventAnswer>
         {payoutDetails && (
           <Answer label={payoutDetails.method === 'upi' ? 'Money goes to UPI ID' : 'Money goes to'}>
             <Payout details={payoutDetails} />

@@ -1096,6 +1096,40 @@ test('the old campaigns stay, dimmed, until another tab is there', async ({ open
   await expect(row(page, 'Waiting')).toHaveCount(0);
 });
 
+for (const [speed, delay] of [['quickly', 0], ['slowly', 500]]) {
+  test(`another tab is opened right after a decision, and loads ${speed}`, async ({ openAs }) => {
+    const { page, server } = await openQueue(openAs, {
+      campaigns: [
+        toCampaign('Waiting', 0), toCampaign('Next in line', 1), toCampaign('Running', 2, { status: 'active' }),
+      ],
+    });
+    await page.route('**/api/admin/campaigns/active?**', async (route) => {
+      await new Promise((resolve) => { setTimeout(resolve, delay); });
+      await route.fallback();
+    });
+    // While the question closes. A click from here could come too late
+    await tab(page, 'Active').evaluate((active) => {
+      new MutationObserver((changes, observer) => {
+        if (!document.querySelector('[data-sonner-toast]')) return;
+        observer.disconnect();
+        active.click();
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await press(page, 'a', 'Waiting');
+    await confirm(page, 'Approve this campaign?', 'Approve');
+
+    // After the decision, the list of the open tab is loaded again
+    const lists = () => server.asked.filter((one) => /pending|active/.test(one));
+    await expect.poll(lists).toEqual(['GET /pending', 'GET /active', 'GET /active']);
+    await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-busy', 'false');
+    await expect(rows(page)).toHaveText([/Waiting/, /Running/]);
+    await expect(tab(page, 'Active')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'Active')).toContainText('2');
+    // And the next one of the old tab wasn't opened any more
+    expect(server.asked).not.toContain('GET /c1');
+  });
+}
+
 // ── When something is wrong ────────────────────────────────────
 
 test('a campaign that somebody else has changed is shown again', async ({ openAs }) => {

@@ -1,5 +1,8 @@
 import { z } from 'zod/v4';
 import { ERROR_CODES } from '@/utils/apiError';
+import {
+  EMPTY_EVENT, findEventProblems, fromEventFields, isSameEvent, toEventFields,
+} from '@/utils/eventTime';
 import { CATEGORY_OPTIONS } from '@/utils/filters';
 import { getTypeOfNeeds, NEEDS } from '@/utils/needs';
 import { getTagsError, withTyped } from '@/utils/tags';
@@ -102,6 +105,22 @@ const payoutDetailsSchema = z
     );
   });
 
+/** The fields of an event. The answer is what is sent: { eventStart, eventEnd }. */
+const eventSchema = z
+  .object({
+    isLonger: z.boolean(),
+    day: z.string(),
+    lastDay: z.string(),
+    from: z.string(),
+    to: z.string(),
+  })
+  .superRefine((fields, ctx) => {
+    Object.entries(findEventProblems(fields)).forEach(([field, message]) => {
+      ctx.addIssue({ code: 'custom', path: [field], message });
+    });
+  })
+  .transform(fromEventFields);
+
 const EMPTY_PAYOUT = {
   method: 'upi',
   upiId: '',
@@ -144,11 +163,11 @@ const itemsSchema = z
 
 /** What isn't asked for is neither checked nor sent, also when it is filled in. */
 export const needsSchema = z.preprocess(
-  ({ needs, amountNeeded, payoutDetails, items, participantGoal }) => ({
+  ({ needs, amountNeeded, payoutDetails, items, participantGoal, event }) => ({
     needs,
     ...(needs.includes('money') && { amountNeeded, payoutDetails }),
     ...(needs.includes('goods') && { items }),
-    ...(needs.includes('people') && { participantGoal }),
+    ...(needs.includes('people') && { participantGoal, event }),
   }),
   z.object({
     needs: z.array(z.enum(NEEDS)).min(1, 'Choose at least one'),
@@ -160,6 +179,7 @@ export const needsSchema = z.preprocess(
     participantGoal: wholeNumber(
       z.coerce.number().min(1, 'You need at least 1 person'),
     ).optional(),
+    event: eventSchema.optional(),
   }),
 );
 
@@ -189,6 +209,7 @@ export const NEW_CAMPAIGN = {
     payoutDetails: EMPTY_PAYOUT,
     items: [EMPTY_ITEM],
     participantGoal: 0,
+    event: EMPTY_EVENT,
   },
   place: {
     location: { type: 'Point', coordinates: [], address: '' },
@@ -204,10 +225,11 @@ const toAddresses = ({ coverImage: [cover], images }) => ({
 });
 
 /** The checked answers of the three steps, as createCampaign sends them. */
-export const toCampaign = ({ story, needs: { needs, ...goals }, place }) => ({
+export const toCampaign = ({ story, needs: { needs, event, ...goals }, place }) => ({
   ...story,
   type: getTypeOfNeeds(needs),
   ...goals,
+  ...event,
   location: place.location,
   ...toAddresses(place),
 });
@@ -225,6 +247,8 @@ const REFUSED = [
   { words: /IFSC/, step: 'needs', field: 'payoutDetails.ifsc' },
   { words: /\bitems?\b/i, step: 'needs', field: 'items.0.name' },
   { words: /participant ?goal/i, step: 'needs', field: 'participantGoal' },
+  { words: /event (must end|can last)/, step: 'needs', field: 'event.to' },
+  { words: /\bevent\b/, step: 'needs', field: 'event.day' },
   { words: /address|coordinates|location/i, step: 'place', field: 'location.address' },
   { words: /cover image/i, step: 'place', field: 'coverImage' },
   { words: /gallery/i, step: 'place', field: 'images' },
@@ -250,19 +274,32 @@ const unknownPayoutSchema = z.preprocess(
 );
 
 /**
+ * The date as it is saved is always fine: it may have passed, and older
+ * campaigns have none. It isn't sent again either, so nothing can be wrong with
+ * it when the event starts while somebody changes the title.
+ */
+const getChangedEventSchema = (saved) =>
+  z.preprocess(
+    (fields) => (isSameEvent(fields, saved) ? undefined : fields),
+    eventSchema.optional(),
+  );
+
+/**
  * What can be changed later: everything but what the campaign asks for.
  *
  *   hasPayout        it raises money, so it has payout details
+ *   event            the fields of its saved date, when that can be changed
  *   isPayoutOnly     nothing else can be changed
  *   isPayoutUnknown  the saved ones couldn't be loaded
  */
-export function getEditSchema({ hasPayout, isPayoutOnly, isPayoutUnknown }) {
+export function getEditSchema({ hasPayout, event, isPayoutOnly, isPayoutUnknown }) {
   if (isPayoutOnly) return z.object({ payoutDetails: payoutDetailsSchema });
   return z.object({
     ...storyFields,
     ...(hasPayout && {
       payoutDetails: isPayoutUnknown ? unknownPayoutSchema : payoutDetailsSchema,
     }),
+    ...(event && { event: getChangedEventSchema(event) }),
     ...placeSchema.shape,
   });
 }
@@ -270,7 +307,7 @@ export function getEditSchema({ hasPayout, isPayoutOnly, isPayoutUnknown }) {
 /** What is in the form at first: the campaign as it is saved. */
 export function toAnswers({
   title = '', description = '', category = '', tags = [], location, coverImage, images = [],
-  payoutDetails,
+  payoutDetails, eventStart, eventEnd,
 }) {
   // Like in usePhotos, but the server has them already
   const toPhoto = (url, index) => ({ id: `saved-${index}`, url, preview: url });
@@ -289,11 +326,13 @@ export function toAnswers({
     payoutDetails: Object.fromEntries(
       Object.entries(EMPTY_PAYOUT).map(([name, empty]) => [name, payoutDetails?.[name] || empty]),
     ),
+    event: toEventFields({ eventStart, eventEnd }),
   };
 }
 
 /** The checked answers, as updateCampaign sends them. */
-export const toChanges = ({ coverImage, images, ...answers }) => ({
+export const toChanges = ({ coverImage, images, event, ...answers }) => ({
   ...answers,
+  ...event,
   ...(coverImage && toAddresses({ coverImage, images })),
 });

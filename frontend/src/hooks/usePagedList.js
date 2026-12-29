@@ -8,8 +8,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  *              that it came from
  *   isLoading
  *   error      why the last request failed, or null
- *   reload     load it again. What is on the screen stays until then
- *   change     (rows) => rows, to show what the server has just confirmed
+ *   reload     load it again. What is on the screen stays until then. When
+ *              another tab, page or filter was chosen meanwhile, it loads that
+ *   change     (rows) => rows, to show what the server has just confirmed. Does
+ *              nothing when the rows of another tab, page or filter are there
  *
  * `load` resolves to { rows, total, totalPages }, and must stay the same
  * function between renders: another one is loaded at once. `onPageChange` is
@@ -21,7 +23,7 @@ export function usePagedList(load, page, onPageChange) {
   const [isLoading, setIsLoading] = useState(true);
   const lastRequest = useRef(0);
 
-  const reload = useCallback(async () => {
+  const request = useCallback(async () => {
     lastRequest.current += 1;
     const number = lastRequest.current;
     // Otherwise it was overtaken by something newer
@@ -43,11 +45,22 @@ export function usePagedList(load, page, onPageChange) {
     if (isLatest()) setIsLoading(false);
   }, [load, page, onPageChange]);
 
-  useEffect(() => { reload(); }, [reload]);
+  // Somebody who has waited for an answer or a dialog still has the functions of
+  // the tab they started in
+  const newest = useRef(request);
+  useEffect(() => {
+    newest.current = request;
+    request();
+  }, [request]);
+  const reload = useCallback(() => newest.current(), []);
 
-  const change = useCallback((update) => {
-    setFound((current) => current && { ...current, rows: update(current.rows) });
-  }, []);
+  const change = (update) => {
+    setFound((current) => (
+      current && current.load === found?.load
+        ? { ...current, rows: update(current.rows) }
+        : current
+    ));
+  };
 
   return { found, error, isLoading, reload, change };
 }

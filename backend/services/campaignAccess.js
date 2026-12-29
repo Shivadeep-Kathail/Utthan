@@ -18,6 +18,23 @@ const canSee = (campaign, user) =>
   Boolean(user && campaign.creator?._id.equals(user._id));
 exports.canSee = canSee;
 
+/**
+ * May people who joined it see when and where it takes place? They may while
+ * a live campaign is reviewed again, but not after it was found wanting: it was
+ * flagged or rejected, and is maybe reviewed again since then, or was deleted.
+ *
+ * Needs a campaign loaded with moderationHistory. Never send that to them.
+ */
+exports.canParticipantSee = ({ isDeleted, status, moderationHistory }) => {
+  if (isDeleted) return false;
+  if (status !== 'pending') return PUBLIC_STATUSES.includes(status);
+  // An admin's edit of a pending campaign is in there too, but moves nothing
+  const move = moderationHistory?.findLast(
+    ({ from, to }) => to === 'pending' && from !== to,
+  );
+  return move?.from === 'active';
+};
+
 const notFound = () => new AppError('No campaign found', 404);
 exports.notFound = notFound;
 

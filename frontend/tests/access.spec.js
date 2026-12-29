@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import {
   createCampaign, donate, DRIVE, expect, fillMoney, fillPledge, fillStory, findDay, findStray,
-  goNext, inDays, moderate, needBox, NOTHING_STRAY, openApproved, openNewcomer, PHOTO, pledgeRice,
-  quantityOf, settle, test,
+  goNext, inDays, makeEvent, moderate, needBox, NOTHING_STRAY, openApproved, openNewcomer, PHOTO,
+  pledgeRice, quantityOf, setEvent, settle, test,
 } from './helpers.js';
 
 // Every page, and what opens on it, for everybody who can see it: checked with
@@ -183,11 +183,19 @@ async function openBusy(openAs) {
 for (const theme of ['light', 'dark']) {
   test(`what a visitor sees, ${theme}`, async ({ openAs }) => {
     test.setTimeout(180_000);
-    const { campaign } = await openApproved(
+    const { campaign, creator, moderator } = await openApproved(
       openAs, 'Teacher', `Chairs for the ${theme} school`, 'community-drive',
       { ...DRIVE, images: ['a', 'b'].map((name) => `https://example.com/${name}.png`) },
     );
     const at = `/campaigns/${campaign.slug}`;
+    const openEvent = async (title, event) => {
+      const made = await createCampaign(creator, `${title} ${theme} school`, 'participation');
+      await moderate(moderator, made, 'approve');
+      await setEvent(creator, made, event);
+      return made;
+    };
+    const running = await openEvent('Lessons at the', makeEvent({ start: -3, days: 40 }));
+    const over = await openEvent('Painting the', makeEvent({ start: -3 }));
     const page = await openAs();
     await page.context().grantPermissions(['geolocation']);
     await page.context().setGeolocation({ longitude: 77.2, latitude: 28.6 });
@@ -211,6 +219,8 @@ for (const theme of ['light', 'dark']) {
         await expect(page.getByText(/km away/).first()).toBeVisible();
       }],
       ['a campaign', at],
+      ['a campaign that has started', `/campaigns/${running.slug}`],
+      ['a campaign whose event is over', `/campaigns/${over.slug}`],
       ['a donation', `${at}?donate=500`, async () => {
         await expect(page.getByLabel('Amount in whole rupees')).toHaveValue('500');
       }],
@@ -322,6 +332,12 @@ for (const theme of ['light', 'dark']) {
         for (const need of ['Money', 'Goods', 'Volunteers']) await needBox(page, need).check();
         await button(page, 'Next').click();
         await expect(page.getByRole('main').getByRole('alert').first()).toBeVisible();
+      }],
+      ['the day of an event', form, async () => {
+        await toNeeds();
+        await needBox(page, 'Volunteers').check();
+        await page.getByLabel('It lasts several days or repeats').check();
+        await findDay(page, inDays(3), 'First day');
       }],
       ['step 3', form, async () => {
         await toPlace();

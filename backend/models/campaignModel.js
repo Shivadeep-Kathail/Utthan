@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { findProblem } = require('../utils/eventTime');
 const { isImageAddress } = require('../utils/images');
 const { ADDRESS, NAME, maxLength } = require('../utils/maxLength');
 const { DRIVE, asksFor, listNeeds } = require('../utils/needs');
@@ -133,6 +134,11 @@ const campaignSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    // When people come to help. Only campaigns that ask for people have it, and
+    // older ones of them don't. See utils/eventTime.js for the rules. Where to
+    // come is location.address
+    eventStart: { type: Date },
+    eventEnd: { type: Date },
     items: {
       type: [
         {
@@ -345,6 +351,22 @@ campaignSchema.pre('validate', function () {
     'type',
     'A community drive asks for at least two of these: money, goods and volunteers.',
   );
+});
+
+// Campaigns without a date were created before there was one. Dates that are
+// saved aren't checked again, because they pass one day
+campaignSchema.pre('validate', function () {
+  if (this.isNew && !asksFor(this, 'people')) {
+    this.eventStart = undefined;
+    this.eventEnd = undefined;
+  }
+  if (!asksFor(this, 'people')) return;
+
+  const isNewDate =
+    this.isModified('eventStart') || this.isModified('eventEnd');
+  if (!this.isNew && !isNewDate) return;
+  const problem = findProblem(this);
+  if (problem) this.invalidate(...problem);
 });
 
 campaignSchema.pre('validate', function () {

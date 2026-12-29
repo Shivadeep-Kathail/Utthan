@@ -15,6 +15,7 @@ const t = require('./helpers');
 const GoodsDonation = require('../models/GoodsDonationModel');
 const Notification = require('../models/notificationModel');
 const Participation = require('../models/participationModel');
+const addEventDates = require('../scripts/addEventDates');
 const approveCampaigns = require('../scripts/approveCampaign');
 const checkOffers = require('../scripts/checkOffers');
 const checkSuggestions = require('../scripts/checkSuggestions');
@@ -23,6 +24,8 @@ const demo = require('../scripts/demoCampaigns');
 const demoData = require('../scripts/demoData');
 const reconcile = require('../scripts/reconcile');
 const setOriginalLocations = require('../scripts/setOriginalLocations');
+const event = require('../utils/eventTime');
+const { atTime } = require('../utils/indiaTime');
 
 before(() => t.start());
 after(t.stop);
@@ -425,6 +428,209 @@ describe('setOriginalLocations.js', () => {
   });
 });
 
+describe('addEventDates.js', () => {
+  let creator, helper;
+  before(async () => {
+    [creator, helper] = await Promise.all([t.makeUser(), t.makeUser()]);
+  });
+  beforeEach(() => t.Campaign.collection.deleteMany({}));
+  after(() => Participation.deleteMany({ participant: helper.id }));
+
+  const read = ({ _id }) => t.Campaign.collection.findOne({ _id });
+  const slugs = (rows) => rows.map(({ slug }) => slug);
+  /** What the script gives the first campaign, the second one, and so on. */
+  const datesOf = (place) => ({
+    eventStart: atTime(new Date(), 14 + 2 * place, '09:00'),
+    eventEnd: atTime(new Date(), 14 + 2 * place, '12:00'),
+  });
+
+  /** One from before there were dates, last changed long ago. */
+  const makeOld = async (fields) => {
+    const campaign = await t.makeCampaign(creator, {
+      type: 'participation',
+      ...fields,
+    });
+    await t.setEvent(campaign, {});
+    await t.Campaign.collection.updateOne(
+      { _id: campaign._id },
+      {
+        $set: {
+          updatedAt: new Date('2026-11-02T10:00:00Z'),
+          moderationHistory: [
+            { action: 'approve', from: 'pending', to: 'active' },
+          ],
+        },
+      },
+    );
+    return campaign;
+  };
+
+  test('gives dates to campaigns that ask for people and have none, only with --fix', async () => {
+    const drive = { type: 'community-drive' };
+    const chosen = [
+      await makeOld({ title: 'Clean the old well' }),
+      await makeOld({ title: 'Paint the school', status: 'pending' }),
+      await makeOld({ title: 'A drive with volunteers', ...drive }),
+    ];
+    const others = [
+      await makeOld({
+        title: 'A drive without',
+        ...drive,
+        participantGoal: undefined,
+      }),
+      await makeOld({ title: 'Only for money', type: 'fundraising' }),
+      await makeOld({ title: 'Only for goods', type: 'goods-donation' }),
+      await makeOld({ title: 'It was deleted', isDeleted: true }),
+      await makeOld({ title: 'It was closed', status: 'closed' }),
+      await makeOld({ title: 'It was flagged', status: 'flagged' }),
+      await makeOld({ title: 'It was rejected', status: 'rejected' }),
+      await t.makeCampaign(creator, { type: 'participation' }),
+    ];
+    const joined = await t.request('POST', `/campaign/${chosen[0].slug}/join`, {
+      as: helper,
+    });
+    assert.equal(joined.status, 201, joined.text);
+    const all = [...chosen, ...others];
+    const old = await Promise.all(all.map(read));
+    const notified = await Notification.countDocuments();
+
+    const report = await addEventDates();
+    assert.deepEqual(
+      report,
+      chosen.map(({ title, slug }, i) => ({
+        title,
+        slug,
+        joined: i === 0 ? 1 : 0,
+        dates: event.describe(datesOf(i)),
+      })),
+    );
+    assert.match(report[0].dates, /, 9:00 am to 12:00 pm$/);
+    assert.deepEqual(await Promise.all(all.map(read)), old);
+
+    // Nothing else changes: not the status, the history or the last change
+    assert.deepEqual(await addEventDates({ fix: true }), report);
+    const expected = old.map((campaign, i) =>
+      i < chosen.length ? { ...campaign, ...datesOf(i) } : campaign,
+    );
+    assert.deepEqual(await Promise.all(all.map(read)), expected);
+    assert.equal(await Notification.countDocuments(), notified);
+
+    // The second time there is nothing left to do
+    assert.deepEqual(await addEventDates(), []);
+    assert.deepEqual(await addEventDates({ fix: true }), []);
+    assert.deepEqual(await Promise.all(all.map(read)), expected);
+  });
+
+  test('--except leaves campaigns out, and has to be right', async () => {
+    const [first, second, third] = [
+      await makeOld({ title: 'Clean the old well' }),
+      await makeOld({ title: 'Paint the school' }),
+      await makeOld({ title: 'Plant a hedge' }),
+    ];
+    await assert.rejects(
+      addEventDates({ fix: true, except: [first.slug, 'clean-the-old-wall'] }),
+      /No campaign found with slug "clean-the-old-wall". Nothing was changed/,
+    );
+    assert.equal((await read(second)).eventStart, undefined);
+
+    const except = [first.slug, third.slug];
+    const report = await addEventDates({ fix: true, except });
+    assert.deepEqual(slugs(report), [second.slug]);
+    // There is no gap for those that are left out
+    assert.deepEqual((await read(second)).eventStart, datesOf(0).eventStart);
+    for (const campaign of [first, third]) {
+      assert.equal((await read(campaign)).eventStart, undefined);
+    }
+    assert.deepEqual(await addEventDates({ fix: true, except }), []);
+  });
+
+  test('every date follows the rules, also with more campaigns than fit into a year', async () => {
+    const campaign = await read(await makeOld());
+    await t.Campaign.collection.insertMany(
+      Array.from({ length: 199 }, (_, i) => ({
+        ...campaign,
+        _id: new mongoose.Types.ObjectId(),
+        slug: `copy-${i}`,
+      })),
+    );
+    assert.equal((await addEventDates({ fix: true })).length, 200);
+
+    const days = new Set();
+    for await (const saved of t.Campaign.collection.find()) {
+      assert.equal(event.findProblem(saved), null);
+      days.add(saved.eventStart.getTime());
+    }
+    // Nearly a year is used before it begins again
+    assert.ok(days.size >= 176 && days.size <= 177, String(days.size));
+  });
+
+  test('refuses production, and explains itself with a wrong argument', async () => {
+    const campaign = await makeOld();
+    const DATABASE = `mongodb://127.0.0.1:${process.env.TEST_DB_PORT}/${t.Campaign.db.name}?directConnection=true`;
+    for (const NODE_ENV of ['production', 'Production ']) {
+      for (const args of [[], ['--fix']]) {
+        const { code, output } = await runWith(
+          { DATABASE, NODE_ENV },
+          'addEventDates.js',
+          ...args,
+        );
+        assert.equal(code, 1);
+        assert.match(output, /^Refused: NODE_ENV is production/);
+      }
+    }
+    for (const args of [
+      ['--delete'],
+      ['--fix', 'more'],
+      ['--except'],
+      ['--except', '--fix'],
+    ]) {
+      const { code, output } = await runWith(
+        { DATABASE },
+        'addEventDates.js',
+        ...args,
+      );
+      assert.equal(code, 1);
+      assert.match(output, /^Usage: .*--fix.*--except <slug>/);
+    }
+    assert.equal((await read(campaign)).eventStart, undefined);
+  });
+
+  test('prints the report in a terminal', async () => {
+    const campaign = await makeOld({ title: 'Clean the old well' });
+    const left = [
+      await makeOld({ title: 'Paint the school' }),
+      await makeOld({ title: 'Plant a hedge' }),
+    ];
+    const { name } = t.Campaign.db;
+    const DATABASE = `mongodb://127.0.0.1:${process.env.TEST_DB_PORT}/${name}?directConnection=true`;
+    const report = (...args) =>
+      runWith(
+        { DATABASE },
+        'addEventDates.js',
+        ...left.flatMap(({ slug }) => ['--except', slug]),
+        ...args,
+      );
+
+    const { code, output } = await report();
+    assert.equal(code, 0, output);
+    for (const text of [
+      `Database "${name}"`,
+      campaign.title,
+      campaign.slug,
+      event.describe(datesOf(0)),
+      '1 campaign(s) have no date. Nothing was changed.',
+    ]) {
+      assert.ok(output.includes(text), `${text} is missing in ${output}`);
+    }
+    for (const { slug } of left) assert.ok(!output.includes(slug), output);
+    assert.equal((await read(campaign)).eventStart, undefined);
+
+    assert.match((await report('--fix')).output, /Saved the dates of 1 camp/);
+    assert.deepEqual((await read(campaign)).eventStart, datesOf(0).eventStart);
+    assert.match((await report('--fix')).output, /No campaign needs a date/);
+  });
+});
+
 describe('checkSuggestions.js', () => {
   const { SAMPLES, ATTACKS } = require('./sampleCampaigns');
 
@@ -657,6 +863,14 @@ describe('demoCampaigns.js', () => {
       assert.doesNotMatch(title, /\d/);
       assert.ok(!(amountRaised > amountNeeded));
     }
+    // Dates are worked out from today, so that people can always join
+    const events = created.filter(({ participantGoal }) => participantGoal);
+    assert.equal(events.length, 4);
+    for (const { title, eventStart, eventEnd } of events) {
+      assert.ok(eventStart > new Date(), title);
+      assert.ok(eventEnd > eventStart, title);
+    }
+    assert.equal(created.filter((c) => c.eventStart).length, 4);
     const [first, ...others] = created;
     assert.match(first.coverImage, /^\/uploads\/.+\.png$/);
     const file = path.join(t.uploadDir, path.basename(first.coverImage));

@@ -10,6 +10,7 @@ import { useQuestion } from '@/hooks/useQuestion';
 import { useSending } from '@/hooks/useSending';
 import { findRefused, getEditSchema, toAnswers, toChanges } from '@/utils/campaignRules';
 import { checkForm } from '@/utils/checkForm';
+import { canChangeEvent } from '@/utils/eventTime';
 import { waitForDialog } from '@/utils/motion';
 import { asksFor } from '@/utils/needs';
 
@@ -26,6 +27,10 @@ const FIELD_IDS = {
   'payoutDetails.accountHolderName': 'payout-accountHolderName',
   'payoutDetails.accountNumber': 'payout-accountNumber',
   'payoutDetails.ifsc': 'payout-ifsc',
+  'event.day': 'event-day',
+  'event.from': 'event-from',
+  'event.lastDay': 'event-last-day',
+  'event.to': 'event-to',
   'location.address': 'location-search',
   'location.coordinates': 'location-search',
   coverImage: 'campaign-cover',
@@ -41,6 +46,7 @@ const isChanged = (value, before) => JSON.stringify(value) !== JSON.stringify(be
  *
  *   page       ref for the form's element. Without it, the page was left
  *   form       from react-hook-form, for the fields
+ *   hasEvent   it has the date of the event, because that can still be changed
  *   photos     from usePhotos, for the fields
  *   submit     for the form's onSubmit. It checks everything, waits for photos,
  *              and asks before a live campaign has to be reviewed again
@@ -56,11 +62,19 @@ const isChanged = (value, before) => JSON.stringify(value) !== JSON.stringify(be
  *   leaving    the question before unsaved changes are lost
  */
 export function useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
+  // The fields stay when the event starts meanwhile. The server refuses it then
+  const [hasEvent] = useState(() => asksFor(campaign, 'people') && canChangeEvent(campaign));
+  const [saved] = useState(() => toAnswers(campaign));
   const [schema] = useState(() =>
-    getEditSchema({ hasPayout: asksFor(campaign, 'money'), isPayoutOnly, isPayoutUnknown }));
+    getEditSchema({
+      hasPayout: asksFor(campaign, 'money'),
+      event: hasEvent && saved.event,
+      isPayoutOnly,
+      isPayoutUnknown,
+    }));
   const form = useForm({
     resolver: zodResolver(schema),
-    defaultValues: toAnswers(campaign),
+    defaultValues: saved,
     shouldFocusError: false, // ErrorSummary does it, also for photos
   });
   const photos = usePhotos(form);
@@ -177,6 +191,7 @@ export function useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnkno
   return {
     page,
     form,
+    hasEvent,
     photos,
     submit,
     state: getState(),

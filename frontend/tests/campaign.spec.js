@@ -1,7 +1,7 @@
 import {
   API, createCampaign, donate, DRIVE, expect, expectOnlyDigits, fillPledge, findDay, findStray,
   inDays, itemRow, moderate, NOTHING_STRAY, openApproved, openCreator, openNewcomer, pledgeRice,
-  quantityOf, submitLogin, test,
+  quantityOf, settle, submitLogin, test,
 } from './helpers.js';
 
 // The campaign page. No campaign may await review for longer than a moment,
@@ -734,6 +734,170 @@ test('on phones, "Ways to help" leads to what is needed', async ({ openAs }) => 
   expect(await height()).toBeGreaterThan(short * 3);
   await button(page, 'Show less').click();
   expect(await height()).toBe(short);
+});
+
+/** Answer with this campaign, but with some of it changed. */
+async function changeAnswer(page, { slug }, getChanges) {
+  await page.route(`${API}/campaign/${slug}`, async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    Object.assign(json.data.campaign, getChanges());
+    await route.fulfill({ response, json });
+  });
+}
+
+test('only a text of more than six lines has "Read all", whatever the size of the text', async ({ openAs }) => {
+  const { campaign } = await openApproved(openAs, 'Writer', 'A roof for the reading room', 'fundraising');
+  const page = await openAs();
+  let description;
+  await changeAnswer(page, campaign, () => ({ description }));
+  const browser = await page.context().newCDPSession(page);
+  const text = page.getByText('Line 1 of the text');
+  /** How many lines can be seen. The letters are taller than a line. */
+  const countLines = () => text.evaluate((box) =>
+    Math.round(box.clientHeight / parseFloat(getComputedStyle(box).lineHeight)));
+
+  // The size that somebody has chosen in the settings of their browser
+  for (const size of [16, 18, 32]) {
+    await browser.send('Page.setFontSizes', { fontSizes: { standard: size, fixed: 13 } });
+    for (const count of [1, 6, 7]) {
+      await test.step(`${count} lines, text of ${size}px`, async () => {
+        description = Array.from({ length: count }, (_, i) => `Line ${i + 1} of the text`).join('\n');
+        await open(page, campaign);
+        await expect(page.locator('html')).toHaveCSS('font-size', `${size}px`);
+        await settle(page);
+        expect(await countLines()).toBe(Math.min(count, 6));
+        await expect(button(page, 'Read all')).toHaveCount(count > 6 ? 1 : 0);
+        if (count <= 6) return;
+        await button(page, 'Read all').click();
+        expect(await countLines()).toBe(count);
+        await button(page, 'Show less').click();
+        expect(await countLines()).toBe(6);
+        await expect(button(page, 'Read all')).toBeVisible();
+      });
+    }
+  }
+  await page.unrouteAll({ behavior: 'wait' });
+});
+
+test('who organises it and since when, in one line that never starts with the dot', async ({ openAs }) => {
+  const { campaign } = await openApproved(openAs, 'Poster', 'New lamps for the lane', 'fundraising');
+  const page = await openAs();
+  await page.clock.setFixedTime(new Date(Date.parse(campaign.createdAt) + 31 * 864e5));
+  let creator;
+  await changeAnswer(page, campaign, () => ({ creator }));
+  const line = page.getByRole('main').locator('header h1 + p');
+
+  // Is the dot between both parts, or cut off to the left of the page's text?
+  const readDot = () => line.evaluate((box) => {
+    const [name, posted] = [...box.firstElementChild.children].map((one) => one.getBoundingClientRect());
+    const dot = box.querySelector('[aria-hidden]').getBoundingClientRect();
+    const start = box.getBoundingClientRect().left;
+    if (posted.top < name.bottom - 1) return dot.left >= name.right - 1 ? 'between' : 'wrong';
+    const isCut = getComputedStyle(box).overflowX === 'clip' && dot.right <= start + 0.5;
+    return isCut && Math.abs(posted.left - start) < 0.5 ? 'gone' : 'wrong';
+  });
+  const NAMES = {
+    Ravi: { 1280: 'between', 360: 'between', 320: 'gone' },
+    'Savitribai Phule Education Society': { 1280: 'between', 360: 'gone', 320: 'gone' },
+    // One word that is longer than the line
+    ['Lamplighter'.repeat(4)]: { 1280: 'between', 360: 'gone', 320: 'gone' },
+  };
+  for (const [name, expected] of Object.entries(NAMES)) {
+    creator = { ...campaign.creator, name };
+    await open(page, campaign);
+    await expect(line).toHaveText(`Organised by ${name} · Posted about 1 month ago`);
+    await expect(line.locator('svg')).toHaveCount(0);
+    for (const [width, place] of Object.entries(expected)) {
+      await page.setViewportSize({ width: Number(width), height: 800 });
+      expect(await readDot(), `${name}, ${width}px`).toBe(place);
+    }
+  }
+
+  // The full date is still there for whoever wants it
+  const time = line.locator('time');
+  await expect(time).toHaveText('about 1 month ago');
+  await expect(time).toHaveAttribute('datetime', campaign.createdAt);
+  await expect(time).toHaveAttribute('title', new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata',
+  }).format(new Date(campaign.createdAt)));
+
+  // The account of the creator was erased
+  creator = null;
+  await open(page, campaign);
+  await expect(line).toHaveText('Posted about 1 month ago');
+  await page.unrouteAll({ behavior: 'wait' });
+});
+
+for (const [who, type, rows] of [
+  ['with volunteers', 'participation', ['When', 'Where to come']], ['without volunteers', 'fundraising', []],
+]) {
+  test(`the spaces in the header of a campaign ${who}`, async ({ openAs }) => {
+    const { campaign } = await openApproved(openAs, 'Spacer', 'Shade for the market', type);
+    const page = await openAs();
+    await open(page, campaign);
+    const header = page.getByRole('main').locator('header');
+    await expect(header.getByRole('term')).toHaveText(rows);
+    await expect(header.getByText('Delhi', { exact: true })).toHaveCount(1);
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      const spaces = await header.locator('h1').evaluate((title) => {
+        const boxes = [title];
+        for (let i = 0; i < 3; i += 1) boxes.push(boxes[i].nextElementSibling);
+        const measure = (all) => all.slice(1).map((one, index) =>
+          Math.round(one.getBoundingClientRect().top - all[index].getBoundingClientRect().bottom));
+        return { parts: measure(boxes), rows: measure([...title.parentElement.querySelectorAll('dl > div')]) };
+      });
+      // Title, who and when, the facts, the description
+      expect(spaces).toEqual({ parts: [8, 24, 24], rows: rows.length > 0 ? [8] : [] });
+    }
+  });
+}
+
+test('nothing in the header moves when the campaign has loaded', async ({ openAs }) => {
+  const { campaign } = await openApproved(openAs, 'Shivadeep Kathail', 'Reed boats', 'participation', {
+    description: 'A description that is long enough. '.repeat(9),
+  });
+  const page = await openAs();
+  await page.clock.setFixedTime(new Date(Date.parse(campaign.createdAt) + 31 * 864e5));
+  let answer;
+  await page.route(`${API}/campaign/${campaign.slug}`, async (route) => {
+    await new Promise((resolve) => { answer = resolve; });
+    await route.continue();
+  });
+  /** The top and the height of each part, from the line above the title to the photo. */
+  const measure = (parts) => parts.evaluateAll((all) => all.map((one) => {
+    const { top, height } = one.getBoundingClientRect();
+    return [Math.round(top + window.scrollY), Math.round(height)];
+  }));
+  const main = page.getByRole('main');
+  for (const width of [1280, 820, 360]) {
+    await test.step(`${width}px`, async () => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(pageOf(campaign));
+      const loading = main.locator('.appears-late').first();
+      await expect(loading.locator('[data-slot=skeleton]').first()).toBeVisible();
+      await settle(page);
+      const before = await measure(loading.locator('> div:first-child > *, > :last-child'));
+      answer();
+      await expect(page.getByRole('heading', { name: 'What this campaign needs' })).toBeVisible();
+      const header = main.locator('header');
+      const after = await measure(header.locator(
+        '> div:first-child > :not(div), > div:first-child > div > p, > :last-child',
+      ));
+      expect(after).toEqual(before);
+    });
+  }
+
+  // The bars have no text that could wrap, but fit on a phone with large text too
+  const browser = await page.context().newCDPSession(page);
+  await browser.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 13 } });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(pageOf(campaign));
+  await expect(main.locator('[data-slot=skeleton]').first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  answer();
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('photos open larger, with keys, buttons and swipes', async ({ openAs }) => {

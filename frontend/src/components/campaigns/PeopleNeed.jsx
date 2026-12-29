@@ -3,8 +3,10 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useGift } from '@/hooks/useGift';
 import { useHeld } from '@/hooks/useHeld';
+import { useLostFocus } from '@/hooks/useLostFocus';
 import { useParticipation } from '@/hooks/useParticipation';
 import { getProgress, isNeedComplete, roundPercentage } from '@/utils/campaigns';
+import { canJoinAt, describeClosed, hasStarted } from '@/utils/eventTime';
 import { toLogin } from '@/utils/login';
 import { getTrackName } from '@/utils/ownGifts';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
@@ -19,8 +21,9 @@ const inPeople = (count) => `${count} ${count === 1 ? 'person' : 'people'}`;
 
 /**
  * The volunteers that a campaign needs. One person joins once, so there is
- * only a button. Who has joined can always leave, also after the campaign has
- * ended.
+ * only a button. How long that is possible depends on the date of the event,
+ * see utils/eventTime.js. Who has joined can always leave, also after the event
+ * or the campaign has ended.
  *
  * Its properties are those of MoneyNeed.
  */
@@ -42,14 +45,18 @@ function PeopleNeed({ campaign: latest, canTakePart, refresh, holdStatus, liveSt
   const goal = campaign.participantGoal ?? 0;
   const left = Math.max(goal - count, 0);
   const isActive = campaign.status === 'active';
+  const isOver = !canJoinAt(campaign);
+  const isOpen = isActive && !isOver;
   const isFull = isNeedComplete(campaign, 'people');
-  const canJoin = canTakePart && !isFull;
+  const canJoin = canTakePart && !isFull && !isOver;
+  const hasButton = hasJoined || canJoin || gift.state !== 'idle';
+  useLostFocus(gift.box, !hasButton);
 
   const handleClick = () => {
     if (!isAuthenticated) navigate('/login', toLogin(campaign, 'join this campaign', location));
     else if (!hasJoined) participation.join();
-    // There is no way back into a campaign that has ended
-    else if (isActive) participation.leave();
+    // Without a way back, it asks first
+    else if (isOpen) participation.leave();
     else setIsAsking(true);
   };
 
@@ -57,17 +64,26 @@ function PeopleNeed({ campaign: latest, canTakePart, refresh, holdStatus, liveSt
     if (isFull && !gift.isFilling) {
       return goal === 1 ? 'The only place is taken' : `All ${goal} places are taken`;
     }
-    if (!isActive) return `${count} of ${goal} places taken`;
+    if (!isOpen) return `${count} of ${goal} places taken`;
     return `${left} ${left === 1 ? 'place' : 'places'} left`;
   };
   const percentage = roundPercentage(getProgress(campaign, 'people').percentage);
-  // After the end, the headline already has the numbers
-  const facts = isActive
+  // Once it is closed, the headline already has the numbers
+  const facts = isOpen
     ? `${count} of ${goal} participants${hasJoined ? ' including you' : ''}, ${percentage}%`
     : `${percentage}%${hasJoined ? ', including you' : ''}`;
 
+  const getNote = () => {
+    // When the server has just refused somebody, it said why
+    if (isOver) return participation.error ? '' : `${describeClosed(campaign)}.`;
+    if (!canTakePart || hasJoined) return '';
+    if (isFull) return 'A place becomes free when someone leaves.';
+    return hasStarted(campaign) ? 'Already started, you can still join.' : '';
+  };
+  const note = getNote();
+
   return (
-    <section ref={gift.box} aria-labelledby={titleId}>
+    <section ref={gift.box} tabIndex={-1} aria-labelledby={titleId} className="rounded-xl">
       <NeedRow
         title="Volunteers"
         titleId={titleId}
@@ -96,7 +112,7 @@ function PeopleNeed({ campaign: latest, canTakePart, refresh, holdStatus, liveSt
           />
         }
       >
-        {(hasJoined || canJoin || gift.state !== 'idle') && (
+        {hasButton && (
           <Button
             variant={isLeaving ? 'outline' : 'default'}
             // Wide enough for both
@@ -110,11 +126,7 @@ function PeopleNeed({ campaign: latest, canTakePart, refresh, holdStatus, liveSt
         )}
       </NeedRow>
 
-      {isActive && isFull && !hasJoined && canTakePart && (
-        <p className="-mt-3 pb-4 text-sm text-muted-foreground">
-          A place becomes free when someone leaves.
-        </p>
-      )}
+      {note && <p className="-mt-3 pb-4 text-sm text-muted-foreground">{note}</p>}
       {(canTakePart || hasJoined) && (
         // Always as high as one line, so nothing moves
         <div className="-mt-3 min-h-[calc(1.4375rem+0.75rem)] pb-3 min-[60rem]:text-right">
@@ -127,7 +139,9 @@ function PeopleNeed({ campaign: latest, canTakePart, refresh, holdStatus, liveSt
         open={isAsking}
         onOpenChange={setIsAsking}
         title="Leave this campaign?"
-        description="It is not active, so you can't join it again."
+        description={isActive
+          ? `${describeClosed(campaign)}. You can't join it again.`
+          : "It is not active, so you can't join it again."}
         subject={{ label: 'Campaign', name: campaign.title }}
         confirmLabel="Leave campaign"
         cancelLabel="Stay"

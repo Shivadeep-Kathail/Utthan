@@ -1,3 +1,4 @@
+import { describeEvent } from '@/utils/eventTime';
 import { formatCurrency, formatLabel, formatNumber } from '@/utils/format';
 import { asksFor } from '@/utils/needs';
 import { describeItem } from '@/utils/units';
@@ -39,4 +40,10 @@ function NeedAnswers({ campaign }) {
   );
 }
 
-export { Answer, NeedAnswers };
+/** When it takes place, when it asks for people. The children say more about it. */
+function EventAnswer({ campaign, children }) {
+  if (!asksFor(campaign, 'people')) return null;
+  return <Answer label="When">{describeEvent(campaign)}{children}</Answer>;
+}
+
+export { Answer, EventAnswer, NeedAnswers };

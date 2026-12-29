@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format, formatDistanceToNow } from 'date-fns';
-import { Calendar, MapPin, User } from 'lucide-react';
+import { CalendarClock, ExternalLink, MapPin } from 'lucide-react';
 import { CAMPAIGN_STATUS } from '@/utils/campaigns';
+import { describeEvent, hasEnded, isElsewhere } from '@/utils/eventTime';
 import { formatLabel } from '@/utils/format';
+import { asksFor } from '@/utils/needs';
 import { cn } from '@/lib/utils';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
@@ -24,12 +26,85 @@ const STATUS_LABELS = {
 const PHOTO =
   'aspect-4/3 w-full rounded-[14px] border border-border [view-transition-name:campaign-photo]';
 
-function Fact({ icon: Icon, children }) {
+/** Who organises it, and how long it has been here. */
+function Origin({ creator, createdAt }) {
+  const posted = createdAt && new Date(createdAt);
+  if (!creator && !posted) return null;
   return (
-    <li className="flex min-w-0 items-start gap-1.5">
-      <Icon className="mt-0.75 size-4 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
-    </li>
+    // The dot is in the margin of the second part. When that part starts a line,
+    // its margin is outside and cut off, so no line starts with the dot
+    <p className="mt-2 overflow-x-clip text-sm text-muted-foreground">
+      <span className="-ml-3 flex flex-wrap">
+        {creator && (
+          <span className="ml-3 min-w-0 [overflow-wrap:anywhere]">
+            Organised by{' '}
+            {/* Lists of campaigns near a place don't have the name */}
+            {creator.name ?? <Skeleton className="inline-block h-3 w-24" />}
+          </span>
+        )}{' '}
+        {posted && (
+          <span className="relative ml-3">
+            {creator && (
+              <span className="absolute right-full w-3 text-center" aria-hidden="true">·</span>
+            )}{' '}
+            Posted{' '}
+            <time dateTime={createdAt} title={format(posted, 'd MMMM yyyy')}>
+              {formatDistanceToNow(posted, { addSuffix: true })}
+            </time>
+          </span>
+        )}
+      </span>
+    </p>
+  );
+}
+
+function EventFact({ icon: Icon, label, children }) {
+  return (
+    <div className="grid gap-x-3 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <dt className="flex items-start gap-1.5 text-sm text-muted-foreground">
+        <Icon className="mt-0.75 size-4 shrink-0" aria-hidden="true" />
+        {label}
+      </dt>
+      <dd className="min-w-0 font-semibold [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  );
+}
+
+/** The place on Google Maps, which also knows the way from where somebody is. */
+function DirectionsLink({ coordinates: [longitude, latitude] }) {
+  return (
+    <a
+      href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="py-3 text-sm font-normal whitespace-nowrap underline underline-offset-4 hover:decoration-2"
+    >
+      Get directions
+      <ExternalLink className="ml-1 inline size-3.5 align-[-0.125em]" aria-hidden="true" />
+      <span className="sr-only">(opens Google Maps in a new tab)</span>
+    </a>
+  );
+}
+
+/** When and where people help. */
+function EventFacts({ campaign }) {
+  const { eventStart, location } = campaign;
+  return (
+    <dl className="mt-6 space-y-2">
+      <EventFact icon={CalendarClock} label="When">
+        {describeEvent(campaign)}
+        {eventStart && isElsewhere() && ' (Indian time)'}
+      </EventFact>
+      {location?.address && (
+        <EventFact icon={MapPin} label="Where to come">
+          <span className="mr-3">{location.address}</span>
+          {/* Nobody has to find the way once it is over */}
+          {location.coordinates?.length === 2 && !hasEnded(campaign) && (
+            <DirectionsLink coordinates={location.coordinates} />
+          )}
+        </EventFact>
+      )}
+    </dl>
   );
 }
 
@@ -44,7 +119,10 @@ function Description({ children }) {
     // The width of the page decides how many lines it has
     const measure = () => {
       const { scrollHeight, clientHeight } = text.current;
-      setIsLong(scrollHeight > clientHeight + 1);
+      const lineHeight = parseFloat(getComputedStyle(text.current).lineHeight);
+      // The letters are a little taller than a line, so with large text a few
+      // pixels are always hidden. More than that is a line
+      setIsLong(scrollHeight - clientHeight > lineHeight / 2);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -53,7 +131,7 @@ function Description({ children }) {
   }, [children, isOpen]);
 
   return (
-    <div className="mt-5">
+    <div className="mt-6">
       <h2 className="sr-only">About this campaign</h2>
       <p
         ref={text}
@@ -82,7 +160,6 @@ function Description({ children }) {
 function CampaignHeader({ campaign }) {
   const { title, type, category, status, creator, location, createdAt, tags } = campaign;
   const TypeIcon = TYPE_ICONS[type];
-  const posted = createdAt && new Date(createdAt);
 
   return (
     <header className="grid items-start gap-x-10 gap-y-6 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
@@ -99,22 +176,15 @@ function CampaignHeader({ campaign }) {
         <h1 className="mt-2 w-fit [view-transition-name:campaign-title] text-3xl font-semibold [overflow-wrap:anywhere] md:text-4xl">
           {title}
         </h1>
-        <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
-          {location?.address && <Fact icon={MapPin}>{location.address}</Fact>}
-          {creator && (
-            <Fact icon={User}>
-              Organised by{' '}
-              {/* Lists of campaigns near a place don't have the name */}
-              {creator.name ?? <Skeleton className="inline-block h-3 w-24" />}
-            </Fact>
-          )}
-          {posted && (
-            <Fact icon={Calendar}>
-              Posted {formatDistanceToNow(posted, { addSuffix: true })},{' '}
-              <time dateTime={createdAt}>{format(posted, 'd MMMM yyyy')}</time>
-            </Fact>
-          )}
-        </ul>
+        <Origin creator={creator} createdAt={createdAt} />
+        {asksFor(campaign, 'people') ? (
+          <EventFacts campaign={campaign} />
+        ) : location?.address && (
+          <p className="mt-6 flex items-start gap-1.5 text-sm text-muted-foreground">
+            <MapPin className="mt-0.75 size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{location.address}</span>
+          </p>
+        )}
         <Description>{campaign.description}</Description>
         {tags?.length > 0 && (
           <ul className="tag-list mt-4" aria-label="Tags">

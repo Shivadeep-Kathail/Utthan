@@ -40,6 +40,10 @@ function CreateCampaignPage() {
   const [cover, images] = useWatch({
     control: forms.place.control, name: ['coverImage', 'images'],
   });
+  const needs = useWatch({ control: forms.needs.control, name: 'needs' });
+  const placeHint = needs.includes('people')
+    ? 'Volunteers will come here, so put the pin on the exact meeting place.'
+    : undefined;
   const sending = useSending();
   const [isWaiting, setIsWaiting] = useState(false); // for photos, before it is sent
   const [error, setError] = useState('');
@@ -114,7 +118,7 @@ function CreateCampaignPage() {
                       goTo(reached === CHECK ? CHECK : index + 1);
                     }}
                   >
-                    <Fields form={forms[key]} photos={photos} />
+                    <Fields form={forms[key]} photos={photos} placeHint={placeHint} />
                     <StepButtons
                       // After "Change" there is one way: back to the last step
                       onBack={index > 0 && reached < CHECK && (() => goTo(index - 1))}

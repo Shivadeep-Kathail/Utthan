@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { Controller, useWatch } from 'react-hook-form';
 import { IndianRupee } from 'lucide-react';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
+import { EventFields } from '@/components/create/EventFields';
 import { ItemFields } from '@/components/create/ItemFields';
 import { PayoutFields } from '@/components/create/PayoutFields';
 import { FieldError } from '@/components/feedback/FieldError';
@@ -24,7 +25,7 @@ const getIcon = (need) => TYPE_ICONS[getTypeOfNeeds([need])];
 const FIELDS = {
   money: ['amountNeeded', 'payoutDetails'],
   goods: ['items'],
-  people: ['participantGoal'],
+  people: ['participantGoal', 'event'],
 };
 
 function describeType(needs) {
@@ -172,6 +173,7 @@ function NeedFields({ form }) {
               )}
             />
           </div>
+          <div className="border-t border-border pt-5"><EventFields form={form} /></div>
         </Part>
       )}
     </div>

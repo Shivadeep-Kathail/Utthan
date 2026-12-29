@@ -2,10 +2,15 @@ const mongoose = require('mongoose');
 const Participation = require('../models/participationModel');
 const Campaign = require('../models/campaignModel');
 const AppError = require('../utils/appError');
-const { canSee, notFound } = require('../services/campaignAccess');
+const {
+  canParticipantSee,
+  canSee,
+  notFound,
+} = require('../services/campaignAccess');
 const live = require('../services/live');
 const notifications = require('../services/notifications');
 const { requireActive } = require('../services/promises');
+const event = require('../utils/eventTime');
 const { DRIVE, asksFor } = require('../utils/needs');
 const withCampaign = require('../utils/withCampaign');
 
@@ -78,7 +83,8 @@ const reachesGoal = async (campaign, session) => {
  * Joining and leaving change the list of participants and the campaign's
  * count in one transaction. If two people take the last place at the same
  * moment, both write to the campaign, so MongoDB retries the second one from
- * the start. It then sees that the campaign is full.
+ * the start. It then sees that the campaign is full. The same happens when the
+ * date of the event changes at that moment.
  */
 exports.joinCampaign = async (req, res, next) => {
   const result = await mongoose.connection.transaction(async (session) => {
@@ -94,6 +100,9 @@ exports.joinCampaign = async (req, res, next) => {
 
     if (await hasJoined(campaign, req.user, session)) {
       throw new AppError('You have already joined this campaign.', 409);
+    }
+    if (!event.canJoinAt(campaign)) {
+      throw new AppError(event.describeClosed(campaign), 400);
     }
     if (
       campaign.participantGoal &&
@@ -196,18 +205,35 @@ exports.checkParticipation = async (req, res) => {
   });
 };
 
+/** When and where to come, unless the campaign is hidden from them. */
+const withEvent = (participation) => {
+  const result = withCampaign(participation);
+  const { campaign } = participation;
+  if (campaign && canParticipantSee(campaign)) {
+    Object.assign(result.campaign, {
+      eventStart: campaign.eventStart,
+      eventEnd: campaign.eventEnd,
+      address: campaign.location?.address,
+    });
+  }
+  return result;
+};
+
 exports.getMyParticipations = async (req, res, next) => {
   const participations = await Participation.find({
     participant: req.user.id,
   })
-    .populate('campaign', withCampaign.FIELDS)
+    .populate(
+      'campaign',
+      `${withCampaign.FIELDS} ${event.FIELDS.join(' ')} location.address +moderationHistory`,
+    )
     .sort('-createdAt');
 
   res.status(200).json({
     status: 'success',
     results: participations.length,
     data: {
-      participations: participations.map(withCampaign),
+      participations: participations.map(withEvent),
     },
   });
 };

@@ -1,7 +1,8 @@
 import { useId } from 'react';
 import { Lock } from 'lucide-react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
-import { NeedAnswers } from '@/components/create/Answer';
+import { EventAnswer, NeedAnswers } from '@/components/create/Answer';
+import { EventFields } from '@/components/create/EventFields';
 import { LeaveQuestion } from '@/components/create/LeaveQuestion';
 import { PayoutFields } from '@/components/create/PayoutFields';
 import { PlaceFields } from '@/components/create/PlaceFields';
@@ -11,6 +12,7 @@ import { ErrorSummary } from '@/components/feedback/FieldError';
 import { Notice } from '@/components/feedback/Notice';
 import { useEditForm } from '@/hooks/useEditForm';
 import { cn } from '@/lib/utils';
+import { hasStarted } from '@/utils/eventTime';
 import { asksFor } from '@/utils/needs';
 
 const SAVED_AT_ONCE = 'Your changes will be saved immediately.';
@@ -43,8 +45,11 @@ function Section({ title, children }) {
   );
 }
 
-/** What the campaign asks for, only to read. */
-function LockedNeeds({ campaign }) {
+/**
+ * What the campaign asks for, only to read. Once its event has started, when
+ * that is belongs to it.
+ */
+function LockedNeeds({ campaign, isEventLocked }) {
   return (
     <div className={CARD}>
       <p className="flex items-start gap-2 text-sm">
@@ -53,6 +58,7 @@ function LockedNeeds({ campaign }) {
       </p>
       <dl className="mt-4 space-y-3 border-t border-border pt-4">
         <NeedAnswers campaign={campaign} />
+        {isEventLocked && <EventAnswer campaign={campaign} />}
       </dl>
     </div>
   );
@@ -88,8 +94,8 @@ function Payout({ form, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
  */
 function EditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
   const {
-    page, form, photos, submit, state, isWaiting, isChanged, canSave, problems, attempt, error,
-    review, leaving,
+    page, form, hasEvent, photos, submit, state, isWaiting, isChanged, canSave, problems, attempt,
+    error, review, leaving,
   } = useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown });
 
   const payout = (
@@ -127,8 +133,18 @@ function EditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
             <Section title="Your story"><StoryFields form={form} /></Section>
             <Section title="What you need">
               <div className="space-y-6">
-                <LockedNeeds campaign={campaign} />
+                <LockedNeeds campaign={campaign} isEventLocked={!hasEvent} />
                 {asksFor(campaign, 'money') && payout}
+                {hasEvent && (
+                  <div className={CARD}>
+                    <EventFields
+                      form={form}
+                      note={hasStarted(campaign)
+                        ? 'This date has passed, so please choose a new one.'
+                        : undefined}
+                    />
+                  </div>
+                )}
               </div>
             </Section>
             <Section title="Place and photos">

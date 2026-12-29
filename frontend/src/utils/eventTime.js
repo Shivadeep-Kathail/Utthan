@@ -1,0 +1,135 @@
+/**
+ * When the event of a campaign takes place, and how long people can join it.
+ * Everything on the website that depends on this asks here. The server has the
+ * same rules, see backend/utils/eventTime.js.
+ *
+ * An event that starts and ends on the same day can be joined until it starts,
+ * and a longer one until it ends. Campaigns that are older than this have no
+ * date, and can always be joined.
+ *
+ * All days and times are those in India, wherever the visitor is.
+ */
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const OFFSET = '+05:30'; // all year, there is no summer time
+const MAX_DAYS = 180;
+
+/** What a date field and a time field need: ['2027-01-09', '09:00'] */
+const toFields = (moment) =>
+  new Date(new Date(moment).getTime() + 5.5 * HOUR).toISOString().slice(0, 16).split('T');
+
+const hasPassed = (moment, now) => moment != null && new Date(moment) <= now;
+
+export const hasStarted = ({ eventStart }, now = new Date()) => hasPassed(eventStart, now);
+export const hasEnded = ({ eventEnd }, now = new Date()) => hasPassed(eventEnd, now);
+
+const isOnOneDay = ({ eventStart, eventEnd }) =>
+  toFields(eventStart)[0] === toFields(eventEnd)[0];
+
+/** Is joining still open, as far as the time of the event is concerned? */
+export const canJoinAt = (campaign, now = new Date()) =>
+  !hasEnded(campaign, now) && !(hasStarted(campaign, now) && isOnOneDay(campaign));
+
+/** Why nobody can join any more. */
+export const describeClosed = (campaign) =>
+  (hasEnded(campaign) ? 'This event has ended' : 'The event has started, so joining is closed');
+
+/**
+ * Can the date be changed? Not once the event has started. Only when it has
+ * passed before the campaign was approved and nobody has joined, it can.
+ */
+export const canChangeEvent = (campaign) =>
+  !hasStarted(campaign) ||
+  (['pending', 'rejected'].includes(campaign.status) && !campaign.participantCount);
+
+const write = (options) => {
+  const { format } = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', ...options });
+  return (moment) => format(new Date(moment));
+};
+const writeDay = write({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const writeTime = write({ hour: 'numeric', minute: '2-digit', hour12: true });
+
+/** Sat, 9 Jan 2027, 9:00 am to 1:00 pm */
+export function describeEvent({ eventStart, eventEnd }) {
+  if (!eventStart || !eventEnd) return 'Date to be announced';
+  const isShort = isOnOneDay({ eventStart, eventEnd });
+  const until = isShort ? writeTime(eventEnd) : `${writeDay(eventEnd)}, ${writeTime(eventEnd)}`;
+  return `${writeDay(eventStart)}, ${writeTime(eventStart)} to ${until}`;
+}
+
+/** Is it another time where this visitor is? Then the page says which one it means. */
+export const isElsewhere = () => new Date().getTimezoneOffset() !== -5.5 * 60;
+
+// ── In a form ──────────────────────────────────────────────────
+
+/** An event as its fields have it. `lastDay` only counts when it `isLonger`. */
+export const EMPTY_EVENT = { isLonger: false, day: '', lastDay: '', from: '', to: '' };
+
+/** The fields of an event that is saved. */
+export function toEventFields({ eventStart, eventEnd }) {
+  if (!eventStart || !eventEnd) return EMPTY_EVENT;
+  const [[day, from], [lastDay, to]] = [toFields(eventStart), toFields(eventEnd)];
+  const isLonger = day !== lastDay;
+  return { isLonger, day, lastDay: isLonger ? lastDay : '', from, to };
+}
+
+/** What the fields say, as it is sent: { eventStart: '2027-01-09T09:00:00+05:30', … } */
+export const fromEventFields = ({ isLonger, day, lastDay, from, to }) => ({
+  eventStart: `${day}T${from}:00${OFFSET}`,
+  eventEnd: `${isLonger ? lastDay : day}T${to}:00${OFFSET}`,
+});
+
+/** Do both say the same? */
+export const isSameEvent = (one, other) =>
+  Object.entries(fromEventFields(one)).every(
+    ([name, moment]) => moment === fromEventFields(other)[name],
+  );
+
+/** 2027-01-09 and 2 → 2027-01-11 */
+const addDays = (day, count) =>
+  new Date(Date.parse(day) + count * DAY).toISOString().slice(0, 10);
+
+function getInOneYear(now) {
+  const inOneYear = new Date(now);
+  inOneYear.setUTCFullYear(inOneYear.getUTCFullYear() + 1);
+  return inOneYear;
+}
+
+/** The days that the calendar for the first and for the last day offers. */
+export function getEventDays(day) {
+  const now = new Date();
+  const first = { min: toFields(now)[0], max: toFields(getInOneYear(now))[0] };
+  const last = day
+    ? { min: addDays(day, 1), max: addDays(day, MAX_DAYS) }
+    : { min: addDays(first.min, 1), max: addDays(first.max, MAX_DAYS) };
+  return { first, last };
+}
+
+/** What is wrong with the fields: { day: 'Please select a date' }. Empty when all is right. */
+export function findEventProblems(fields) {
+  const { isLonger, day, lastDay, from, to } = fields;
+  const missing = {
+    ...(!day && { day: isLonger ? 'Please select the first day' : 'Please select a date' }),
+    ...(isLonger && !lastDay && { lastDay: 'Please select the last day' }),
+    ...(!from && { from: 'Enter a start time' }),
+    ...(!to && { to: 'Enter an end time' }),
+  };
+  if (Object.keys(missing).length > 0) return missing;
+
+  const { eventStart, eventEnd } = fromEventFields(fields);
+  const [start, end, now] = [new Date(eventStart), new Date(eventEnd), new Date()];
+  if (start <= now) {
+    const isToday = day === toFields(now)[0];
+    return { [isToday ? 'from' : 'day']: 'The event must start in the future' };
+  }
+  if (start > getInOneYear(now)) return { day: 'The event can start at most 1 year from now' };
+  if (isLonger && lastDay <= day) return { lastDay: 'The last day must be after the first day' };
+  if (end <= start) {
+    return { to: 'The event must end after it starts. Does it last several days?' };
+  }
+  if (end - start > MAX_DAYS * DAY) {
+    return { lastDay: `The event can last at most ${MAX_DAYS} days` };
+  }
+  return {};
+}

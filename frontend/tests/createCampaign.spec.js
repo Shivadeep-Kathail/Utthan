@@ -1,6 +1,6 @@
 import {
-  API, chooseInAccount, expect, expectOnlyDigits, fillMoney, fillNewCampaign, fillStory,
-  finishSteps, goNext, needBox, openNewcomer, PHOTO, settle, test,
+  API, chooseInAccount, expect, expectOnlyDigits, fillEvent, fillMoney, fillNewCampaign, fillStory,
+  finishSteps, goNext, makeEvent, needBox, openNewcomer, PHOTO, settle, test,
 } from './helpers.js';
 
 // The form for a new campaign. Nothing is saved here: journeys.spec.js counts
@@ -69,6 +69,7 @@ test('every answer to what is needed sends the right type and data', async ({ op
       await itemField(page).nth(1).fill('Blankets');
       await quantityField(page).nth(1).fill('5');
       await peopleField(page).fill('20');
+      await fillEvent(page);
     },
   });
 
@@ -89,7 +90,7 @@ test('every answer to what is needed sends the right type and data', async ({ op
         { name: 'Blankets', needed: 5, unit: 'pieces' },
       ],
     },
-    Volunteers: { participantGoal: 20 },
+    Volunteers: { participantGoal: 20, ...makeEvent() },
   };
 
   // The payout details are always directly after the amount
@@ -178,11 +179,11 @@ test('each step is checked by itself, and the first wrong field gets the focus',
   await expect(errors(page)).toHaveCount(0);
   await button(page, 'Next').click();
   await expect(amountField(page)).toBeFocused();
-  await expect(errors(page)).toHaveCount(5);
+  await expect(errors(page)).toHaveCount(8);
   // The errors go with their part
   await needBox(page, 'Money').uncheck();
   await needBox(page, 'Money').check();
-  await expect(errors(page)).toHaveCount(3);
+  await expect(errors(page)).toHaveCount(6);
   await amountField(page).fill('0');
   await page.getByLabel('UPI ID').fill('creator@testbank');
   await itemField(page).fill('Rice');
@@ -192,6 +193,7 @@ test('each step is checked by itself, and the first wrong field gets the focus',
   await itemField(page).nth(1).fill('rice');
   await quantityField(page).nth(1).fill('5');
   await page.getByRole('button', { name: 'Increase Number of people' }).click();
+  await fillEvent(page);
   await button(page, 'Next').click();
   await expect(errors(page)).toHaveText(['Amount needed must be at least 1', 'This item is already listed']);
   await amountField(page).fill('10');
@@ -678,7 +680,7 @@ for (const colorScheme of ['light', 'dark']) {
     await button(page, 'Bank account').click();
     await button(page, 'Add another item').click();
     await button(page, 'Next').click();
-    await expect(errors(page)).toHaveCount(9);
+    await expect(errors(page)).toHaveCount(12);
     await expectFits();
     await button(page, 'Remove item 2').click();
     await needBox(page, 'Volunteers').uncheck();

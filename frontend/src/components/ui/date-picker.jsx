@@ -17,8 +17,7 @@ const Calendar = lazy(() =>
  * - value:    2027-01-02, or ''. In the time zone of the visitor, like the
  *             value of a date field
  * - onChange: gets the new one
- * - min, max: the first and last day that can be chosen, from
- *             getCollectionDays()
+ * - min, max: the first and last day that can be chosen
  * - labelId:  the id of the element that names the field
  * - errorId:  the id of its <FieldError>, while something is wrong
  */
@@ -38,8 +37,10 @@ function DatePicker({
         disabled={disabled}
         aria-labelledby={`${labelId} ${id}`}
         aria-describedby={errorId}
+        // A button can't have aria-invalid
+        data-invalid={errorId ? "" : undefined}
         className={cn(
-          "flex min-h-11.5 w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border-[1.5px] border-input bg-card px-3 py-1.5 text-left text-base transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60",
+          "flex min-h-11.5 w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border-[1.5px] border-input bg-card px-3 py-1.5 text-left text-base transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 max-[12rem]:px-2",
           !selected && "text-muted-foreground",
           errorId && "border-destructive",
           className

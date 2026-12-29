@@ -35,3 +35,13 @@ exports.startOfMonth = (moment) => {
   const [year, month] = readDate(moment);
   return midnight(year, month, 1);
 };
+
+/** So many days after this moment, at a time such as '09:30' in India. */
+exports.atTime = (moment, days, time) => {
+  const [year, month, day] = readDate(moment);
+  const [hours, minutes] = time.split(':').map(Number);
+  return new Date(
+    midnight(year, month, day + days).getTime() +
+      (hours * 60 + minutes) * 60 * 1000,
+  );
+};

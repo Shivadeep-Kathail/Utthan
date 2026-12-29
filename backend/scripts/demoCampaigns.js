@@ -27,6 +27,7 @@ const goodsPledges = require('../services/goodsPledges');
 const payments = require('../services/payments');
 const formatRupees = require('../utils/formatRupees');
 const { findExtension } = require('../utils/images');
+const { atTime, startOfWeek } = require('../utils/indiaTime');
 const { asksFor } = require('../utils/needs');
 const {
   CAMPAIGNS,
@@ -249,6 +250,16 @@ const join = (campaign, user) => {
   return joinCampaign({ params: { slug: campaign.slug }, user }, res);
 };
 
+/** Always in the future, on whatever day this is run. */
+const readEvent = ({ inWeeks, day, from, to, weeks = 0 }) => {
+  const monday = startOfWeek(new Date());
+  const days = inWeeks * 7 + day;
+  return {
+    eventStart: atTime(monday, days, from),
+    eventEnd: atTime(monday, days + weeks * 7, to),
+  };
+};
+
 const createCampaign = async (demo, creator, moderator, givers, photo) => {
   const campaign = new Campaign({
     title: demo.title,
@@ -258,6 +269,7 @@ const createCampaign = async (demo, creator, moderator, givers, photo) => {
     tags: demo.tags,
     amountNeeded: demo.amountNeeded,
     participantGoal: demo.participantGoal,
+    ...(demo.event && readEvent(demo.event)),
     items: demo.items,
     location: { coordinates: demo.coordinates, address: demo.city },
     payoutDetails: asksFor(demo, 'money') ? PAYOUT : undefined,

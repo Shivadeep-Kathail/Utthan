@@ -16,6 +16,7 @@ import { CampaignPledges } from '@/components/campaigns/CampaignPledges';
 import { PageError } from '@/components/feedback/PageError';
 import { JumpButton } from '@/components/layout/JumpButton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 /** Starts afresh for every campaign, so nothing of the last one stays. */
 function CampaignDetailPage() {
@@ -128,17 +129,55 @@ function Page({ children }) {
 
 // The shapes of both parts of the page, while a campaign is loading
 
+/** As high as a line of text of the size in `className`. */
+function SkeletonLine({ className, width }) {
+  return (
+    <div className={cn('flex h-[1lh] items-center', className)}>
+      <Skeleton className={cn('h-[1em]', width)} />
+    </div>
+  );
+}
+
+/** "When" or "Where to come". On phones the answer is below it. */
+function SkeletonFact({ children }) {
+  return (
+    <div className="grid gap-x-3 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+      <SkeletonLine className="text-sm" width="w-24" />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Has the measurements of CampaignHeader, so nothing moves when that is there.
+ * Nobody knows yet how long the texts are and what is needed. So this is like a
+ * campaign that needs volunteers, with a text of about 300 letters.
+ */
 function HeaderSkeleton() {
   return (
     <div
-      className="appears-late grid gap-x-10 gap-y-6 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
+      className="appears-late grid items-start gap-x-10 gap-y-6 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
       aria-hidden="true"
     >
-      <div>
-        <Skeleton className="h-5 w-56" />
-        <Skeleton className="mt-3 h-10 w-4/5" />
-        <Skeleton className="mt-4 h-5 w-3/5" />
-        <Skeleton className="mt-6 h-32 w-full" />
+      <div className="min-w-0">
+        {/* As high as the tag with the status */}
+        <SkeletonLine className="h-6 text-sm" width="w-56" />
+        <SkeletonLine className="mt-2 text-3xl md:text-4xl" width="w-4/5" />
+        <div className="mt-2 text-sm">
+          <SkeletonLine width="w-3/5" />
+          {/* On phones, "Posted" has a line of its own */}
+          <SkeletonLine className="min-[27.5rem]:hidden" width="w-1/2" />
+        </div>
+        <div className="mt-6 space-y-2">
+          <SkeletonFact>
+            <SkeletonLine width="w-4/5" />
+            {/* The date and the time are too long for one line next to the photo */}
+            <SkeletonLine className="max-md:hidden min-[57rem]:hidden" width="w-1/2" />
+          </SkeletonFact>
+          <SkeletonFact><SkeletonLine width="w-1/2" /></SkeletonFact>
+        </div>
+        {/* On phones, it is longer than six lines and has "Read all" below it */}
+        <Skeleton className="mt-6 h-[6lh] w-full max-md:mb-12 lg:h-[4lh]" />
       </div>
       <Skeleton className="aspect-4/3 w-full rounded-[14px]" />
     </div>
@@ -150,7 +189,7 @@ function NeedsSkeleton() {
     <div className="mt-10 min-h-[40vh]" role="status">
       <span className="sr-only">Loading campaign…</span>
       <div className="appears-late border-t border-border pt-8" aria-hidden="true">
-        <Skeleton className="h-8 w-72" />
+        <Skeleton className="h-8 w-72 max-w-full" />
         <Skeleton className="mt-6 h-20 w-full" />
         <Skeleton className="mt-6 h-20 w-full" />
       </div>

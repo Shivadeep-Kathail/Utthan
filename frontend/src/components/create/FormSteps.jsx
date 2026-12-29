@@ -106,7 +106,8 @@ function FormStep({ index, count, name, view, children }) {
 
   useEffect(() => {
     if (!isOpen || !view.focus) return;
-    const wrong = view.focus === 'error' && box.current.querySelector('[aria-invalid="true"]');
+    const wrong =
+      view.focus === 'error' && box.current.querySelector('[aria-invalid="true"], [data-invalid]');
     if (wrong) {
       wrong.scrollIntoView({ block: 'center' });
       wrong.focus({ preventScroll: true });

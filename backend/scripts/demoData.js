@@ -52,6 +52,8 @@ exports.PEOPLE = [
  * `donations` are amounts in rupees, each from another person.
  * `collected` and `promised` are pledges, each from another person.
  * `joined` is how many people join.
+ * `event` is when they come: `day` is 0 for Monday to 6 for Sunday, `inWeeks`
+ * from this one, and it goes on for `weeks` when it is more than one day.
  */
 exports.CAMPAIGNS = [
   // Just started
@@ -83,6 +85,7 @@ exports.CAMPAIGNS = [
     organiser: 'Farhan Mistriwal',
     daysAgo: 3,
     participantGoal: 18,
+    event: { inWeeks: 1, day: 5, from: '09:00', to: '11:00', weeks: 12 },
     joined: 3,
   },
   {
@@ -103,6 +106,7 @@ exports.CAMPAIGNS = [
       { name: 'Tool kits', needed: 6, unit: 'sets' },
     ],
     participantGoal: 12,
+    event: { inWeeks: 2, day: 5, from: '10:00', to: '16:00' },
     collected: [{ 'Inner tubes': 6 }],
     promised: [{ 'Tool kits': 1 }],
     joined: 2,
@@ -172,6 +176,7 @@ exports.CAMPAIGNS = [
       { name: 'Bookshelves', needed: 4, unit: 'pieces' },
     ],
     participantGoal: 15,
+    event: { inWeeks: 3, day: 0, from: '15:00', to: '18:00', weeks: 10 },
     donations: [5000, 2500, 10000, 1000, 7500, 4000],
     collected: [{ 'Story books': 40 }, { 'Story books': 25, Bookshelves: 2 }],
     promised: [{ 'Story books': 20 }],
@@ -210,6 +215,7 @@ exports.CAMPAIGNS = [
     organiser: 'Devika Thakoria',
     daysAgo: 12,
     participantGoal: 25,
+    event: { inWeeks: 1, day: 6, from: '06:30', to: '09:30' },
     joined: 23,
   },
   {

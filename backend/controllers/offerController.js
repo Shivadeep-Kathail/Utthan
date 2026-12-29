@@ -3,6 +3,7 @@ const gemini = require('../services/gemini');
 const nearby = require('../services/nearbyCampaigns');
 const offers = require('../services/offers');
 const AppError = require('../utils/appError');
+const event = require('../utils/eventTime');
 const { NAME } = require('../utils/maxLength');
 const { asksFor, whereAsksFor } = require('../utils/needs');
 const { UNITS } = require('../utils/units');
@@ -25,6 +26,7 @@ const CARD_FIELDS = [
   'amountRaised',
   'participantGoal',
   'participantCount',
+  ...event.FIELDS,
   'items',
 ];
 
@@ -123,8 +125,10 @@ const readItems = (value = []) => {
 
 const isOpen = {
   money: ({ amountRaised, amountNeeded }) => amountRaised < amountNeeded,
-  people: ({ participantCount, participantGoal }) =>
-    !participantGoal || participantCount < participantGoal,
+  people: (campaign) =>
+    event.canJoinAt(campaign) &&
+    (!campaign.participantGoal ||
+      campaign.participantCount < campaign.participantGoal),
 };
 
 /** Can this campaign use the 'money' or 'people' that is offered? */

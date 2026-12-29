@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAdminCampaigns } from '@/api/admin.api';
 import { usePagedList } from '@/hooks/usePagedList';
 import { waitForDialog } from '@/utils/motion';
@@ -67,6 +67,9 @@ export function useReviewQueue({ status, page, onPageChange, opensFirst, onSettl
     };
   };
 
+  const newestLoad = useRef(load);
+  useEffect(() => { newestLoad.current = load; }, [load]);
+
   const [leavingId, setLeavingId] = useState(null);
   const settle = async (decided, { leaves }) => {
     if (leaves) setLeavingId(decided._id);
@@ -75,11 +78,9 @@ export function useReviewQueue({ status, page, onPageChange, opensFirst, onSettl
     const others = rows.filter(({ _id }) => _id !== decided._id);
     const index = leaves ? Math.max(Math.min(place, others.length - 1), 0) : place;
     const next = leaves ? others[index] ?? null : decided;
-    setOpened((current) => (
-      current.source === source
-        ? { ...current, campaign: next, index, visit: current.visit + 1 }
-        : current // another tab was opened meanwhile
-    ));
+    // Not when another tab or page was chosen, even if its campaigns aren't there
+    // yet
+    if (newestLoad.current === source) show(next, index);
     if (leaves) list.change((all) => all.filter(({ _id }) => _id !== decided._id));
     list.reload();
     onSettled();
