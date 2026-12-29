@@ -47,6 +47,7 @@ export default defineConfig({
       env: {
         VITE_API_BASE_URL: `${API}/api`,
         VITE_RAZORPAY_KEY_ID: 'test-key',
+        VITE_SUPPORT_EMAIL: 'support@utthan.example',
       },
     },
   ],
