@@ -131,6 +131,15 @@ export const listParts = (campaign) =>
     };
   });
 
+const isPartOpen = ({ isComplete, isOver }) => !isComplete && !isOver;
+
+/**
+ * Does it still need something that somebody can give? Not when it is complete,
+ * or only needs people for an event that nobody can join any more. One that
+ * also needs money or goods is open until it has them.
+ */
+export const isStillOpen = (campaign) => listParts(campaign).some(isPartOpen);
+
 const DESCRIPTIONS = {
   money: ({ given, goal }) => [formatCurrency(given), `of ${formatCurrency(goal)} raised`],
   goods: ({ given, goal, item }) => [given, `of ${withItem(goal, item.unit, item.name)} received`],
@@ -155,7 +164,7 @@ export function pickNeed(campaign, kept) {
   const parts = listParts(campaign);
   // Sorting keeps the order of equal ones
   const open = parts
-    .filter(({ isComplete, isOver }) => !isComplete && !isOver)
+    .filter(isPartOpen)
     .sort((a, b) => toPercentage(a.given, a.goal) - toPercentage(b.given, b.goal));
   const shown = open.find(({ key }) => key === kept) ?? open[0] ?? parts[0];
   const others = open
@@ -168,12 +177,12 @@ const getFurthest = (campaign) =>
   Math.max(...listNeeds(campaign).map((need) => getProgress(campaign, need).percentage));
 
 /**
- * The campaign that is furthest along and still needs something, or null
- * without any. Of equal ones, the first.
+ * The campaign that is furthest along and still open. Only when none is open it
+ * is simply the one furthest along, and null for an empty list. Of equal ones,
+ * the first.
  */
 export function pickFurthest(campaigns) {
-  const open = campaigns.filter((campaign) =>
-    listNeeds(campaign).some((need) => !isNeedComplete(campaign, need)));
+  const open = campaigns.filter(isStillOpen);
   return (open.length > 0 ? open : campaigns).reduce(
     (best, campaign) =>
       (best === null || getFurthest(campaign) > getFurthest(best) ? campaign : best),
@@ -182,14 +191,13 @@ export function pickFurthest(campaigns) {
 }
 
 /**
- * Of a list with the newest first, the newest campaign that isn't complete and
+ * Of a list with the newest first, the newest campaign that is still open and
  * has some progress: something has arrived for one of its needs. Without any
- * progress it is the newest that isn't complete. Only when all are complete it
- * is simply the newest, and null for an empty list.
+ * progress it is the newest that is open. Only when none is open it is simply
+ * the newest, and null for an empty list.
  */
 export function pickUnderway(campaigns) {
-  const open = campaigns.filter((campaign) =>
-    listParts(campaign).some(({ isComplete }) => !isComplete));
+  const open = campaigns.filter(isStillOpen);
   const hasProgress = (campaign) => listParts(campaign).some(({ given }) => given > 0);
   return open.find(hasProgress) ?? open[0] ?? campaigns[0] ?? null;
 }

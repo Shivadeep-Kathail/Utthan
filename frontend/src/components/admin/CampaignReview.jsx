@@ -16,8 +16,10 @@ import { useCampaignReview } from '@/hooks/useCampaignReview';
 import { useQuestion } from '@/hooks/useQuestion';
 import { useShortcuts } from '@/hooks/useShortcuts';
 import { cn } from '@/lib/utils';
+import { canChangeEvent, canJoinAt, describeClosed, hasEnded } from '@/utils/eventTime';
 import { isFocusLost } from '@/utils/focus';
 import { formatLabel } from '@/utils/format';
+import { asksFor } from '@/utils/needs';
 
 /** The key that does the same. Not where there is probably no keyboard or no room. */
 function Key({ children }) {
@@ -59,6 +61,24 @@ function Hindrance({ campaign, user }) {
     <Notice title="This is your own campaign">
       Another moderator or admin has to{' '}
       {campaign.status === 'pending' ? 'approve' : 'reinstate'} it.
+    </Notice>
+  );
+}
+
+/**
+ * The date has passed, so nobody can join any more. A warning where somebody
+ * decides whether it goes live. A closed campaign has nothing to join anyway.
+ */
+function PassedDate({ campaign }) {
+  if (campaign.isDeleted || campaign.status === 'closed') return null;
+  if (!asksFor(campaign, 'people') || canJoinAt(campaign)) return null;
+  return (
+    <Notice
+      look={['pending', 'flagged'].includes(campaign.status) ? 'warning' : 'neutral'}
+      title={describeClosed(campaign)}
+    >
+      {hasEnded(campaign) && 'Nobody can join it any more. '}
+      {canChangeEvent(campaign) && 'Its creator can still choose another date.'}
     </Notice>
   );
 }
@@ -241,6 +261,7 @@ function CampaignReview({
               </Notice>
             )}
             <Hindrance campaign={campaign} user={user} />
+            <PassedDate campaign={campaign} />
           </div>
         )}
         {review.error && <ListError title="This campaign couldn't be loaded" source={review} />}

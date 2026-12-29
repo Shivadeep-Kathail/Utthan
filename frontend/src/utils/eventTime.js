@@ -49,6 +49,11 @@ const write = (options) => {
 };
 const writeDay = write({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const writeTime = write({ hour: 'numeric', minute: '2-digit', hour12: true });
+const writeDate = write({ day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Is it another time where this visitor is? Then the page says which one it means. */
+export const isElsewhere = () => new Date().getTimezoneOffset() !== -5.5 * 60;
+const nameZone = () => (isElsewhere() ? ' (Indian time)' : '');
 
 /** Sat, 9 Jan 2027, 9:00 am to 1:00 pm */
 export function describeEvent({ eventStart, eventEnd }) {
@@ -58,8 +63,25 @@ export function describeEvent({ eventStart, eventEnd }) {
   return `${writeDay(eventStart)}, ${writeTime(eventStart)} to ${until}`;
 }
 
-/** Is it another time where this visitor is? Then the page says which one it means. */
-export const isElsewhere = () => new Date().getTimezoneOffset() !== -5.5 * 60;
+/** The same for visitors, who may be anywhere: Sat, 9 Jan 2027, 9:00 am to 1:00 pm (Indian time) */
+export const describeEventHere = (campaign) =>
+  describeEvent(campaign) + (campaign.eventStart ? nameZone() : '');
+
+/**
+ * The same on a card, where there is less room: Sat, 9 Jan 2027, 9:00 am, or
+ * 9 Jan to 8 Mar 2027. After the end it only says that.
+ */
+export function describeOnCard(campaign) {
+  const { eventStart, eventEnd } = campaign;
+  if (!eventStart || !eventEnd) return describeEvent(campaign);
+  if (hasEnded(campaign)) return describeClosed(campaign);
+  if (isOnOneDay(campaign)) {
+    return `${writeDay(eventStart)}, ${writeTime(eventStart)}${nameZone()}`;
+  }
+  const [first, last] = [writeDate(eventStart), writeDate(eventEnd)];
+  const [year, lastYear] = [first, last].map((date) => date.slice(-5)); // ' 2027'
+  return `${year === lastYear ? first.slice(0, -5) : first} to ${last}`;
+}
 
 // ── In a form ──────────────────────────────────────────────────
 

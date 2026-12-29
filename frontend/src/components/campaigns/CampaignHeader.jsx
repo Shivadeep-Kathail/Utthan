@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { format, formatDistanceToNow } from 'date-fns';
 import { CalendarClock, ExternalLink, MapPin } from 'lucide-react';
 import { CAMPAIGN_STATUS } from '@/utils/campaigns';
-import { describeEvent, hasEnded, isElsewhere } from '@/utils/eventTime';
+import { describeEventHere, hasEnded } from '@/utils/eventTime';
 import { formatLabel } from '@/utils/format';
 import { asksFor } from '@/utils/needs';
 import { cn } from '@/lib/utils';
@@ -88,12 +88,11 @@ function DirectionsLink({ coordinates: [longitude, latitude] }) {
 
 /** When and where people help. */
 function EventFacts({ campaign }) {
-  const { eventStart, location } = campaign;
+  const { location } = campaign;
   return (
     <dl className="mt-6 space-y-2">
       <EventFact icon={CalendarClock} label="When">
-        {describeEvent(campaign)}
-        {eventStart && isElsewhere() && ' (Indian time)'}
+        {describeEventHere(campaign)}
       </EventFact>
       {location?.address && (
         <EventFact icon={MapPin} label="Where to come">

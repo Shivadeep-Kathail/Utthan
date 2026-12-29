@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Users } from 'lucide-react';
+import { CalendarClock, MapPin, Users } from 'lucide-react';
 import { getMyParticipations, leaveCampaign } from '@/api/campaigns.api';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { CampaignLink } from '@/components/dashboard/CampaignLink';
@@ -12,12 +12,22 @@ import { StatusTag } from '@/components/ui/status-tag';
 import { useList } from '@/hooks/useList';
 import { useQuestion } from '@/hooks/useQuestion';
 import { CAMPAIGN_STATUS } from '@/utils/campaigns';
+import { canJoinAt, describeClosed, describeEventHere, hasEnded } from '@/utils/eventTime';
 import { focusNextTo } from '@/utils/focus';
 import { formatDate } from '@/utils/format';
 import { waitForDialog } from '@/utils/motion';
 
 const loadParticipations = async () => (await getMyParticipations()).data?.participations ?? [];
 const toRowId = ({ _id }) => `participation-${_id}`;
+
+/** Whether there is a way back, for somebody who wants to leave. */
+function describeReturn(campaign) {
+  if (campaign.status !== 'active') {
+    return "It is not active, so you can't join it again at the moment.";
+  }
+  if (!canJoinAt(campaign)) return `${describeClosed(campaign)}. You can't join it again.`;
+  return 'You can join it again while it has free places.';
+}
 
 /** The campaigns somebody joined, with a way out of each. */
 function ParticipationTab() {
@@ -90,11 +100,7 @@ function ParticipationTab() {
         open={question.isOpen}
         onOpenChange={(open) => { if (!open) question.close(); }}
         title="Leave this campaign?"
-        description={
-          campaign?.status === 'active'
-            ? 'You can join it again while it has free places.'
-            : "It is not active, so you can't join it again at the moment."
-        }
+        description={campaign && describeReturn(campaign)}
         subject={{ label: 'Campaign', name: campaign?.title }}
         confirmLabel="Leave campaign"
         cancelLabel="Stay"
@@ -106,6 +112,22 @@ function ParticipationTab() {
   );
 }
 
+function Fact({ icon: Icon, label, children }) {
+  return (
+    <div className="flex items-start gap-1.5">
+      <dt className="shrink-0">
+        <Icon className="h-[1lh] w-4 text-muted-foreground" aria-hidden="true" />
+        <span className="sr-only">{label}</span>
+      </dt>
+      <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * One campaign, with when and where to come. The server leaves both out while
+ * the campaign is hidden, and the address is always there otherwise.
+ */
 function Participation({ participation, onLeave }) {
   const { campaign, createdAt } = participation;
   const status = campaign && (CAMPAIGN_STATUS[campaign.status] ?? CAMPAIGN_STATUS.pending);
@@ -124,6 +146,15 @@ function Participation({ participation, onLeave }) {
         <h3 className="min-w-0"><CampaignLink campaign={campaign} /></h3>
         {status && <StatusTag tone={status.tone}>{status.label}</StatusTag>}
       </div>
+      {campaign?.address && (
+        <dl className="mt-1.5 mb-1 space-y-0.5 text-sm">
+          <Fact icon={CalendarClock} label="When">
+            {describeEventHere(campaign)}
+            {hasEnded(campaign) && '. This event has ended.'}
+          </Fact>
+          <Fact icon={MapPin} label="Where to come">{campaign.address}</Fact>
+        </dl>
+      )}
       <p className="mt-0.5 text-xs text-muted-foreground">Joined {formatDate(createdAt)}</p>
     </Row>
   );

@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { Link, useViewTransitionState } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
+import { CardDate } from '@/components/campaigns/CardDate';
 import { CardNeed } from '@/components/campaigns/CardNeed';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
 import { StatusTag } from '@/components/ui/status-tag';
@@ -121,6 +122,7 @@ const CampaignCard = memo(function CampaignCard({
               {title}
             </Link>
           </h3>
+          <CardDate campaign={campaign} className="mt-1" />
           {isRow && location?.address && (
             <p className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
               <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

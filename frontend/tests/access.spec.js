@@ -367,6 +367,10 @@ for (const theme of ['light', 'dark']) {
   for (const role of ['moderator', 'admin']) {
     test(`what a ${role} sees, ${theme}`, async ({ openAs }) => {
       test.setTimeout(180_000);
+      const { creator, campaign } = await openApproved(
+        openAs, 'Late', `Kites for the ${role}, ${theme}`, 'participation',
+      );
+      await setEvent(creator, campaign, makeEvent({ start: -3 }));
       const page = await openAs(role);
       // Shows the active campaigns as if they were waiting for review.
       // journeys.spec.js counts those that really are
@@ -377,8 +381,8 @@ for (const theme of ['light', 'dark']) {
         const body = (await response.text()).replaceAll('"status":"active"', '"status":"pending"');
         await route.fulfill({ response, body });
       });
-      const review = async (isWide) => {
-        const first = page.getByRole('list', { name: 'Campaigns' }).getByRole('button', { name: /^Review/ }).first();
+      const review = async (isWide, name = /^Review/) => {
+        const first = page.getByRole('list', { name: 'Campaigns' }).getByRole('button', { name }).first();
         await expect(first).toBeVisible();
         await first.click();
         const box = isWide ? page.getByRole('region', { name: /^Review of/ }) : page.getByRole('dialog');
@@ -390,6 +394,10 @@ for (const theme of ['light', 'dark']) {
       await checkAll(page, theme, [
         ['the queue', '/admin/campaigns'],
         ['a review', '/admin/campaigns', async (isWide) => { await review(isWide); }],
+        ['a review with a date that has passed', '/admin/campaigns', async (isWide) => {
+          const box = await review(isWide, `Review ${campaign.title}`);
+          await expect(box.getByText('This event has ended')).toBeVisible();
+        }],
         ['a rejection', '/admin/campaigns', async (isWide) => {
           await button(await review(isWide), 'Reject').click();
           await expect(page.getByRole('dialog', { name: /^Reject/ })).toBeVisible();

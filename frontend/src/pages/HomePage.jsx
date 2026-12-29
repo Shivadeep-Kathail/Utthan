@@ -11,8 +11,8 @@ import { pickFurthest } from '@/utils/campaigns';
  * choose a way to help. No campaign is on it twice.
  */
 function HomePage() {
-  const { campaigns, error, retry, leaveOut } = useNewestCampaigns();
-  const first = useMemo(() => pickFurthest(campaigns ?? []), [campaigns]);
+  const { campaigns, choices, error, retry, leaveOut } = useNewestCampaigns();
+  const first = useMemo(() => pickFurthest(choices ?? []), [choices]);
 
   return (
     <div className="space-y-12 pb-10 md:space-y-16">
@@ -20,7 +20,8 @@ function HomePage() {
       <StatsBar />
       <WaysToHelp />
       <NewestCampaigns
-        campaigns={campaigns?.filter((campaign) => campaign !== first)}
+        // The one at the top may be an older one, then there are four others
+        campaigns={campaigns?.filter(({ _id }) => _id !== first._id).slice(0, 3)}
         isEmpty={campaigns?.length === 0}
         error={error}
         onRetry={retry}

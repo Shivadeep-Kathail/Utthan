@@ -598,6 +598,8 @@ test('a review has everything there is to check', async ({ openAs }) => {
   await expect(part('Needs').getByRole('listitem')).toHaveText([
     '₹250 of ₹1,000 raised', `4 of 10 kg of ${LONG} received`, '0 of 5 Blankets received', '3 of 20 joined',
   ]);
+  // Older than event dates
+  await expect(part('When')).toHaveText('WhenDate to be announced');
   await expect(part('Place')).toContainText(LONG);
   await expect(part('Creator')).toContainText('Account deactivated');
   await expect(part('Payout details')).toContainText('UPI IDasha@testbank');
@@ -619,7 +621,7 @@ test('a review has everything there is to check', async ({ openAs }) => {
       lines: getComputedStyle(one).borderWidth,
     };
   }));
-  expect(sections).toHaveLength(8);
+  expect(sections).toHaveLength(9);
   for (const [i, { top, isAbove, lines }] of sections.entries()) {
     expect(isAbove).toBe(true);
     expect(lines).toBe('0px');

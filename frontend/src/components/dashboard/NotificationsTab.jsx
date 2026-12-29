@@ -3,8 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 import {
-  Bell, CheckCheck, CircleCheck, CircleX, Eye, Flag, Lock, Package, PackageCheck,
-  PackageOpen, PackageX, Trash2, Trophy, UserPlus,
+  Bell, CalendarClock, CheckCheck, CircleCheck, CircleX, Eye, Flag, Lock, Package,
+  PackageCheck, PackageOpen, PackageX, Trash2, Trophy, UserPlus,
 } from 'lucide-react';
 import {
   clearNotifications, deleteNotification, getNotifications, markAllAsRead, markAsRead,
@@ -37,6 +37,7 @@ const ICONS = {
   'pledge-released': PackageOpen,
   'participant-joined': UserPlus,
   'joined-campaign-closed': Lock,
+  'joined-campaign-changed': CalendarClock,
 };
 
 // The API only accepts a limited number of requests

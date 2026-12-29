@@ -1,7 +1,7 @@
 import {
   API, chooseInMenu, createCampaign, DRIVE, expect, fillEvent, fillMoney, fillNewCampaign, fillStory,
-  findDay, goNext, inDays, itemRow, makeEvent, needBox, openApproved, openCampaign, openCreator,
-  openNewcomer, sendCampaign, setEvent, test,
+  findDay, goNext, inDays, itemRow, makeEvent, moderate, needBox, openApproved, openCampaign,
+  openCreator, openNewcomer, openReview, sendCampaign, setEvent, test,
 } from './helpers.js';
 
 // When a campaign that asks for people takes place. Its campaigns await review.
@@ -613,4 +613,290 @@ test('a campaign that needs nobody has no date', async ({ openAs }) => {
   await creator.goto(`${pageOf(campaign)}/edit`);
   await expect(creator.getByLabel('Title')).toBeVisible();
   await expect(eventFields(creator)).toHaveCount(0);
+});
+
+// ── In lists ───────────────────────────────────────────────────
+
+/**
+ * On a page that is open: answer every request for a list of campaigns with what `getAnswer` returns
+ * for its limit: { campaigns, total }, or null when the server fails. Returns
+ * the limits that were asked for.
+ */
+async function answerLists(page, getAnswer) {
+  const asked = [];
+  await page.route('**/api/campaign?*', (route) => {
+    const limit = Number(new URL(route.request().url()).searchParams.get('limit'));
+    asked.push(limit);
+    const answer = getAnswer(limit);
+    if (!answer) return route.abort();
+    const { campaigns, total = campaigns.length } = answer;
+    return route.fulfill({
+      headers: {
+        'Access-Control-Allow-Origin': new URL(page.url()).origin,
+        'Access-Control-Allow-Credentials': 'true',
+      },
+      json: { status: 'success', results: campaigns.length, total, totalPages: 1, data: { campaigns } },
+    });
+  });
+  return asked;
+}
+
+/** A campaign that only exists in such an answer. */
+const makeUp = (title, fields) => ({
+  _id: title, slug: title.toLowerCase().replaceAll(' ', '-'), title, type: 'participation',
+  category: 'social', status: 'active', tags: [], images: [], participantGoal: 10,
+  participantCount: 0, location: { type: 'Point', coordinates: [79.1, 21.1], address: 'Nagpur' },
+  ...fields,
+});
+const cardOf = (page, name) => page.getByRole('article')
+  .filter({ has: page.getByRole('heading', { level: 3, name, exact: true }) });
+const at = (start, end) => ({ eventStart: `2027-${start}:00+05:30`, eventEnd: `2027-${end}:00+05:30` });
+
+test('a card says when it takes place, also on a small phone', async ({ openAs }) => {
+  const onlyMoney = { type: 'fundraising', participantGoal: undefined, amountNeeded: 1000, amountRaised: 0 };
+  const drive = { type: 'community-drive', amountNeeded: 1000, amountRaised: 0 };
+  const oneDay = at('01-17T09:00', '01-17T12:00');
+  const over = 'This event has ended';
+  const unknown = 'Date to be announced';
+  // The title, the campaign, and its line. It is 12 January 2027, noon in India
+  const CASES = [
+    ['On one day', oneDay, 'Sun, 17 Jan 2027, 9:00 am'],
+    ['On this day', at('01-12T09:00', '01-12T18:00'), 'Tue, 12 Jan 2027, 9:00 am'],
+    ['Several days', at('02-20T10:00', '05-08T13:00'), '20 Feb to 8 May 2027'],
+    ['Several days that have begun', at('01-10T10:00', '03-28T13:00'), '10 Jan to 28 Mar 2027'],
+    ['Into the next year', { ...at('12-28T10:00', '12-29T13:00'), eventEnd: '2028-01-03T13:00:00+05:30' },
+      '28 Dec 2027 to 3 Jan 2028'],
+    ['Over', at('01-11T09:00', '01-11T18:00'), over],
+    ['Over for a minute', at('01-12T09:00', '01-12T11:59'), over],
+    ['Over after days', at('01-02T10:00', '01-12T11:59'), over],
+    ['Without a date', {}, unknown],
+    ['Closed before it takes place', { status: 'closed', ...oneDay }, 'Sun, 17 Jan 2027, 9:00 am'],
+    ['Closed without a date', { status: 'closed' }, unknown],
+    ['Only money', onlyMoney, null],
+    ['A drive for everything', { ...drive, ...oneDay }, 'Sun, 17 Jan 2027, 9:00 am'],
+    ['A drive for money', { ...onlyMoney, ...drive }, null],
+  ];
+  const campaigns = CASES.map(([title, fields]) => makeUp(title, fields));
+  const page = await openAs();
+  await page.clock.setFixedTime(new Date('2027-01-12T12:00:00+05:30'));
+  await page.goto('/login');
+  await answerLists(page, () => ({ campaigns }));
+  await page.route('**/api/campaign/nearby?*', (route) => route.fulfill({
+    headers: {
+      'Access-Control-Allow-Origin': new URL(page.url()).origin,
+      'Access-Control-Allow-Credentials': 'true',
+    },
+    json: {
+      status: 'success', results: campaigns.length, total: campaigns.length,
+      data: { campaigns: campaigns.map((campaign) => ({ ...campaign, distance: 2 })) },
+    },
+  }));
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ longitude: 79.0882, latitude: 21.1458 });
+
+  /** Every card has its line, all of it can be read, and nothing is wider than the page. */
+  const check = async (place) => {
+    for (const [title, , line] of CASES) {
+      const icon = cardOf(page, title).locator('svg.lucide-calendar-clock');
+      await expect(icon, `${title}, ${place}`).toHaveCount(line ? 1 : 0);
+      if (!line) continue;
+      const text = icon.locator('..');
+      await expect(text, `${title}, ${place}`).toHaveText(line);
+      expect(await text.evaluate((one) => {
+        const [inner, card] = [one, one.closest('article')].map((box) => box.getBoundingClientRect());
+        return one.scrollWidth <= one.clientWidth && one.scrollHeight <= one.clientHeight + 3
+          && inner.left > card.left && inner.right < card.right && inner.bottom < card.bottom;
+      }), `${title} fits, ${place}`).toBe(true);
+    }
+    expect(await page.evaluate(() =>
+      document.documentElement.scrollWidth <= document.documentElement.clientWidth), place).toBe(true);
+  };
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/campaigns');
+    await check(`${width}px`);
+    await button(page, 'Near me').click();
+    await expect(cardOf(page, 'On one day').getByText('2 km away')).toBeVisible();
+    await check(`${width}px, near me`);
+    // Next to a map, a card is narrow and has the address on a line of its own
+    if (width === 1280) {
+      await expect(cardOf(page, 'On one day').locator('p:has(> svg)'))
+        .toHaveText(['Sun, 17 Jan 2027, 9:00 am', 'Nagpur']);
+    }
+  }
+
+  // Somewhere else it says which time that is
+  const abroad = await openAs(undefined, { timezoneId: 'America/New_York' });
+  await abroad.clock.setFixedTime(new Date('2027-01-12T12:00:00+05:30'));
+  await abroad.goto('/login');
+  await answerLists(abroad, () => ({ campaigns }));
+  await abroad.goto('/campaigns');
+  await expect(cardOf(abroad, 'On one day')).toContainText('Sun, 17 Jan 2027, 9:00 am (Indian time)');
+});
+
+test('the home page and the login page show an open campaign, with one more request at most', async ({ openAs }) => {
+  const over = (title, participantCount) =>
+    makeUp(title, { ...makeEvent({ start: -3 }), participantCount });
+  const open = (title, participantCount) => makeUp(title, { ...makeEvent(), participantCount });
+  const NEWEST = [over('Over one', 1), over('Over two', 9), over('Over three', 5), over('Over four', 0)];
+  const money = (amountRaised) => ({ type: 'community-drive', amountNeeded: 1000, amountRaised });
+
+  // What the newest are, what the others are, and what is at the top of the
+  // home page (the furthest along) and next to the login (the newest underway)
+  const CASES = [
+    { name: 'an open one is among them', newest: [NEWEST[1], open('Open', 1), NEWEST[2], NEWEST[3]],
+      total: 90, home: 'Open', login: 'Open', requests: [4] },
+    { name: 'one is over but needs money', newest: [...NEWEST.slice(0, 3), { ...NEWEST[3], ...money(0) }],
+      total: 90, home: 'Over four', login: 'Over four', requests: [4] },
+    { name: 'only others are open', newest: NEWEST, total: 90,
+      others: [over('Over five', 9), open('Old and empty', 0), open('Older', 2), open('Oldest', 4)],
+      home: 'Oldest', login: 'Older', requests: [4, 50] },
+    { name: 'none is open', newest: NEWEST, total: 90, others: [over('Over five', 10)],
+      home: 'Over two', login: 'Over one', requests: [4, 50] },
+    { name: 'there are no others', newest: NEWEST, total: 4,
+      home: 'Over two', login: 'Over one', requests: [4] },
+    { name: 'the others can\'t be loaded', newest: NEWEST, total: 90, others: null,
+      home: 'Over two', login: 'Over one', requests: [4, 50] },
+  ];
+  const page = await openAs();
+  await page.goto('/campaigns');
+  for (const { name, newest, others, total, home, login, requests } of CASES) {
+    await test.step(name, async () => {
+      const asked = await answerLists(page, (limit) => {
+        if (limit === 4) return { campaigns: newest, total };
+        return others && { campaigns: [...newest, ...others], total };
+      });
+      await page.goto('/');
+      const top = page.getByRole('region', { name: /Someone nearby/ }).getByRole('article');
+      await expect(top.getByRole('heading', { level: 3 })).toHaveText(home);
+      // Below it are the newest, and none is there twice
+      const below = page.getByRole('region', { name: 'Newest campaigns' }).getByRole('article');
+      await expect(below.getByRole('heading', { level: 3 })).toHaveText(
+        newest.map(({ title }) => title).filter((title) => title !== home).slice(0, 3),
+      );
+      expect(asked).toEqual(requests);
+
+      asked.length = 0;
+      await page.goto('/login');
+      await expect(page.getByRole('complementary')).toContainText(login);
+      expect(asked).toEqual(requests);
+      // The home page has the same answer, and asks for nothing
+      await page.getByRole('banner').getByRole('link', { name: 'Utthan' }).click();
+      await expect(top.getByRole('heading', { level: 3 })).toHaveText(home);
+      expect(asked).toEqual(requests);
+      await page.unrouteAll({ behavior: 'wait' });
+    });
+  }
+});
+
+test('next to the login, the campaign has its date', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/campaigns');
+  await answerLists(page, () => ({ campaigns: [makeUp('Soon', makeEvent())] }));
+  await page.goto('/login');
+  await expect(page.getByRole('complementary').getByText(`${writeDay(inDays(7))}, 10:00 am`)).toBeVisible();
+});
+
+// ── For who has joined, and for moderators ─────────────────────
+
+test('the participation tab says when and where to come, until the campaign is hidden', async ({ openAs }) => {
+  const title = 'Mend the nets by the shore';
+  const { creator, campaign, moderator } = await openApproved(openAs, 'Fisher', title, 'participation');
+  const helper = await openNewcomer(openAs, 'Net mender');
+  await join(helper, campaign);
+  const row = helper.getByRole('tabpanel').getByRole('listitem').filter({ hasText: title });
+  const openTab = async () => {
+    await helper.goto('/dashboard?tab=participation');
+    await expect(row).toBeVisible();
+  };
+  const question = helper.getByRole('dialog', { name: 'Leave this campaign?' });
+  const expectReturn = async (text) => {
+    await row.getByRole('button', { name: /^Leave campaign/ }).click();
+    await expect(question).toContainText(text);
+    await button(question, 'Stay').click();
+    await expect(question).toHaveCount(0);
+  };
+
+  await openTab();
+  await expect(row.getByRole('term')).toHaveText(['When', 'Where to come']);
+  await expect(row.getByRole('definition')).toHaveText(
+    [`${writeDay(inDays(7))}, 10:00 am to 1:00 pm`, 'Delhi']);
+  await expectReturn('You can join it again while it has free places.');
+
+  // The creator chooses another day. The message leads to the new one
+  await creator.request.patch(`${API}/campaign/${campaign.slug}`, { data: makeEvent({ start: 9 }) });
+  await helper.goto('/dashboard?tab=notifications');
+  const message = helper.getByRole('listitem').filter({ hasText: 'A campaign you joined has changed' });
+  await expect(message.locator('svg.lucide-calendar-clock')).toHaveCount(1);
+  await message.getByRole('link').click();
+  await expect(helper).toHaveURL('/dashboard?tab=participation');
+  await expect(row.getByRole('definition').first()).toHaveText(`${writeDay(inDays(9))}, 10:00 am to 1:00 pm`);
+
+  await setEvent(creator, campaign, {});
+  await openTab();
+  await expect(row.getByRole('definition')).toHaveText(['Date to be announced', 'Delhi']);
+
+  await setEvent(creator, campaign, makeEvent({ start: -3 }));
+  await openTab();
+  await expect(row.getByRole('definition').first()).toHaveText(
+    `${writeDay(inDays(-3))}, 10:00 am to 1:00 pm. This event has ended.`);
+  await expectReturn("This event has ended. You can't join it again.");
+
+  // A new title sends it back to review, and everything is still there
+  await setEvent(creator, campaign, makeEvent());
+  await creator.request.patch(`${API}/campaign/${campaign.slug}`, { data: { title: `${title}!` } });
+  await openTab();
+  await expect(row).toContainText('Pending');
+  await expect(row.getByRole('definition')).toHaveCount(2);
+
+  // Not while it is hidden
+  await moderate(moderator, campaign, 'approve');
+  await moderate(moderator, campaign, 'flag', { reason: 'Somebody has reported this campaign.' });
+  await openTab();
+  await expect(row).toContainText('Flagged');
+  await expect(row.getByRole('definition')).toHaveCount(0);
+  await expect(row).not.toContainText('Delhi');
+});
+
+test('a moderator sees the date, and a notice when it has passed', async ({ openAs }) => {
+  const title = 'Dig the pond before summer';
+  const { page: creator, campaign } = await openCreator(openAs, 'Digger', title);
+  const moderator = await openAs('moderator');
+  const open = async (status = 'pending') => {
+    await moderator.goto(`/admin/campaigns?status=${status}`);
+    const review = await openReview(moderator, title);
+    await expect(review.getByRole('heading', { name: 'When', exact: true })).toBeVisible();
+    return review;
+  };
+  const when = (review) => review.locator('section')
+    .filter({ has: moderator.getByRole('heading', { name: 'When', exact: true }) }).locator('p');
+
+  let review = await open();
+  await expect(when(review)).toHaveText(`${writeDay(inDays(7))}, 10:00 am to 1:00 pm`);
+  await expect(review.getByText(/joining is closed|has ended|join it any more/)).toHaveCount(0);
+
+  await setEvent(creator, campaign, makeEvent({ start: -3 }));
+  review = await open();
+  const warning = review.getByRole('alert').filter({ hasText: 'This event has ended' });
+  await expect(warning).toContainText('Nobody can join it any more. Its creator can still choose another date.');
+  // It is only a notice
+  await expect(review.getByRole('button', { name: 'Approve' })).toBeEnabled();
+
+  // A longer one that is running can still be joined
+  await setEvent(creator, campaign, makeEvent({ start: -3, days: 9 }));
+  review = await open();
+  await expect(review.getByText(/joining is closed|has ended|join it any more/)).toHaveCount(0);
+
+  // Once it is live, an event that is over is nothing to worry about
+  await moderate(moderator, campaign, 'approve');
+  await setEvent(creator, campaign, makeEvent({ start: -3 }));
+  review = await open('active');
+  await expect(review.getByRole('alert')).toHaveCount(0);
+  const note = review.getByRole('status').filter({ hasText: 'This event has ended' });
+  await expect(note).toContainText('Nobody can join it any more.');
+  await expect(note).not.toContainText('another date');
+
+  await moderate(moderator, campaign, 'close');
+  review = await open('closed');
+  await expect(review.getByText(/has ended|join it any more/)).toHaveCount(0);
 });

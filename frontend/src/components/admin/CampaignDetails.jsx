@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatusTag } from '@/components/ui/status-tag';
 import { useList } from '@/hooks/useList';
 import { describePart, listParts } from '@/utils/campaigns';
+import { describeEventHere } from '@/utils/eventTime';
 import { formatDateTime } from '@/utils/format';
 import { asksFor } from '@/utils/needs';
 
@@ -163,6 +164,9 @@ function CampaignDetails({ campaign, isAdmin }) {
         )}
       </Part>
       <Part name="Needs"><Needs campaign={campaign} /></Part>
+      {asksFor(campaign, 'people') && (
+        <Part name="When"><p>{describeEventHere(campaign)}</p></Part>
+      )}
       {location?.address && (
         <Part name="Place">
           <p>{location.address}</p>

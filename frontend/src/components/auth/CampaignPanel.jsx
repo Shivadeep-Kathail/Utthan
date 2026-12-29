@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getCampaignBySlug } from '@/api/campaigns.api';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
+import { CardDate } from '@/components/campaigns/CardDate';
 import { CardNeed } from '@/components/campaigns/CardNeed';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
 import { useNewestCampaigns } from '@/hooks/useNewestCampaigns';
@@ -47,20 +48,21 @@ function Panel({ campaign }) {
         <p className="line-clamp-1 text-sm [overflow-wrap:anywhere] text-muted-foreground">
           {location?.address}
         </p>
-        <p className="mt-0.5 mb-3 line-clamp-2 text-2xl font-semibold [overflow-wrap:anywhere]">
+        <p className="mt-0.5 line-clamp-2 text-2xl font-semibold [overflow-wrap:anywhere]">
           {title}
         </p>
-        <CardNeed campaign={campaign} />
+        <CardDate campaign={campaign} className="mt-1 text-sm" />
+        <div className="mt-3"><CardNeed campaign={campaign} /></div>
       </div>
     </aside>
   );
 }
 
-/** One of the newest campaigns that are open. The home page shares the answer. */
+/** One of the newest campaigns. The home page shares the answer. */
 function NewestCampaign() {
-  const { campaigns, error } = useNewestCampaigns();
-  if (!campaigns) return <Panel campaign={error ? null : undefined} />;
-  return <Panel campaign={pickUnderway(campaigns)} />;
+  const { choices, error } = useNewestCampaigns();
+  if (!choices) return <Panel campaign={error ? null : undefined} />;
+  return <Panel campaign={pickUnderway(choices)} />;
 }
 
 function OneCampaign({ slug }) {
