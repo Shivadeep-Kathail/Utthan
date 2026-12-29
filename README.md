@@ -180,8 +180,8 @@ Utthan/
 │   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation, Notification,
 │   │                          # AiUse
 │   ├── routes/
-│   ├── scripts/               # approve campaigns, test signatures, reconcile totals, repair older
-│   │                          # data, set original places, delete unused images, check the AI
+│   ├── scripts/               # approve campaigns, reconcile totals, repair older data, set original
+│   │                          # places, delete unused images, check the AI
 │   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
 │   │                          # nearby campaigns, notifications, campaign progress, live updates,
 │   │                          # Gemini, suggestions, offers, daily AI limit, login with Google
@@ -407,7 +407,6 @@ npm run lint
 
 ### Testing payments locally
 
-- **Signed requests without the Razorpay dashboard:** `scripts/generateSignature.js` and `scripts/generateWebhookSignature.js` produce valid HMAC signatures for `verify-payment` and the webhook. Edit the order and payment IDs inside the scripts first.
 - **Real webhooks:** expose the backend with a tunnel (for example `ngrok http 8080`), add `https://<tunnel>/api/webhooks/razorpay` in the Razorpay dashboard, subscribe to `payment.captured` and `payment.failed`, and copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET`.
 
 ### Scripts for your own data
@@ -423,8 +422,6 @@ Run these in `backend/`. They use the database in `config.env`.
 `node scripts/checkSuggestions.js` asks Gemini about 20 made-up campaigns and counts how many categories are right. It needs your `GEMINI_API_KEY`, but no database. Run it after changing the model or the instructions.
 
 `node scripts/checkOffers.js` does the same for "What can you give?": 30 sentences in Hindi, English and a mix, and three that try to give the AI orders.
-
-`node scripts/testVerification.js` checks how campaigns get their addresses (slugs). It is the same as `npm test -- slugs`, so it uses a temporary database and never yours.
 
 ## Project status
 

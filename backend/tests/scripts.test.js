@@ -44,8 +44,6 @@ const runWith = ({ typed = '', ...settings }, name, ...args) =>
       GEMINI_API_KEY: '',
       ...settings,
     };
-    // Otherwise a script that runs tests would report to this one
-    delete env.NODE_TEST_CONTEXT;
     const script = spawn(
       process.execPath,
       [path.join(__dirname, '../scripts', name), ...args],
@@ -714,10 +712,4 @@ describe('demoCampaigns.js', () => {
     assert.equal(code, 1);
     assert.match(output, /Usage: .*--remove/);
   });
-});
-
-test('testVerification.js checks the addresses on a temporary database', async () => {
-  const { code, output } = await run('testVerification.js');
-  assert.equal(code, 0, output);
-  assert.match(output, /a normal title becomes a readable address/);
 });
