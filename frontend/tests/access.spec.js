@@ -162,7 +162,12 @@ async function openBusy(openAs) {
   const page = await openNewcomer(openAs, 'Asha Rao');
   const { campaign: theirs, creator: other, moderator } = await openApproved(
     openAs, 'Farmer', 'Seeds for the valley', 'community-drive',
-    { ...DRIVE, images: ['a', 'b'].map((name) => `https://example.com/${name}.png`) },
+    {
+      ...DRIVE,
+      contactPhone: '9876543210',
+      contactEmail: 'the.friends.of.the.valley@farmers-of-the-valley.example',
+      images: ['a', 'b'].map((name) => `https://example.com/${name}.png`),
+    },
   );
   const make = async (title, type, action, fields) => {
     const campaign = await createCampaign(page, title, type, fields);
@@ -185,7 +190,11 @@ for (const theme of ['light', 'dark']) {
     test.setTimeout(180_000);
     const { campaign, creator, moderator } = await openApproved(
       openAs, 'Teacher', `Chairs for the ${theme} school`, 'community-drive',
-      { ...DRIVE, images: ['a', 'b'].map((name) => `https://example.com/${name}.png`) },
+      {
+        ...DRIVE,
+        contactPhone: '9876543210',
+        images: ['a', 'b'].map((name) => `https://example.com/${name}.png`),
+      },
     );
     const at = `/campaigns/${campaign.slug}`;
     const openEvent = async (title, event) => {
@@ -285,6 +294,10 @@ for (const theme of ['light', 'dark']) {
       ['my participation', '/dashboard?tab=participation'],
       ['notifications', '/dashboard?tab=notifications'],
       ['a campaign with my gifts', at],
+      ['contact details', at, async () => {
+        await button(page, 'Contact the organiser').click();
+        await expect(page.getByRole('region', { name: /^Contact/ })).toBeFocused();
+      }],
       ['a pledge', at, async () => { await fillPledge(page, { Rice: 2 }); }],
       ['the day of a pledge', at, async () => {
         await quantityOf(page, 'Rice').fill('2');
@@ -323,6 +336,10 @@ for (const theme of ['light', 'dark']) {
 
     await checkAll(page, theme, [
       ['step 1', form],
+      ['the details of the profile', form, async () => {
+        await button(page, 'Use my profile details').click();
+        await expect(page.getByRole('main').getByText('Your profile has no phone number.')).toBeVisible();
+      }],
       ['errors in step 1', form, async () => {
         await button(page, 'Next').click();
         await expect(page.getByRole('main').getByRole('alert').first()).toBeVisible();

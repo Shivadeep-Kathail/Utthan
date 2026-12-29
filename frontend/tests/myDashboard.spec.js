@@ -349,7 +349,7 @@ test('a campaign has one main action, and the rest in a menu', async ({ openAs }
   await expect(panel(page, rejected.title)).toBeHidden();
   await expect(more(rejected.title)).toBeFocused();
   await more(flagged.title).click();
-  await expect(items).toHaveText(['View campaign page', 'Delete campaign']);
+  await expect(items).toHaveText(['View campaign page', 'Edit campaign', 'Delete campaign']);
   await page.keyboard.press('Escape');
   await expect(items).toHaveCount(0);
 

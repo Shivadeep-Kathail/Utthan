@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { isEmail, isPhone } = require('../utils/contact');
 const { findProblem } = require('../utils/eventTime');
 const { isImageAddress } = require('../utils/images');
 const { ADDRESS, NAME, maxLength } = require('../utils/maxLength');
@@ -321,6 +322,26 @@ const campaignSchema = new mongoose.Schema(
         },
         'Payout details are required for campaigns that raise money',
       ],
+    },
+    // How visitors can reach its creator, written the way utils/contact.js does
+    // it. Only people who are logged in get them, see getContact
+    contactPhone: {
+      type: String,
+      select: false,
+      validate: whenChanged(
+        'contactPhone',
+        (phone) => phone == null || isPhone(phone),
+        'The contact phone must be an Indian mobile number with 10 digits, starting with 6 to 9.',
+      ),
+    },
+    contactEmail: {
+      type: String,
+      select: false,
+      validate: whenChanged(
+        'contactEmail',
+        (email) => email == null || isEmail(email),
+        'Please enter a valid contact email.',
+      ),
     },
   },
   {

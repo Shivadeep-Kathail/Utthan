@@ -176,8 +176,11 @@ function HeaderSkeleton() {
           </SkeletonFact>
           <SkeletonFact><SkeletonLine width="w-1/2" /></SkeletonFact>
         </div>
-        {/* On phones, it is longer than six lines and has "Read all" below it */}
-        <Skeleton className="mt-6 h-[6lh] w-full max-md:mb-12 lg:h-[4lh]" />
+        {/* On phones, it is longer than six lines and has "Read all" below it.
+            The two margins between the boxes don't add up, so this is both */}
+        <Skeleton className="mt-6 h-[6lh] w-full max-md:mb-16 lg:h-[4lh]" />
+        {/* "Contact the organiser" */}
+        <Skeleton className="mt-4 h-11 w-56 max-w-full" />
       </div>
       <Skeleton className="aspect-4/3 w-full rounded-[14px]" />
     </div>

@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { Lock } from 'lucide-react';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { EventAnswer, NeedAnswers } from '@/components/create/Answer';
+import { ContactFields } from '@/components/create/ContactFields';
 import { EventFields } from '@/components/create/EventFields';
 import { LeaveQuestion } from '@/components/create/LeaveQuestion';
 import { PayoutFields } from '@/components/create/PayoutFields';
@@ -25,6 +26,11 @@ const SAVE_NOTES = {
   flagged: SAVED_AT_ONCE,
   closed: SAVED_AT_ONCE,
 };
+/** Instead of the one for a rejected campaign, when nothing else was changed. */
+const NOT_SENT_AGAIN =
+  "Your contact details will be saved immediately. This doesn't send your campaign for review.";
+
+const KEPT = 'Leave the fields empty to keep them, or enter new ones.';
 
 // On a computer the form is where it is on the page for a new campaign, with
 // the names of the sections instead of the steps. Their column isn't in rem:
@@ -65,20 +71,28 @@ function LockedNeeds({ campaign, isEventLocked }) {
 }
 
 /** The payout details, also when the saved ones couldn't be loaded. */
-function Payout({ form, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
+function Payout({ form, isOrganiser, isPayoutUnknown }) {
   return (
     <div className={cn(CARD, 'space-y-5')}>
       {isPayoutUnknown && (
-        <Notice look="warning" title="The saved payout details could not be loaded.">
-          {isPayoutOnly
-            ? 'You can still enter new ones.'
-            : 'Leave the fields empty to keep them, or enter new ones.'}
-        </Notice>
+        <Notice look="warning" title="The saved payout details could not be loaded.">{KEPT}</Notice>
       )}
       <PayoutFields
         form={form}
         note={`Only ${isOrganiser ? 'you' : 'the organiser'} and Utthan's admins can see this.`}
       />
+    </div>
+  );
+}
+
+/** The contact details, also when the saved ones couldn't be loaded. */
+function Contact({ form, isOrganiser, isContactUnknown }) {
+  return (
+    <div className={cn(CARD, 'space-y-5')}>
+      {isContactUnknown && (
+        <Notice look="warning" title="The saved contact details could not be loaded.">{KEPT}</Notice>
+      )}
+      <ContactFields form={form} isOrganiser={isOrganiser} />
     </div>
   );
 }
@@ -89,22 +103,20 @@ function Payout({ form, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
  *
  * - campaign:        as it is saved, see useCampaignToEdit
  * - isOrganiser:     false for an admin who edits somebody else's
- * - isPayoutOnly:    nothing but the payout details can be changed
- * - isPayoutUnknown: the saved payout details couldn't be loaded
+ * - isLimited:       only its payout and contact details can be changed
+ * - isPayoutUnknown, isContactUnknown: the saved ones couldn't be loaded
  */
-function EditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
+function EditForm({ campaign, isOrganiser, isLimited, isPayoutUnknown, isContactUnknown }) {
   const {
-    page, form, hasEvent, photos, submit, state, isWaiting, isChanged, canSave, problems, attempt,
-    error, review, leaving,
-  } = useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown });
+    page, form, hasEvent, photos, submit, state, isWaiting, isChanged, isContactOnly, canSave,
+    problems, attempt, error, review, leaving,
+  } = useEditForm({ campaign, isOrganiser, isLimited, isPayoutUnknown });
 
-  const payout = (
-    <Payout
-      form={form}
-      isOrganiser={isOrganiser}
-      isPayoutOnly={isPayoutOnly}
-      isPayoutUnknown={isPayoutUnknown}
-    />
+  const payout = asksFor(campaign, 'money') && (
+    <Payout form={form} isOrganiser={isOrganiser} isPayoutUnknown={isPayoutUnknown} />
+  );
+  const contact = (
+    <Contact form={form} isOrganiser={isOrganiser} isContactUnknown={isContactUnknown} />
   );
   // The server says so only after the first approval. Admins can move the
   // campaigns of others anywhere
@@ -112,7 +124,12 @@ function EditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
   const moveLimit = isOrganiser && originalLocation
     ? { center: originalLocation, km: maxMoveKm }
     : undefined;
-  const note = isOrganiser ? SAVE_NOTES[campaign.status] : SAVED_AT_ONCE;
+  const getNote = () => {
+    if (!isOrganiser) return SAVED_AT_ONCE;
+    if (campaign.status === 'rejected' && isContactOnly) return NOT_SENT_AGAIN;
+    return SAVE_NOTES[campaign.status];
+  };
+  const note = getNote();
   const end = (problems.length > 0 || note) && (
     <div className="space-y-4 pb-3">
       {problems.length > 0 && <ErrorSummary key={attempt} errors={problems} />}
@@ -122,19 +139,22 @@ function EditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
 
   return (
     <>
-      <form ref={page} noValidate onSubmit={submit} className={cn(isPayoutOnly && 'max-w-2xl')}>
-        {isPayoutOnly ? (
+      <form ref={page} noValidate onSubmit={submit} className={cn(isLimited && 'max-w-2xl')}>
+        {isLimited ? (
           <div className="space-y-6">
             {payout}
+            {contact}
             {end}
           </div>
         ) : (
           <>
             <Section title="Your story"><StoryFields form={form} /></Section>
+            {/* Not a part of the story: changing that hides a live campaign */}
+            <Section title="Contact">{contact}</Section>
             <Section title="What you need">
               <div className="space-y-6">
                 <LockedNeeds campaign={campaign} isEventLocked={!hasEvent} />
-                {asksFor(campaign, 'money') && payout}
+                {payout}
                 {hasEvent && (
                   <div className={CARD}>
                     <EventFields
@@ -164,7 +184,7 @@ function EditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
           sendingLabel={isWaiting ? 'Uploading photos…' : 'Saving…'}
           error={error}
           hasLine={!end}
-          columns={isPayoutOnly ? '' : COLUMNS}
+          columns={isLimited ? '' : COLUMNS}
         />
       </form>
 

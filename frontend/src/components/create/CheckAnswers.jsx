@@ -1,6 +1,7 @@
 import { Answer, EventAnswer, NeedAnswers } from '@/components/create/Answer';
 import { Button } from '@/components/ui/button';
 import { isUploading } from '@/hooks/usePhotos';
+import { formatPhone } from '@/utils/contact';
 import { formatLabel } from '@/utils/format';
 import { getTypeOfNeeds } from '@/utils/needs';
 
@@ -33,6 +34,17 @@ function Payout({ details }) {
       <p>{details.accountHolderName}</p>
       <p>Account ending in {details.accountNumber.slice(-4)}</p>
       <p>IFSC code {details.ifsc}</p>
+    </>
+  );
+}
+
+/** A contact detail, and who will see it. */
+function Contact({ children }) {
+  if (!children) return 'None';
+  return (
+    <>
+      {children}
+      <p className="text-sm text-muted-foreground">Anyone who is logged in can see this.</p>
     </>
   );
 }
@@ -85,6 +97,10 @@ function CheckAnswers({ answers, cover, images, isBusy, onChange }) {
             </ul>
           ) : 'None'}
         </Answer>
+        <Answer label="Contact phone">
+          <Contact>{story.contactPhone && formatPhone(story.contactPhone)}</Contact>
+        </Answer>
+        <Answer label="Contact email"><Contact>{story.contactEmail}</Contact></Answer>
       </Answers>
 
       <Answers

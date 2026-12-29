@@ -208,7 +208,7 @@ describe('editing in other states', () => {
   });
 
   for (const status of ['flagged', 'closed']) {
-    test(`${status}: only payout details can change`, async () => {
+    test(`${status}: of these, only payout details can change`, async () => {
       const campaign = await t.makeCampaign(creator, { status });
       for (const [field, value] of Object.entries(KEY_CHANGES)) {
         assert.equal(

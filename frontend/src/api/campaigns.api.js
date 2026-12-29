@@ -56,7 +56,8 @@ export function getTags() {
 /**
  * Get a single campaign by slug. Active and closed campaigns are public;
  * others are 404 unless you are the creator, a moderator or an admin.
- * Backend populates creator with name only.
+ * Backend populates creator with name only. `hasContact` says whether
+ * getContact has anything.
  */
 export function getCampaignBySlug(slug) {
   return axiosClient
@@ -91,7 +92,8 @@ export function getMyCampaigns() {
 /**
  * Update a campaign by slug.
  * Backend allows: title, description, category, tags, coverImage, images,
- * location, payoutDetails. Key changes to a live campaign set it back to pending.
+ * location, payoutDetails, contactPhone, contactEmail, and the dates of an event.
+ * Key changes to a live campaign set it back to pending.
  * Errors: 409 (flagged/closed, or it was moderated at the same moment)
  * Response: { status, data: { campaign } }
  */
@@ -200,6 +202,17 @@ export function getMyParticipations() {
 export function getPayoutDetails(slug) {
   return axiosClient
     .get(`/campaign/${slug}/payout-details`)
+    .then((res) => res.data);
+}
+
+/**
+ * How to reach the organiser of a campaign. Only what there is.
+ * Response: { status, data: { contactPhone, contactEmail } }
+ * Errors: 404 (there is nothing), 429 (opened too many)
+ */
+export function getContact(slug) {
+  return axiosClient
+    .get(`/campaign/${slug}/contact`)
     .then((res) => res.data);
 }
 

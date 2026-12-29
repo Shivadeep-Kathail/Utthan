@@ -22,13 +22,16 @@ function EditCampaignPage() {
  *   pending, rejected  everything but what it asks for
  *   active             the same, but most changes hide it until it was reviewed,
  *                      so the form asks first
- *   flagged, closed    only the payout details, when it raises money
+ *   flagged, closed    only the contact details, and the payout details when it
+ *                      raises money
+ *
+ * Changing the contact details never needs a review.
  *
  * Admins can always change the campaigns of others, without a review.
  */
 function EditCampaign({ slug }) {
   const {
-    campaign, isOrganiser, mayEdit, isPayoutUnknown, error, reload,
+    campaign, isOrganiser, mayEdit, isPayoutUnknown, isContactUnknown, error, reload,
   } = useCampaignToEdit(slug);
   if (error) return <PageError isPage error={error} onRetry={reload} />;
 
@@ -38,24 +41,15 @@ function EditCampaign({ slug }) {
   }
 
   const { title, status } = campaign;
-  const isPayoutOnly = isOrganiser && ['flagged', 'closed'].includes(status);
-  if (isPayoutOnly && !asksFor(campaign, 'money')) {
-    return (
-      <Page>
-        <NothingToEdit slug={slug}>
-          {status === 'flagged'
-            ? 'This campaign is being reviewed by our moderators, so it cannot be edited right now.'
-            : 'This campaign is closed, so it can no longer be edited.'}
-        </NothingToEdit>
-      </Page>
-    );
-  }
+  const isLimited = isOrganiser && ['flagged', 'closed'].includes(status);
 
   return (
     <Page
-      note={isPayoutOnly && (
+      note={isLimited && (
         <>
-          <strong>{title}</strong> is {status}, so only its payout details can be changed.
+          <strong>{title}</strong> is {status}, so only
+          {asksFor(campaign, 'money') ? ' its payout and contact details ' : ' its contact details '}
+          can be changed.
         </>
       )}
       isLive={isOrganiser && status === 'active'}
@@ -63,8 +57,9 @@ function EditCampaign({ slug }) {
       <EditForm
         campaign={campaign}
         isOrganiser={isOrganiser}
-        isPayoutOnly={isPayoutOnly}
+        isLimited={isLimited}
         isPayoutUnknown={isPayoutUnknown}
+        isContactUnknown={isContactUnknown}
       />
     </Page>
   );

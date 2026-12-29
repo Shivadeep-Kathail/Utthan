@@ -8,6 +8,7 @@ import { formatLabel } from '@/utils/format';
 import { asksFor } from '@/utils/needs';
 import { cn } from '@/lib/utils';
 import { CampaignImage } from '@/components/campaigns/CampaignImage';
+import { OrganiserContact } from '@/components/campaigns/OrganiserContact';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -155,7 +156,10 @@ function Description({ children }) {
   );
 }
 
-/** What a campaign is about: its title, where and by whom, its text and photo. */
+/**
+ * What a campaign is about: its title, where and by whom, its text and photo,
+ * and how to reach its organiser.
+ */
 function CampaignHeader({ campaign }) {
   const { title, type, category, status, creator, location, createdAt, tags } = campaign;
   const TypeIcon = TYPE_ICONS[type];
@@ -185,6 +189,7 @@ function CampaignHeader({ campaign }) {
           </p>
         )}
         <Description>{campaign.description}</Description>
+        <OrganiserContact campaign={campaign} />
         {tags?.length > 0 && (
           <ul className="tag-list mt-4" aria-label="Tags">
             {tags.map((tag) => (

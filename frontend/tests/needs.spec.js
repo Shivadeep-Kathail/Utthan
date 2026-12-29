@@ -338,7 +338,7 @@ test('payout details of a drive', async ({ openAs }) => {
 
   // Afterwards, only they can change
   await creator.goto(`${pageOf(campaign)}/edit`);
-  await expect(creator.getByText('only its payout details can be changed')).toBeVisible();
+  await expect(creator.getByText('only its payout and contact details can be changed')).toBeVisible();
   await expect(creator.getByLabel('Title')).toHaveCount(0);
   await expect(creator.getByText('10 kg Rice')).toHaveCount(0);
   await creator.getByLabel('UPI ID').fill('other@testbank');
@@ -351,11 +351,12 @@ test('payout details of a drive', async ({ openAs }) => {
   const review = await openReview(admin, campaign.title);
   await expect(review.getByText('other@testbank')).toBeVisible();
 
-  // One that raises no money can't be edited any more
+  // One that raises no money has none
   const { creator: other, campaign: second } = await openDrive(
     openAs, 'Hands for the clinic', { ...GOODS, ...PEOPLE },
   );
   await other.request.patch(`${API}/campaign/${second.slug}/end`);
   await other.goto(`${pageOf(second)}/edit`);
-  await expect(other.getByText('This campaign is closed, so it can no longer be edited.')).toBeVisible();
+  await expect(other.getByText('only its contact details can be changed')).toBeVisible();
+  await expect(other.getByLabel('UPI ID')).toHaveCount(0);
 });

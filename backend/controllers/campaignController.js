@@ -1,7 +1,9 @@
 const { isDeepStrictEqual } = require('util');
 const Campaign = require('../models/campaignModel');
+const User = require('../models/userModel');
 const AppError = require('../utils/appError');
 const ApiFeatures = require('../utils/apiFeatures');
+const contact = require('../utils/contact');
 const event = require('../utils/eventTime');
 const filterObject = require('../utils/filterObj');
 const { canSee, findVisible, notFound } = require('../services/campaignAccess');
@@ -65,6 +67,7 @@ const EDITABLE_FIELDS = [
   ...REVIEWED_FIELDS,
   'location',
   'payoutDetails',
+  ...contact.FIELDS,
   ...event.FIELDS,
 ];
 
@@ -86,6 +89,7 @@ const TYPE_FIELDS = {
 // Internal fields that must never be in a response to a creator or visitor
 const PRIVATE_FIELDS = [
   'payoutDetails',
+  ...contact.FIELDS,
   'moderationHistory',
   'originalLocation',
   'isDeleted',
@@ -151,10 +155,12 @@ exports.createCampaign = async (req, res, next) => {
     'coverImage',
     'images',
     'location',
+    ...contact.FIELDS,
     ...(Object.hasOwn(TYPE_FIELDS, type) ? TYPE_FIELDS[type] : []),
   );
 
   if (data.tags !== undefined) data.tags = readTags(data.tags);
+  contact.readContact(data);
   // The model drops them when nobody is asked to come
   if (asksFor({ ...data, type }, 'people')) readEvent(data);
   else event.FIELDS.forEach((field) => delete data[field]);
@@ -189,16 +195,37 @@ exports.createCampaign = async (req, res, next) => {
   });
 };
 
+// To load them, because the model leaves them out
+const WITH_CONTACT = contact.FIELDS.map((field) => `+${field}`).join(' ');
+
+/**
+ * The contact details that a campaign has, or null. Needs one that was loaded
+ * with them. Nobody can be reached there once the account is closed.
+ */
+const findContact = async (campaign) => {
+  const found = contact.FIELDS.filter((field) => campaign[field]);
+  // The creator is missing when their account was erased
+  if (found.length === 0 || !campaign.creator) return null;
+  const isActive = await User.exists({
+    _id: campaign.creator._id,
+    ...User.ACTIVE,
+  });
+  if (!isActive) return null;
+  return Object.fromEntries(found.map((field) => [field, campaign[field]]));
+};
+
 exports.getCampaign = async (req, res, next) => {
   const campaign = await Campaign.findOne({
     slug: req.params.slug,
     isDeleted: false,
   })
-    .select('+originalLocation')
+    .select(`+originalLocation ${WITH_CONTACT}`)
     .populate('creator', 'name');
   if (!campaign || !canSee(campaign, req.user)) return next(notFound());
 
   const result = toPublicCampaign(campaign);
+  // Only whether there are any. What they are is only for getContact
+  result.hasContact = Boolean(await findContact(campaign));
   const mayEdit =
     req.user?.role === 'admin' ||
     // The creator is missing when their account was erased
@@ -365,7 +392,7 @@ const isSamePayout = async (campaign, value) => {
 
 exports.updateCampaign = async (req, res, next) => {
   const campaign = await findVisible(req.params.slug, req.user, {
-    select: '+moderationHistory +originalLocation',
+    select: `+moderationHistory +originalLocation ${WITH_CONTACT}`,
   });
 
   const isCreator = campaign.creator.equals(req.user.id);
@@ -384,6 +411,9 @@ exports.updateCampaign = async (req, res, next) => {
   if (Object.keys(filteredBody).length === 0) {
     return next(new AppError('No valid fields provided for update.', 422));
   }
+  const isContactOnly = Object.keys(filteredBody).every((field) =>
+    contact.FIELDS.includes(field),
+  );
   for (const field of ['location', 'payoutDetails']) {
     const value = filteredBody[field];
     if (value !== undefined && (value === null || typeof value !== 'object')) {
@@ -394,6 +424,7 @@ exports.updateCampaign = async (req, res, next) => {
   if (filteredBody.tags !== undefined) {
     filteredBody.tags = readTags(filteredBody.tags);
   }
+  contact.readContact(filteredBody);
   readEvent(filteredBody, campaign);
 
   // The edit form sends every field, so work out what really changed
@@ -410,11 +441,14 @@ exports.updateCampaign = async (req, res, next) => {
   if (
     isCreator &&
     ['flagged', 'closed'].includes(status) &&
-    changed.some((field) => field !== 'payoutDetails')
+    changed.some(
+      (field) => ![...contact.FIELDS, 'payoutDetails'].includes(field),
+    )
   ) {
+    const kinds = asksFor(campaign, 'money') ? 'payout and contact' : 'contact';
     return next(
       new AppError(
-        `Only payout details can be changed on a ${status} campaign.`,
+        `Only ${kinds} details can be changed on a ${status} campaign.`,
         409,
       ),
     );
@@ -444,7 +478,8 @@ exports.updateCampaign = async (req, res, next) => {
   if (hasNewLocation) await checkMove(campaign, placeBefore, isCreator);
 
   let action = null;
-  if (isCreator && status === 'rejected') {
+  // Contact details are never reviewed, so they don't send it back either
+  if (isCreator && status === 'rejected' && !isContactOnly) {
     action = 'resubmit';
     campaign.status = 'pending';
   } else if (changed.length > 0 && !(isCreator && status === 'pending')) {
@@ -575,5 +610,28 @@ exports.getPayoutDetails = async (req, res, next) => {
     data: {
       payoutDetails: campaign.payoutDetails || null,
     },
+  });
+};
+
+/**
+ * How to reach the organiser, for everyone who is logged in and can see the
+ * campaign. Only what there is: a phone number, an email, or both.
+ */
+exports.getContact = async (req, res, next) => {
+  const campaign = await findVisible(req.params.slug, req.user, {
+    select: WITH_CONTACT,
+  });
+  const found = await findContact(campaign);
+  if (!found) {
+    return next(
+      new AppError("The organiser hasn't added contact details.", 404),
+    );
+  }
+
+  // Somebody else may use the same browser later
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json({
+    status: 'success',
+    data: found,
   });
 };

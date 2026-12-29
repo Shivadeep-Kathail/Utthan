@@ -19,15 +19,7 @@ import { CAMPAIGN_STATUS } from '@/utils/campaigns';
 import { focusNextTo } from '@/utils/focus';
 import { formatDate, formatLabel } from '@/utils/format';
 import { waitForDialog } from '@/utils/motion';
-import { asksFor } from '@/utils/needs';
 import { countPledges } from '@/utils/tasks';
-
-/**
- * While a campaign is flagged or closed, its creator can only change its
- * payout details, which only campaigns that raise money have.
- */
-const canEdit = (campaign) =>
-  !['flagged', 'closed'].includes(campaign.status) || asksFor(campaign, 'money');
 
 /** As wide as there is room on phones, and in its own column from 960px on. */
 const MAIN_ACTION = 'min-w-0 flex-1 max-[20rem]:basis-full sm:max-w-52';
@@ -223,13 +215,12 @@ function MoreMenu({ campaign, isRejected, onManage, onDelete }) {
           <Eye aria-hidden="true" />
           View campaign page
         </MenuLinkItem>
-        {isRejected && (
+        {isRejected ? (
           <MenuItem onClick={handleManage}>
             <SlidersHorizontal aria-hidden="true" />
             Manage
           </MenuItem>
-        )}
-        {canEdit(campaign) && !isRejected && (
+        ) : (
           <MenuLinkItem render={<Link to={editPageOf(campaign)} />}>
             <Pencil aria-hidden="true" />
             Edit campaign

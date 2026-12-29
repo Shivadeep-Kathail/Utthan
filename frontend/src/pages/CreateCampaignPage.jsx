@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { createCampaign } from '@/api/campaigns.api';
 import { CampaignSent } from '@/components/create/CampaignSent';
 import { CheckAnswers } from '@/components/create/CheckAnswers';
+import { ContactFields } from '@/components/create/ContactFields';
 import { FormStep, StepList } from '@/components/create/FormSteps';
 import { LeaveQuestion } from '@/components/create/LeaveQuestion';
 import { NeedFields } from '@/components/create/NeedFields';
@@ -17,7 +18,16 @@ import { isUploading, usePhotos } from '@/hooks/usePhotos';
 import { useSending } from '@/hooks/useSending';
 import { toCampaign } from '@/utils/campaignRules';
 
-const FIELDS = { story: StoryFields, needs: NeedFields, place: PlaceFields };
+/** The contact details aren't a part of the story, so a line is above them. */
+function StoryStep({ form }) {
+  return (
+    <StoryFields form={form}>
+      <div className="border-t border-border pt-6"><ContactFields form={form} isOrganiser /></div>
+    </StoryFields>
+  );
+}
+
+const FIELDS = { story: StoryStep, needs: NeedFields, place: PlaceFields };
 
 /** The buttons below a step: the way back, and the main one. */
 function StepButtons({ onBack, isBusy = false, children }) {

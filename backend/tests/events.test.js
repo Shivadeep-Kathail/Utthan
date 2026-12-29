@@ -512,7 +512,11 @@ describe('changing the date', () => {
     for (const status of ['closed', 'flagged']) {
       const campaign = await make('one day, before', { status });
       const later = t.makeEvent({ inDays: 30 });
-      refused(await edit(campaign, later), 409, /Only payout details/);
+      refused(
+        await edit(campaign, later),
+        409,
+        /^Only contact details can be changed on a/,
+      );
       ok(await edit(campaign, later, admin));
     }
   });

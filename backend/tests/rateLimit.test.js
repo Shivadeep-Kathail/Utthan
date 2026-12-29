@@ -1,5 +1,6 @@
 process.env.AUTH_RATE_LIMIT_MAX = '3';
 process.env.AI_RATE_LIMIT_MAX = '2';
+process.env.CONTACT_RATE_LIMIT_MAX = '3';
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -88,4 +89,28 @@ test('offers: only visitors, and only what the AI answered', async () => {
     body: { lng: 79, lat: 21 },
   });
   assert.equal(matches.status, 200, matches.text);
+});
+
+test('contact details: each person has a limit of their own', async () => {
+  const [creator, one, other] = await Promise.all([
+    t.makeUser(),
+    t.makeUser(),
+    t.makeUser(),
+  ]);
+  const { slug } = await t.makeCampaign(creator, {
+    contactPhone: '9876543210',
+  });
+  const open = (as) => t.request('GET', `/campaign/${slug}/contact`, { as });
+
+  // Refused before it is counted
+  assert.deepEqual(await statuses(4, () => open()), [401, 401, 401, 401]);
+  assert.deepEqual(await statuses(4, () => open(one)), [200, 200, 200, 429]);
+  const blocked = await open(one);
+  assert.match(blocked.json.message, /wait 15 minutes/);
+  assert.doesNotMatch(blocked.text, /9876543210/);
+
+  assert.equal((await open(other)).status, 200);
+  // The page of the campaign still opens
+  const page = await t.request('GET', `/campaign/${slug}`, { as: one });
+  assert.equal(page.status, 200);
 });

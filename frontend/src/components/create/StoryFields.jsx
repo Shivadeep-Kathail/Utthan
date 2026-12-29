@@ -11,8 +11,11 @@ import { CATEGORIES } from '@/utils/campaignRules';
 
 const MAX_DESCRIPTION = 1000;
 
-/** Title, description, category and tags. `form` is from react-hook-form. */
-function StoryFields({ form }) {
+/**
+ * Title, description, category and tags. `form` is from react-hook-form. The
+ * children come below them.
+ */
+function StoryFields({ form, children }) {
   const { control, register, getFieldState, getValues, setValue, formState: { errors } } = form;
   const [title, description, category, tags] = useWatch({
     control, name: ['title', 'description', 'category', 'tags'],
@@ -105,6 +108,7 @@ function StoryFields({ form }) {
           />
         )}
       />
+      {children}
     </div>
   );
 }

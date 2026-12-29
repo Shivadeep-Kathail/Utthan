@@ -66,6 +66,8 @@ const FIELD_LABELS = {
   images: 'gallery',
   location: 'location',
   payoutDetails: 'payout details',
+  contactPhone: 'contact phone',
+  contactEmail: 'contact email',
   eventStart: 'start of the event',
   eventEnd: 'end of the event',
 };

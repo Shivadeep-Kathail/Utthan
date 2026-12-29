@@ -8,7 +8,9 @@ import { useNavigateWhileOpen } from '@/hooks/useNavigateWhileOpen';
 import { isUploading, usePhotos } from '@/hooks/usePhotos';
 import { useQuestion } from '@/hooks/useQuestion';
 import { useSending } from '@/hooks/useSending';
-import { findRefused, getEditSchema, toAnswers, toChanges } from '@/utils/campaignRules';
+import {
+  findRefused, getEditSchema, isContactOnly, toAnswers, toChanges,
+} from '@/utils/campaignRules';
 import { checkForm } from '@/utils/checkForm';
 import { canChangeEvent } from '@/utils/eventTime';
 import { waitForDialog } from '@/utils/motion';
@@ -23,6 +25,8 @@ const FIELD_IDS = {
   description: 'campaign-description',
   category: 'campaign-category',
   tags: 'campaign-tags',
+  contactPhone: 'contact-phone',
+  contactEmail: 'contact-email',
   'payoutDetails.upiId': 'payout-upiId',
   'payoutDetails.accountHolderName': 'payout-accountHolderName',
   'payoutDetails.accountNumber': 'payout-accountNumber',
@@ -41,6 +45,10 @@ const FIELDS = Object.keys(FIELD_IDS);
 /** The gallery and the tags are lists, so compare what is in them. */
 const isChanged = (value, before) => JSON.stringify(value) !== JSON.stringify(before);
 
+/** Also when it is inside: { payoutDetails: { method: false, upiId: true } } */
+const hasTrue = (value) =>
+  value === true || (Boolean(value) && Object.values(value).some(hasTrue));
+
 /**
  * The form to edit a campaign that is saved, and what happens to it.
  *
@@ -53,6 +61,7 @@ const isChanged = (value, before) => JSON.stringify(value) !== JSON.stringify(be
  *   state      of its button, see Button
  *   isWaiting  for photos, before it is sent
  *   isChanged  something is different from what is saved
+ *   isContactOnly  nothing is different but the contact details
  *   canSave    also without a change when that sends it for review again
  *   problems   what is wrong, as { id, message } for ErrorSummary. It is empty
  *              until somebody tried to save
@@ -61,7 +70,7 @@ const isChanged = (value, before) => JSON.stringify(value) !== JSON.stringify(be
  *   review     the question about the review: { isOpen, close, confirm }
  *   leaving    the question before unsaved changes are lost
  */
-export function useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnknown }) {
+export function useEditForm({ campaign, isOrganiser, isLimited, isPayoutUnknown }) {
   // The fields stay when the event starts meanwhile. The server refuses it then
   const [hasEvent] = useState(() => asksFor(campaign, 'people') && canChangeEvent(campaign));
   const [saved] = useState(() => toAnswers(campaign));
@@ -69,7 +78,7 @@ export function useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnkno
     getEditSchema({
       hasPayout: asksFor(campaign, 'money'),
       event: hasEvent && saved.event,
-      isPayoutOnly,
+      isLimited,
       isPayoutUnknown,
     }));
   const form = useForm({
@@ -88,7 +97,8 @@ export function useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnkno
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
 
-  const { errors, isDirty } = form.formState;
+  const { errors, isDirty, dirtyFields } = form.formState;
+  const changed = Object.keys(dirtyFields).filter((name) => hasTrue(dirtyFields[name]));
   const isUnfinished = isDirty && !isSaved;
   // The server sends a rejected campaign of theirs for review with every save
   const canSave = isDirty || (isOrganiser && campaign.status === 'rejected');
@@ -173,11 +183,16 @@ export function useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnkno
       return;
     }
 
-    const changes = toChanges(answers);
+    const changes = toChanges(answers, changed);
+    // Another way to be paid was chosen, and then nothing was filled in
+    if (Object.values(changes).every((value) => value === undefined)) {
+      setError('Nothing was changed yet.');
+      return;
+    }
     const needsReview =
       isOrganiser &&
       campaign.status === 'active' &&
-      REVIEWED_FIELDS.some((name) => isChanged(changes[name], campaign[name]));
+      REVIEWED_FIELDS.some((name) => name in changes && isChanged(changes[name], campaign[name]));
     if (needsReview) question.ask(changes);
     else await save(changes);
   };
@@ -197,6 +212,7 @@ export function useEditForm({ campaign, isOrganiser, isPayoutOnly, isPayoutUnkno
     state: getState(),
     isWaiting,
     isChanged: isDirty,
+    isContactOnly: isContactOnly(changed),
     canSave,
     problems: attempt > 0 ? [...problems.values()] : [],
     attempt,

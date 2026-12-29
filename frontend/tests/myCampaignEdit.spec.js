@@ -59,7 +59,7 @@ test('all sections are on one page, and what is needed is locked', async ({ open
   const page = await openNewcomer(openAs, 'One page');
   const { sent, address, campaign } = await openEdit(page, { fields: { ...DRIVE, payoutDetails: BANK } });
   await expect(page.getByRole('heading', { level: 2 }))
-    .toHaveText(['Your story', 'What you need', 'Place and photos']);
+    .toHaveText(['Your story', 'Contact', 'What you need', 'Place and photos']);
   await expect(page.getByRole('navigation', { name: 'Steps' })).toHaveCount(0);
   await expect(button(page, 'Save changes')).toHaveCount(1);
   await expect(page.getByLabel('Title')).toHaveValue(TITLE);
@@ -398,13 +398,16 @@ test('a live campaign asks before it is reviewed again', async ({ openAs }) => {
   expect(sent).toHaveLength(3);
 });
 
-test('a flagged or closed campaign only has its payout details', async ({ openAs }) => {
+test('a flagged or closed campaign only has its payout and contact details', async ({ openAs }) => {
   const page = await openNewcomer(openAs, 'Nothing else');
   for (const status of ['flagged', 'closed']) {
     const { sent, address } = await openEdit(page, { status });
-    await expect(page.getByText(`${TITLE} is ${status}, so only its payout details can be changed.`)).toBeVisible();
+    await expect(page.getByText(`${TITLE} is ${status}, so only its payout and contact details can be changed.`)).toBeVisible();
     await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0);
-    await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(1);
+    await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(3);
+    for (const name of ['UPI ID', 'Phone', 'Email']) {
+      await expect(page.getByLabel(name, { exact: true })).toBeVisible();
+    }
     await expect(page.getByText('Your changes will be saved immediately.')).toBeVisible();
 
     await expect(page.getByText('This campaign is live.')).toHaveCount(0);
@@ -422,14 +425,16 @@ test('a flagged or closed campaign only has its payout details', async ({ openAs
     expect(sent.map(Object.keys)).toEqual([['payoutDetails']]);
     expect(sent[0].payoutDetails).toMatchObject({ method: 'upi', upiId: 'other@testbank' });
 
-    // Without money there is nothing to change
-    await openEdit(page, { status, type: 'participation', fields: {} });
-    await expect(page.getByText(status === 'closed'
-      ? 'This campaign is closed, so it can no longer be edited.'
-      : 'This campaign is being reviewed by our moderators, so it cannot be edited right now.')).toBeVisible();
-    await expect(button(page, 'Save changes')).toHaveCount(0);
+    // Without money there are no payout details
+    const other = await openEdit(page, { status, type: 'participation', fields: {} });
+    await expect(page.getByText(`${TITLE} is ${status}, so only its contact details can be changed.`)).toBeVisible();
+    await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(2);
+    await expect(button(page, 'Save changes')).toBeDisabled();
+    await page.getByLabel('Email', { exact: true }).fill('help@village.example');
+    await save(page);
+    await expectSaved(page, other.address);
+    expect(other.sent).toEqual([{ contactEmail: 'help@village.example' }]);
   }
-  await page.getByRole('link', { name: 'See the campaign' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITLE);
 });
 
@@ -437,7 +442,7 @@ test('an admin can change everything of others, and reads who sees the payout de
   const [admin, owner] = await Promise.all([openAs('admin'), openNewcomer(openAs, 'Somebody else')]);
   for (const status of ['active', 'closed']) {
     const { sent, address } = await openEdit(admin, { owner, status });
-    await expect(admin.getByRole('heading', { level: 2 })).toHaveCount(3);
+    await expect(admin.getByRole('heading', { level: 2 })).toHaveCount(4);
     const payout = admin.getByRole('group', { name: 'Where should we send the money?' });
     await expect(payout).toContainText("Only the organiser and Utthan's admins can see this.");
     await expect(payout).not.toContainText('Only you');
@@ -454,7 +459,7 @@ test('an admin can change everything of others, and reads who sees the payout de
 
   // Their own one is like that of anybody else
   await openEdit(admin, { status: 'flagged' });
-  await expect(admin.getByText('only its payout details can be changed')).toBeVisible();
+  await expect(admin.getByText('only its payout and contact details can be changed')).toBeVisible();
   await expect(admin.getByText("Only you and Utthan's admins can see this.")).toBeVisible();
 });
 
@@ -967,9 +972,10 @@ for (const colorScheme of ['light', 'dark']) {
     page.on('dialog', (question) => question.accept());
     await page.route('**/payout-details', (route) => route.abort());
     await openEdit(page, { status: 'closed' });
-    await expect(page.getByText('You can still enter new ones.')).toBeVisible();
-    await expectFits('only the payout details');
+    await expect(page.getByText('Leave the fields empty to keep them, or enter new ones.')).toBeVisible();
+    await expectFits('only the payout and contact details');
     await openEdit(page, { status: 'flagged', type: 'participation', fields: {} });
-    await expectFits('nothing to edit');
+    await expect(page.getByLabel('Phone', { exact: true })).toBeVisible();
+    await expectFits('only the contact details');
   });
 }

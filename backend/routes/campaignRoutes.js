@@ -1,4 +1,5 @@
 const express = require('express');
+const rateLimiter = require('express-rate-limit');
 const campaignController = require('../controllers/campaignController');
 const participationController = require('../controllers/participationController');
 const donationController = require('../controllers/donationController');
@@ -48,6 +49,25 @@ router.get(
   '/:slug/payout-details',
   auth.protect,
   campaignController.getPayoutDetails,
+);
+
+// Contact Route
+// For each person, so that nobody can collect the numbers of all organisers
+const contactLimiter = rateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: Number(process.env.CONTACT_RATE_LIMIT_MAX) || 30,
+  keyGenerator: (req) => req.user.id,
+  message: {
+    status: 'fail',
+    message:
+      'You have opened many contact details. Please wait 15 minutes and try again.',
+  },
+});
+router.get(
+  '/:slug/contact',
+  auth.protect,
+  contactLimiter,
+  campaignController.getContact,
 );
 
 // Campaign Management Routes

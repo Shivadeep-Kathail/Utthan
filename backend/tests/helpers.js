@@ -37,8 +37,9 @@ Object.assign(process.env, {
   GEMINI_MODEL: '',
   AI_DAILY_LIMIT: '',
   AI_VISITOR_LIMIT: '',
-  // rateLimit.test.js sets its own, lower limit
+  // rateLimit.test.js sets its own, lower limits
   AI_RATE_LIMIT_MAX: process.env.AI_RATE_LIMIT_MAX || '100000',
+  CONTACT_RATE_LIMIT_MAX: process.env.CONTACT_RATE_LIMIT_MAX || '100000',
 });
 
 const bcrypt = require('bcryptjs');

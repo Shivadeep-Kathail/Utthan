@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import { ERROR_CODES } from '@/utils/apiError';
+import { CONTACT_FIELDS, isPhone, readPhone } from '@/utils/contact';
 import {
   EMPTY_EVENT, findEventProblems, fromEventFields, isSameEvent, toEventFields,
 } from '@/utils/eventTime';
@@ -43,6 +44,24 @@ const storyFields = {
       if (message) ctx.addIssue({ code: 'custom', message });
     }),
   ),
+};
+
+/** Both can stay empty. The phone number becomes its 10 digits. */
+const contactFields = {
+  contactPhone: z
+    .string()
+    .transform(readPhone)
+    .refine((digits) => !digits || isPhone(digits), {
+      message: 'Enter an Indian mobile number: 10 digits, starting with 6 to 9',
+    }),
+  contactEmail: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(254, 'Email address cannot exceed 254 characters')
+    .refine((address) => !address || z.email().safeParse(address).success, {
+      message: 'Enter a valid email address',
+    }),
 };
 
 const locationSchema = z.object({
@@ -131,7 +150,7 @@ const EMPTY_PAYOUT = {
 
 // ── A new campaign, step by step ───────────────────────────────
 
-export const storySchema = z.object(storyFields);
+export const storySchema = z.object({ ...storyFields, ...contactFields });
 
 const wholeNumber = (schema) =>
   schema.refine(Number.isInteger, { message: 'Enter a whole number' });
@@ -202,7 +221,14 @@ export const EMPTY_ITEM = { name: '', needed: 0, unit: 'pieces' };
 
 /** What the three steps start with. */
 export const NEW_CAMPAIGN = {
-  story: { title: '', description: '', category: '', tags: { list: [], text: '' } },
+  story: {
+    title: '',
+    description: '',
+    category: '',
+    tags: { list: [], text: '' },
+    contactPhone: '',
+    contactEmail: '',
+  },
   needs: {
     needs: [],
     amountNeeded: '',
@@ -225,8 +251,12 @@ const toAddresses = ({ coverImage: [cover], images }) => ({
 });
 
 /** The checked answers of the three steps, as createCampaign sends them. */
-export const toCampaign = ({ story, needs: { needs, event, ...goals }, place }) => ({
+export const toCampaign = ({
+  story: { contactPhone, contactEmail, ...story }, needs: { needs, event, ...goals }, place,
+}) => ({
   ...story,
+  ...(contactPhone && { contactPhone }),
+  ...(contactEmail && { contactEmail }),
   type: getTypeOfNeeds(needs),
   ...goals,
   ...event,
@@ -240,6 +270,8 @@ const REFUSED = [
   { words: /campaign description|have a description/i, step: 'story', field: 'description' },
   { words: /category/i, step: 'story', field: 'category' },
   { words: /\btags?\b/i, step: 'story', field: 'tags' },
+  { words: /contact phone/i, step: 'story', field: 'contactPhone' },
+  { words: /contact email/i, step: 'story', field: 'contactEmail' },
   { words: /amount ?needed/i, step: 'needs', field: 'amountNeeded' },
   { words: /UPI/, step: 'needs', field: 'payoutDetails.upiId' },
   { words: /account holder/i, step: 'needs', field: 'payoutDetails.accountHolderName' },
@@ -289,16 +321,20 @@ const getChangedEventSchema = (saved) =>
  *
  *   hasPayout        it raises money, so it has payout details
  *   event            the fields of its saved date, when that can be changed
- *   isPayoutOnly     nothing else can be changed
- *   isPayoutUnknown  the saved ones couldn't be loaded
+ *   isLimited        only the payout and contact details can be changed
+ *   isPayoutUnknown  the saved payout details couldn't be loaded
  */
-export function getEditSchema({ hasPayout, event, isPayoutOnly, isPayoutUnknown }) {
-  if (isPayoutOnly) return z.object({ payoutDetails: payoutDetailsSchema });
-  return z.object({
-    ...storyFields,
+export function getEditSchema({ hasPayout, event, isLimited, isPayoutUnknown }) {
+  const details = {
+    ...contactFields,
     ...(hasPayout && {
       payoutDetails: isPayoutUnknown ? unknownPayoutSchema : payoutDetailsSchema,
     }),
+  };
+  if (isLimited) return z.object(details);
+  return z.object({
+    ...storyFields,
+    ...details,
     ...(event && { event: getChangedEventSchema(event) }),
     ...placeSchema.shape,
   });
@@ -307,7 +343,7 @@ export function getEditSchema({ hasPayout, event, isPayoutOnly, isPayoutUnknown 
 /** What is in the form at first: the campaign as it is saved. */
 export function toAnswers({
   title = '', description = '', category = '', tags = [], location, coverImage, images = [],
-  payoutDetails, eventStart, eventEnd,
+  payoutDetails, contactPhone = '', contactEmail = '', eventStart, eventEnd,
 }) {
   // Like in usePhotos, but the server has them already
   const toPhoto = (url, index) => ({ id: `saved-${index}`, url, preview: url });
@@ -316,6 +352,8 @@ export function toAnswers({
     description,
     category,
     tags: { list: tags, text: '' },
+    contactPhone,
+    contactEmail,
     location: {
       type: 'Point',
       coordinates: location?.coordinates ?? [],
@@ -330,9 +368,30 @@ export function toAnswers({
   };
 }
 
-/** The checked answers, as updateCampaign sends them. */
-export const toChanges = ({ coverImage, images, event, ...answers }) => ({
-  ...answers,
-  ...event,
-  ...(coverImage && toAddresses({ coverImage, images })),
-});
+/** Nothing but contact details was changed. `changed` are the names of the fields. */
+export const isContactOnly = (changed) =>
+  changed.length > 0 && changed.every((name) => CONTACT_FIELDS.includes(name));
+
+/**
+ * The checked answers, as updateCampaign sends them. `changed` are the names of
+ * the fields that are different from what is saved.
+ *
+ * A contact detail is only sent when somebody changed it, because its field can
+ * be empty although one is saved: it couldn't be loaded, or the account of the
+ * creator is closed. When nothing else was changed they are sent alone, and
+ * then no campaign has to be reviewed again.
+ */
+export function toChanges({ coverImage, images, event, ...answers }, changed) {
+  const contact = {};
+  CONTACT_FIELDS.forEach((name) => {
+    if (changed.includes(name)) contact[name] = answers[name];
+    delete answers[name];
+  });
+  if (isContactOnly(changed)) return contact;
+  return {
+    ...answers,
+    ...event,
+    ...contact,
+    ...(coverImage && toAddresses({ coverImage, images })),
+  };
+}
