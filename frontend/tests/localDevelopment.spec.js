@@ -1,4 +1,4 @@
-import { accountButton, expect, openCampaign, test } from './helpers.js';
+import { accountButton, expect, fillNewCampaign, openCampaign, sendCampaign, test } from './helpers.js';
 
 // All other tests run on one address, like in production. On your own computer
 // Vite delivers the website on another port than the API, so the cookie and the
@@ -23,4 +23,20 @@ test('logging in, reloading and live updates work with two ports', async ({ open
   await donor.getByRole('button', { name: 'Donate ₹500' }).click();
   await expect(donor.getByText('Your donation of ₹500 has been verified')).toBeVisible();
   await expect(progress(visitor)).toHaveAttribute('aria-valuenow', '50', { timeout: 2000 });
+});
+
+// All other tests upload to a stand-in for Cloudinary
+test('photos go into a folder, and are shown from there', async ({ openAs, baseURL }) => {
+  const page = await openAs('user');
+  const title = 'Paint for the bridge';
+  await fillNewCampaign(page, title);
+  await sendCampaign(page);
+  const photo = page.getByRole('main').getByRole('img', { name: title });
+  const { address, width } = await photo.evaluate(async (one) => {
+    await one.decode();
+    return { address: one.currentSrc, width: one.naturalWidth };
+  });
+  expect(new URL(address).origin).not.toBe(new URL(baseURL).origin);
+  expect(new URL(address).pathname).toMatch(/^\/uploads\/[\w-]+\.png$/);
+  expect(width).toBe(1);
 });

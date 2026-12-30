@@ -58,7 +58,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Event dates:** a campaign that needs volunteers says when it starts and ends and where to come. People can join a one-day event until it starts, and a longer one until it ends. The creator can change the date until the start, without a new review, and everyone who joined is told once about a new date or place. All times are Indian time, wherever the visitor is. The date is also on the cards, in the Participation tab and in the review, where moderators see a notice when it has passed. The home page and the login page only show a campaign whose event is over when they find no open one. Campaigns from before there were dates keep working and show "Date to be announced"
 - **Contact the organiser:** a campaign can have a phone number, an email, both or neither. The page only says whether there is something. What it is, is loaded when somebody who is logged in presses the button, with links to call or write and buttons to copy. The phone number and email of an account are never used by themselves: only when the creator presses "Use my profile details", they are copied into the form, where they can still be changed. The creator can change or remove both at any time, without a new review
 - **Acknowledgements and event passes to print:** donors can print an acknowledgement for a donation that was paid or for goods that were collected, and people who joined a campaign can print a pass for its event, or save each as a PDF. Each is a white A4 sheet, also in dark mode, and only for the person it belongs to. An acknowledgement says that it is not a tax receipt, and when a donation was only a test payment. The one for goods says on which day they were collected; for goods collected before that was saved, only when they were pledged, until `scripts/addCollectedDates.js` was run. A pass can be outdated, so the organiser's list is the proof: both show the same short reference, and whoever leaves and joins again gets another one
-- **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name
+- **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name. Photos are kept in a folder, or in [Cloudinary](#photos-in-cloudinary), which makes them smaller, removes the place where they were taken, and sends each browser a size that fits
 - **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list next to a map; on a phone you switch between them. The location is only asked for after a click, and it is never stored
 - **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges and changes to them, new participants and reached goals; donors hear when a payment is confirmed, or a pledge collected or released; participants hear when a campaign they joined is closed, or gets a new date or place. A bell shows how many are unread, and the dashboard lists them. One about a pledge opens the campaign page at that pledge. People can delete one or clear all; the rest are deleted after 90 days
 - **Progress as stitches:** each need of a campaign is a line of up to 40 stitches, and each stitch is a round amount. They show what was given, what is promised but not collected yet, what is still needed, and which part is yours
@@ -166,10 +166,11 @@ sequenceDiagram
 - **Allowlisted queries.** Each list endpoint names the fields that can be filtered, sorted and returned. Anything else in the query string is ignored, so private fields such as payout and contact details can't be requested.
 - **Soft deletes.** Campaigns and users are marked rather than removed, and admins can restore them. Permanent deletion is refused for campaigns that received money and for users with any campaigns, donations, pledges or participations.
 - **One address in production.** The backend also delivers the built website ([services/website.js](backend/services/website.js)), so pages, API and live connection share an address, and the cookie never travels between websites. Every address of a page gets the same file, while unknown ones under `/api` and `/uploads` stay a `404`.
-- **The browser only loads what is listed.** [config/securityHeaders.js](backend/config/securityHeaders.js) names our own address, Razorpay, Google's login and OpenStreetMap. Scripts written into a page never run. The browser tests use the same rules, so a page that needs anything else fails there.
+- **The browser only loads what is listed.** [config/securityHeaders.js](backend/config/securityHeaders.js) names our own address, Razorpay, Google's login, OpenStreetMap and our own space in Cloudinary. Scripts written into a page never run. The browser tests use the same rules, so a page that needs anything else fails there.
 - **Limits count the right person.** Behind a proxy, all visitors come from one address, and the header with the real one can be made up. [utils/visitorAddress.js](backend/utils/visitorAddress.js) counts the proxies from our side, so what a visitor adds never matters. The rate limits and the limit on live connections share it.
 - **Only our own images.** An image on another website could be replaced after the review, and its owner would see who opens the page. Campaigns from before this rule keep theirs and can still be edited.
-- **Images behind a small interface.** `services/imageStorage.js` saves, serves, lists and deletes images, and campaigns store relative addresses such as `/uploads/...`. Moving to cloud storage only changes that one file.
+- **Images behind a small interface.** The app only knows [services/imageStorage.js](backend/services/imageStorage.js), which saves, serves, lists and deletes images. It uses a folder, or [services/cloudinary.js](backend/services/cloudinary.js) when that is set up. An image keeps the address it got when it was saved, so `/uploads/...` still works after a change to Cloudinary. A campaign only accepts addresses from our own folder there, exactly as an upload returned them.
+- **Deleting photos needs proof.** Every computer with the keys can reach the photos of the live site, but may have another database, in which nobody uses them. So `cleanImages.js` only deletes in Cloudinary with the folder typed out, and when a campaign in this database uses a photo from it.
 - **Nearby search without keeping locations.** Campaign locations are GeoJSON points with a `2dsphere` index, and MongoDB's `$geoNear` finds and measures the nearest ones ([services/nearbyCampaigns.js](backend/services/nearbyCampaigns.js)). A visitor's place is rounded to about 100 metres, and is never saved, logged or put in the page's address.
 - **Notifications never get in the way.** They are written after a payment or decision has been saved, by [services/notifications.js](backend/services/notifications.js), which logs its errors instead of throwing them. Only the request that really made the change sends them, so a payment confirmed by both the browser and Razorpay notifies once. A MongoDB TTL index deletes them after 90 days.
 - **Live messages say what is, not what changed.** [services/live.js](backend/services/live.js) always sends the current totals, never "₹500 more", so a message that gets lost does no harm. They contain public totals only, never names or single donations. The connection is opened with the login cookie, only from the website itself, and it is closed when the login ends. Visitors can only watch campaigns that are public.
@@ -198,9 +199,9 @@ Utthan/
 │   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
 │   │                          # nearby campaigns, notifications, campaign progress, live updates,
 │   │                          # Gemini, suggestions, offers, daily AI limit, login with Google,
-│   │                          # the built website
-│   ├── tests/                 # API tests (npm test), a stand-in for Google, server for the
-│   │                          # browser tests
+│   │                          # Cloudinary, the built website
+│   ├── tests/                 # API tests (npm test), stand-ins for Google and Cloudinary, server
+│   │                          # for the browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
 ├── frontend/
@@ -334,6 +335,12 @@ FRONTEND_URL=http://localhost:8081
 # Folder for uploaded images (backend/uploads when empty)
 UPLOAD_DIR=
 
+# Photos in Cloudinary instead (optional): all four, or none. See below
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+CLOUDINARY_FOLDER=
+
 # MongoDB: <PASSWORD> in the URL is replaced with DATABASE_PWD at startup
 DATABASE=mongodb+srv://<user>:<PASSWORD>@<cluster>.mongodb.net/utthan
 DATABASE_PWD=<your-db-password>
@@ -410,6 +417,17 @@ VITE_SUPPORT_EMAIL=utthansupport@gmail.com         # shown as "Need help?" in th
 
 It can take a few minutes until Google knows a new address. The website asks the backend for the client ID, so the frontend needs no setting. A live website needs its own address added in step 2.
 
+### Photos in Cloudinary
+
+Optional on your own computer, where photos otherwise go into `backend/uploads`. Many hosts empty such a folder at every restart, so a live site needs this.
+
+1. Create a free account on [cloudinary.com](https://cloudinary.com).
+2. Under **Settings → API Keys**, find the cloud name, the API key and the API secret, and put them into `backend/config.env`.
+3. Choose a `CLOUDINARY_FOLDER`, such as `utthan-dev`. It has no default, and it must be **another one than on the live site**: whoever cleans up in a shared folder would delete the photos of the other site.
+4. Restart the backend. If a setting is missing, it says which one and ends.
+
+New photos go there from then on, and older ones stay where they are. Without the four settings, photos go into the folder again, but campaigns still show those in Cloudinary. Only a site that runs with `NODE_ENV=production` then refuses to show them.
+
 ### Running the tests
 
 ```bash
@@ -418,11 +436,11 @@ npm test                             # or one file: npm test -- lifecycle
 npm run lint
 ```
 
-The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they never contact Google or Razorpay. Logins from Google are signed by a stand-in with its own key, and the real code checks them. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
+The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they refuse every connection to another computer. Logins from Google are signed by a stand-in with its own key, and the real code checks them. Cloudinary has a stand-in, too. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-The website of the browser tests is built and delivered by the backend, like in production. One test uses two ports instead, like `npm run dev`.
+The website of the browser tests is built and delivered by the backend, like in production. Two tests use two ports and a folder for photos instead, like `npm run dev`.
 
-473 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, the four steps to create a campaign with photos that fail, amounts that only typing changes, errors of the server and the question before leaving, editing a campaign on one page with what is locked, what is wrong, the bar to save changes, how far an approved campaign can be moved and the question before a new review, community drives from the form to the last pledge, when an event takes place and how long people can join it, also in a browser outside India, reaching the organiser of a campaign, acknowledgements and event passes on the screen and on paper, ending a campaign, long words and links on a phone, a tablet and a computer, the account menu, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, the filters and the map with the keyboard, what the dashboard says needs you, managing a campaign, the sections of the profile with what goes wrong in them, the pages for logging in, a new password and an address that does not exist, and the admin pages: the review queue with its keys, a campaign that somebody else has changed, a tab that is opened right after a decision, and managing users. Every page is also checked for accessibility with axe-core, in both themes, with the Tab key and with text of twice the size. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+475 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, the four steps to create a campaign with photos that fail, amounts that only typing changes, errors of the server and the question before leaving, editing a campaign on one page with what is locked, what is wrong, the bar to save changes, how far an approved campaign can be moved and the question before a new review, community drives from the form to the last pledge, when an event takes place and how long people can join it, also in a browser outside India, reaching the organiser of a campaign, acknowledgements and event passes on the screen and on paper, ending a campaign, long words and links on a phone, a tablet and a computer, the account menu, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, the filters and the map with the keyboard, what the dashboard says needs you, managing a campaign, the sections of the profile with what goes wrong in them, the pages for logging in, a new password and an address that does not exist, and the admin pages: the review queue with its keys, a campaign that somebody else has changed, a tab that is opened right after a decision, and managing users. Every page is also checked for accessibility with axe-core, in both themes, with the Tab key and with text of twice the size. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -433,13 +451,14 @@ npm run lint
 
 ### Running in production
 
-This isn't finished yet: images and emails still need a service that works on a host.
+This isn't finished yet: emails still need a service that works on a host.
 
 `npm start` runs the server with plain Node, without packages that are only for development. When `NODE_ENV=production` is set in the environment:
 
 - The settings only come from the environment. `config.env` isn't read, so trying this out on your own computer can't reach your real database by accident.
 - The server also delivers the website from `frontend/dist`, so build that first with `npm run build` in `frontend/`. Website and API then share one address, which `FRONTEND_URL` names.
 - The server first checks its settings ([config/settings.js](backend/config/settings.js)). It names everything that is missing or can't work, without the values, and ends. `JWT_SECRET_KEY` needs at least 32 characters, `FRONTEND_URL` needs https unless it is `localhost`, `DATABASE` needs the name of the database, `TRUST_PROXY` must be a whole number, and `RAZORPAY_KEY_ID` must be a test key.
+- Photos need the four settings of [Cloudinary](#photos-in-cloudinary), or an `UPLOAD_DIR` that you chose because it survives a restart.
 
 Everywhere, also on your own computer:
 
@@ -472,7 +491,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - **Original places, once:** `node scripts/setOriginalLocations.js` finds campaigns that were approved before the website kept their original place, also deleted ones and those that wait for another review. It only reports, and lists separately those whose place was changed since. Add `--fix` to save the places. Until then their creators can move them anywhere.
 - **Days of collection, once:** `node scripts/addCollectedDates.js` finds goods that were collected before the website kept the day, and only reports. The day comes from the last change of the pledge, which is when the organiser marked it as collected, unless somebody changed the database by hand. Look at the days, and add `--fix` to save them. Pledges whose time can't be right are listed and left alone.
 - **Event dates, only for test data:** `node scripts/addEventDates.js` finds active and pending campaigns that need volunteers and have no date, and only reports. Add `--fix` to give them made-up dates, the first one in 14 days, and `--except <slug>` to leave one out. Nobody is notified, and it refuses to run in production.
-- **Unused images:** `node scripts/cleanImages.js` finds uploaded images that no campaign and no person uses, and only reports. Images of deleted campaigns and of the last 24 hours are kept. Add `--fix` to delete the unused ones for good.
+- **Unused images:** `node scripts/cleanImages.js` finds uploaded images that no campaign and no person uses, and only reports: the folder, the name of the database, how many photos there are and how many aren't used. Images of deleted campaigns and of the last 24 hours are kept. Add `--fix` to delete the unused ones for good. In Cloudinary that also needs the folder typed out, such as `--fix --folder=utthan-live`. It refuses when that isn't the folder in the settings, when the database is on this computer, and when no campaign in the database uses a photo from the folder. It can't recognise an old copy of the live database, so never run it with one.
 
 `node scripts/checkSuggestions.js` asks Gemini about 20 made-up campaigns and counts how many categories are right. It needs your `GEMINI_API_KEY`, but no database. Run it after changing the model or the instructions.
 
@@ -546,7 +565,7 @@ Run these in `backend/`. They use the database in `config.env`.
 
 - [ ] Host the frontend and backend
 - [x] Make the CORS origin configurable through the environment
-- [ ] Move image storage off local disk to persistent cloud storage
+- [x] Move image storage off local disk to persistent cloud storage
 
 ## Roadmap
 

@@ -13,6 +13,7 @@ const ALLOWED = [
   ['request', 'https://lumberjack.razorpay.com/v1/track'],
   ['request', 'https://accounts.google.com/gsi/status'],
   ['image', 'https://tile.openstreetmap.org/1/1/0.png'],
+  ['image', 'https://res.cloudinary.com/test-cloud/image/upload/v1/utthan-test/a.png'],
 ];
 const REFUSED = [
   ['script', 'https://evil.example/script.js'],
@@ -22,6 +23,7 @@ const REFUSED = [
   ['frame', 'https://frame.evil.example'], // the browser only names the website of a frame
   ['request', 'https://evil.example/request'],
   ['image', 'https://evil.example/image.png'],
+  ['image', 'https://res.cloudinary.com/another-cloud/image/upload/v1/utthan-test/a.png'],
 ];
 
 test('the browser loads what is listed, and nothing else', async ({ browser, baseURL }) => {

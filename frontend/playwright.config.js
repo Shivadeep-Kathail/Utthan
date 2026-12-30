@@ -9,7 +9,8 @@ import { defineConfig } from 'playwright/test';
  *
  * Like in production, the backend delivers the website too, with the rules for
  * what the browser may load. A test fails when a page needs anything else.
- * Only localDevelopment.spec.js has two ports, like `npm run dev`.
+ * Photos go to a stand-in for Cloudinary there. Only localDevelopment.spec.js
+ * has two ports and keeps photos in a folder, like `npm run dev`.
  *
  * Needs `mongod`, and once: `npx playwright install chromium`.
  */
@@ -59,6 +60,7 @@ export default defineConfig({
       env: {
         ...SETTINGS,
         TEST_FRONTEND_URL: WEBSITE,
+        TEST_CLOUDINARY: 'yes',
         TEST_WEBSITE_DIR: path.resolve(import.meta.dirname, OUT_DIR, 'site'),
       },
       gracefulShutdown,

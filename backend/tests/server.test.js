@@ -107,7 +107,8 @@ const running = new Set();
 
 /** Start server.js with these settings and nothing else. */
 const run = (settings) => {
-  const child = spawn(process.execPath, ['server.js'], {
+  const offline = require.resolve('./offline');
+  const child = spawn(process.execPath, ['--require', offline, 'server.js'], {
     cwd: path.join(__dirname, '..'),
     env: { PATH: process.env.PATH, ...settings },
   });

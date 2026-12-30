@@ -26,7 +26,7 @@ const { moderate } = require('../services/campaignLifecycle');
 const goodsPledges = require('../services/goodsPledges');
 const payments = require('../services/payments');
 const formatRupees = require('../utils/formatRupees');
-const { findExtension } = require('../utils/images');
+const { findExtension, isOurImage } = require('../utils/images');
 const { atTime, startOfWeek } = require('../utils/indiaTime');
 const { asksFor } = require('../utils/needs');
 const {
@@ -173,7 +173,7 @@ const deleteCampaigns = async (campaigns) => {
 const photosOf = (campaigns) =>
   campaigns
     .flatMap(({ coverImage, images }) => [coverImage, ...images])
-    .filter((address) => address?.startsWith('/uploads/'));
+    .filter(isOurImage);
 
 // Not at the top: it reads UPLOAD_DIR, which config.env may set, when loaded
 const openStorage = () => require('../services/imageStorage');
@@ -395,8 +395,8 @@ const deleteAfterYes = async (demo, old) => {
   console.log(`  - ${photos.length} photo(s) of the demo campaigns`);
   if (old.length > 0) {
     console.log(
-      'Photos of the other campaigns stay in the uploads folder, because\n' +
-        'another database may use them, too.',
+      'Photos of the other campaigns are kept, because another database may\n' +
+        'use them, too.',
     );
   }
   console.log('User accounts are kept.');

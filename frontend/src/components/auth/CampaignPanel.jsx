@@ -37,6 +37,7 @@ function Panel({ campaign }) {
           address={coverImage}
           alt=""
           className="absolute inset-0 size-full object-cover"
+          sizes="40rem"
           fallback={
             <div className="flex size-full items-center justify-center">
               {TypeIcon && <TypeIcon className="size-12 text-muted-foreground" aria-hidden="true" />}

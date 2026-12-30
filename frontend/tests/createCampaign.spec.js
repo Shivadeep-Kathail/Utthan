@@ -1,6 +1,6 @@
 import {
   API, chooseInAccount, expect, expectOnlyDigits, fillEvent, fillMoney, fillNewCampaign, fillStory,
-  finishSteps, goNext, makeEvent, needBox, openNewcomer, PHOTO, settle, test,
+  finishSteps, goNext, makeEvent, needBox, openNewcomer, PHOTO, settle, test, UPLOADED,
 } from './helpers.js';
 
 // The form for a new campaign. Nothing is saved here: journeys.spec.js counts
@@ -78,7 +78,7 @@ test('every answer to what is needed sends the right type and data', async ({ op
     description: DESCRIPTION.trim(),
     category: 'education',
     tags: [],
-    coverImage: expect.stringMatching(/^\/uploads\/.+\.png$/),
+    coverImage: expect.stringMatching(UPLOADED),
     images: [],
     location: { type: 'Point', coordinates: [79.08, 21.14], address: 'Nagpur, India' },
   };
@@ -446,7 +446,7 @@ test('photos have their own progress, error and second try', async ({ openAs }) 
   letGo();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Waiting for review');
   expect(sent).toHaveLength(1);
-  expect(sent[0].coverImage).toMatch(/^\/uploads\//);
+  expect(sent[0].coverImage).toMatch(UPLOADED);
   expect(sent[0].images).toHaveLength(2);
 });
 

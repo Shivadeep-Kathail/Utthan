@@ -17,6 +17,7 @@ function PhotoTile({ photo, name, className, onRemove, onRetry }) {
           address={preview}
           alt={name}
           className={cn('size-full object-cover transition-opacity', !photo.url && 'opacity-50')}
+          sizes="(min-width: 48rem) 45rem, 100vw"
           fallback={(
             // Below the button
             <p className="flex size-full items-end p-2 text-xs">

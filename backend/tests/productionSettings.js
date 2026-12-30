@@ -18,5 +18,9 @@ module.exports = (changes = {}) => ({
   RAZORPAY_KEY_ID: 'rzp_test_madeup',
   RAZORPAY_KEY_SECRET: 'made-up-razorpay-secret',
   RAZORPAY_WEBHOOK_SECRET: 'made-up-webhook-secret',
+  CLOUDINARY_CLOUD_NAME: 'made-up-cloud',
+  CLOUDINARY_API_KEY: 'made-up-cloudinary-key',
+  CLOUDINARY_API_SECRET: 'made-up-cloudinary-secret',
+  CLOUDINARY_FOLDER: 'made-up-folder',
   ...changes,
 });

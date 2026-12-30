@@ -5,7 +5,7 @@ export const MAX_GALLERY_IMAGES = 8;
 const MAX_MEGABYTES = 5;
 
 /**
- * The full address of an image. Uploaded images are stored as
+ * The full address of an image. Those in the folder of the server are stored as
  * "/uploads/a.png", without the server's name, so it is added here. Any other
  * address is used as it is.
  */
@@ -16,6 +16,23 @@ export function getImageUrl(address) {
     window.location.origin,
   );
   return new URL(address, api).href;
+}
+
+const IN_CLOUDINARY = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(v\d+\/.+)$/;
+// Each one is a new picture that counts towards what we may use there
+const WIDTHS = [400, 800, 1600];
+
+/**
+ * The same image in several widths, for `srcSet`, so that a phone doesn't load
+ * more than it can show. Cloudinary makes them when somebody asks for one, in
+ * the format that suits the browser. Other images only have one size.
+ */
+export function getSrcSet(address) {
+  const [, start, end] = IN_CLOUDINARY.exec(address) ?? [];
+  if (!start) return undefined;
+  return WIDTHS
+    .map((width) => `${start}c_limit,f_auto,q_auto,w_${width}/${end} ${width}w`)
+    .join(', ');
 }
 
 /**

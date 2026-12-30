@@ -27,8 +27,7 @@ const readSettings = () => {
   }
 
   const { findProblems, getDatabase } = require('./config/settings');
-  const problems =
-    process.env.NODE_ENV === 'production' ? findProblems(process.env) : [];
+  const problems = findProblems(process.env);
   if (problems.length > 0) throw new Error(problems.join('\n'));
   return getDatabase(process.env);
 };

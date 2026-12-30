@@ -237,8 +237,8 @@ export function getContact(slug) {
  * multipart boundary. axiosClient defaults to application/json
  * which would break file uploads.
  *
- * Returns: { status, data: { url: '/uploads/...' } }. Show it with getImageUrl().
- * Errors: 400 (not an image, too large)
+ * Returns: { status, data: { url } }. Show it with CampaignImage.
+ * Errors: 400 (not an image, too large), 503 (it can't be stored right now)
  */
 export function uploadImage(file, options) {
   const formData = new FormData();

@@ -1,6 +1,6 @@
 import {
   API, chooseInAccount, chooseInMenu, createCampaign, DRIVE, expect, moderate, openNewcomer, PHOTO,
-  settle, test,
+  settle, test, UPLOADED,
 } from './helpers.js';
 
 // The page to edit a campaign. Its campaigns await review. journeys.spec.js
@@ -269,7 +269,7 @@ test('saving waits for photos, and says when one fails', async ({ openAs }) => {
   expect(sent[0]).toMatchObject({
     title: OTHER_TITLE, images: ['/uploads/b.png'],
   });
-  expect(sent[0].coverImage).toMatch(/^\/uploads\//);
+  expect(sent[0].coverImage).toMatch(UPLOADED);
 });
 
 test('leaving with changes asks first', async ({ openAs }) => {

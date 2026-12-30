@@ -67,6 +67,7 @@ const CampaignCard = memo(function CampaignCard({
           address={campaign.coverImage}
           alt=""
           className={photo}
+          sizes={isRow ? '10rem' : '(min-width: 64rem) 26rem, (min-width: 40rem) 50vw, 100vw'}
           loading="lazy"
           fallback={
             <div className={cn(photo, 'flex items-center justify-center')}>

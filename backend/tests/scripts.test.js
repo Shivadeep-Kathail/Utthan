@@ -217,6 +217,29 @@ describe('cleanImages.js', () => {
     assert.equal(code, 1);
     assert.match(output, /Usage: .*--fix/);
   });
+
+  test('says where it looks, and a folder of Cloudinary is none of it', async () => {
+    const unused = store('9-unused.png');
+    const lines = [];
+    const say = (line) => lines.push(line);
+    assert.deepEqual(await cleanImages({ say }), [unused]);
+    assert.equal(lines[0], `Folder: ${t.uploadDir} on this computer`);
+    assert.match(lines[1], /^Database: test_/);
+    assert.match(lines.at(-1), /^Nothing was deleted\..* with --fix$/);
+
+    // In the terminal it is the same, line by line
+    const { name } = mongoose.connection;
+    const DATABASE = `mongodb://127.0.0.1:${process.env.TEST_DB_PORT}/${name}?directConnection=true`;
+    const { code, output } = await runWith({ DATABASE }, 'cleanImages.js');
+    assert.equal(code, 0, output);
+    assert.deepEqual(output.trim().split('\n'), lines);
+
+    await assert.rejects(
+      cleanImages({ fix: true, folder: 'utthan-live' }),
+      /not in Cloudinary/,
+    );
+    assert.ok(stored().includes('9-unused.png'));
+  });
 });
 
 describe('setOriginalLocations.js', () => {

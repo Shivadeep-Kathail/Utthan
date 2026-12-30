@@ -60,6 +60,22 @@ const readPage = (page) => page.evaluate(() => ({
 
 const scrolledBy = (region) => region.evaluate((box) => box.scrollTop);
 
+/**
+ * Press a key that scrolls the list, and wait until it has come to a stop. It is
+ * where it should be a moment earlier, but the browser still drops a key then.
+ */
+async function pressToScroll(page, region, key) {
+  const scroll = await region.evaluateHandle((box) => {
+    const from = box.scrollTop;
+    const end = new Promise((resolve) => {
+      box.addEventListener('scrollend', () => box.scrollTop !== from && resolve());
+    });
+    return { end };
+  });
+  await page.keyboard.press(key);
+  await scroll.evaluate(({ end }) => end);
+}
+
 // With less motion, styles are only there a moment later
 for (const reducedMotion of ['no-preference', 'reduce']) {
   test(`an opened list scrolls in its panel, and nothing else moves, motion: ${reducedMotion}`, async ({ openAs }) => {
@@ -222,11 +238,11 @@ test('the keyboard reaches the last receipt, and "Show fewer" goes back', async 
     // The list itself gets the focus too, for the arrow keys
     const region = regionOf(page, list);
     await region.focus();
-    await page.keyboard.press('Home');
+    await pressToScroll(page, region, 'Home');
     await expect.poll(() => scrolledBy(region)).toBe(0);
-    await page.keyboard.press('ArrowDown');
+    await pressToScroll(page, region, 'ArrowDown');
     await expect.poll(() => scrolledBy(region)).toBeGreaterThan(0);
-    await page.keyboard.press('End');
+    await pressToScroll(page, region, 'End');
     await expect.poll(() => region.evaluate((box) =>
       Math.round(box.scrollHeight - box.clientHeight - box.scrollTop))).toBe(0);
 

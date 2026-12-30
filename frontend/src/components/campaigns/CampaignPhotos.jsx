@@ -61,6 +61,7 @@ function PhotoGrid({ images, title, className }) {
                 address={address}
                 alt={name(i)}
                 className="size-full object-cover"
+                sizes="(min-width: 80rem) 26rem, (min-width: 40rem) 33vw, 50vw"
                 loading="lazy"
                 fallback={<NoPhoto />}
               />
@@ -87,6 +88,7 @@ function PhotoGrid({ images, title, className }) {
               address={images[shown]}
               alt={name(shown)}
               className="size-full object-contain"
+              sizes="(min-width: 60rem) 56rem, 100vw"
               fallback={<NoPhoto />}
             />
           </div>

@@ -135,6 +135,11 @@ export const test = base.extend({
               body: FAKE_GOOGLE,
             });
           }
+          // Uploads go to backend/tests/fakeCloudinary.js. What it gave an
+          // address can be opened, always as the same picture
+          if (url.startsWith('https://res.cloudinary.com/test-cloud/')) {
+            return route.fulfill({ contentType: PHOTO.mimeType, body: PHOTO.buffer });
+          }
           if (url.includes('nominatim')) {
             return route.fulfill({ json: ADDRESSES });
           }
@@ -255,6 +260,17 @@ export const PHOTO = {
     'base64',
   ),
 };
+
+/** The address of a photo that was uploaded, see backend/tests/fakeCloudinary.js. */
+export const UPLOADED =
+  /^https:\/\/res\.cloudinary\.com\/test-cloud\/image\/upload\/v\d+\/utthan-test\/[\w-]+\.png$/;
+
+/** Upload a photo as the person logged in on this page. Returns its address. */
+export async function uploadPhoto(page) {
+  const res = await page.request.post(`${API}/upload`, { multipart: { image: PHOTO } });
+  expect(res.status()).toBe(200);
+  return (await res.json()).data.url;
+}
 
 /** Open the page for a new campaign and fill in its first step. */
 export async function fillStory(

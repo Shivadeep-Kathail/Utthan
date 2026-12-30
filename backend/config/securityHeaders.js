@@ -7,6 +7,7 @@
  */
 const helmet = require('helmet');
 const FRONTEND_URL = require('./frontendUrl');
+const { getCloudinary } = require('./settings');
 
 const SELF = "'self'";
 const isEncrypted = FRONTEND_URL.startsWith('https:');
@@ -18,6 +19,10 @@ const RAZORPAY_SCRIPT = 'https://checkout.razorpay.com';
 const RAZORPAY_REPORTS = 'https://lumberjack.razorpay.com';
 // https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid
 const GOOGLE = 'https://accounts.google.com/gsi/';
+// Only our own space there, because everybody can have one
+const PHOTOS = getCloudinary()
+  ? [`https://res.cloudinary.com/${getCloudinary().cloud}/`]
+  : [];
 
 module.exports = helmet({
   contentSecurityPolicy: {
@@ -32,7 +37,13 @@ module.exports = helmet({
       // Our messages, Google and Razorpay add styles of their own
       styleSrc: [SELF, "'unsafe-inline'", `${GOOGLE}style`],
       // data: for the icons of the map, blob: for a photo before its upload
-      imgSrc: [SELF, 'data:', 'blob:', 'https://tile.openstreetmap.org'],
+      imgSrc: [
+        SELF,
+        'data:',
+        'blob:',
+        'https://tile.openstreetmap.org',
+        ...PHOTOS,
+      ],
       connectSrc: [
         SELF,
         // The live connection. Older versions of Safari don't count it as ours

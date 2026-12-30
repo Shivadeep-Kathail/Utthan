@@ -1,12 +1,15 @@
 /**
  * Shared setup for the tests. Each test file gets its own database on the
  * temporary MongoDB started by run.js, and talks to the real Express app over
- * HTTP. Nothing in here can reach a database that isn't on 127.0.0.1.
+ * HTTP. Nothing in here can reach a database that isn't on 127.0.0.1, or
+ * anything else that isn't on this computer.
  */
+require('./offline');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const cloudinary = require('./fakeCloudinary');
 const fakeGoogle = require('./fakeGoogle');
 
 if (!process.env.TEST_DB_PORT) {
@@ -16,6 +19,14 @@ if (!process.env.TEST_DB_PORT) {
 // Uploaded files go here, never into the real uploads folder
 const uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'utthan-uploads-'));
 process.once('exit', () => fs.rmSync(uploadDir, { recursive: true }));
+
+// Photos are kept in that folder, or with TEST_CLOUDINARY in the one below. The
+// settings are there in any case: scripts read config.env, but only for those
+// that are missing
+const photoSettings = Object.keys(cloudinary.SETTINGS).map((name) => [
+  name,
+  process.env.TEST_CLOUDINARY ? cloudinary.SETTINGS[name] : '',
+]);
 
 // Fake settings. These replace config.env, which is never loaded.
 Object.assign(process.env, {
@@ -32,6 +43,9 @@ Object.assign(process.env, {
   // The browser tests run the website somewhere real
   FRONTEND_URL: process.env.TEST_FRONTEND_URL || 'http://frontend.test',
   UPLOAD_DIR: uploadDir,
+  ...Object.fromEntries(photoSettings),
+  // Also for the scripts that a test starts
+  NODE_OPTIONS: `--require ${JSON.stringify(require.resolve('./offline'))}`,
   // Without it, there are no pages, like on your own computer
   WEBSITE_DIR: process.env.TEST_WEBSITE_DIR || '',
   // visitorAddress.test.js sets its own
@@ -85,9 +99,9 @@ const gemini = {
 };
 const { fetch: realFetch } = globalThis;
 globalThis.fetch = async (address, options) => {
-  if (!String(address).includes('googleapis.com')) {
-    return realFetch(address, options);
-  }
+  const { host } = new URL(address);
+  if (host === cloudinary.HOST) return cloudinary.fetch(address, options);
+  if (!host.endsWith('.googleapis.com')) return realFetch(address, options);
   const question = { address, ...options, body: JSON.parse(options.body) };
   gemini.questions.push(question);
   return gemini.respond(question);
@@ -427,6 +441,7 @@ module.exports = {
   sendWebhook,
   paymentEvent,
   razorpay,
+  cloudinary,
   gemini,
   google,
   UPI,

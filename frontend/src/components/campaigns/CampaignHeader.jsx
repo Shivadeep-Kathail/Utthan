@@ -209,6 +209,7 @@ function CampaignHeader({ campaign }) {
         address={campaign.coverImage}
         alt={title}
         className={cn(PHOTO, 'object-cover')}
+        sizes="(min-width: 80rem) 34rem, (min-width: 48rem) 43vw, 100vw"
         fallback={
           <div className={cn(PHOTO, 'flex items-center justify-center bg-muted')}>
             {TypeIcon && (

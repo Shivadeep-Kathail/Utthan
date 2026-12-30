@@ -137,6 +137,7 @@ function Campaign({ campaign, onManage, onDelete }) {
         address={coverImage}
         alt=""
         loading="lazy"
+        sizes="9rem"
         className="aspect-4/3 w-full rounded-lg object-cover min-[60rem]:row-span-2 min-[60rem]:aspect-16/10"
         fallback={
           <div className="flex aspect-4/3 w-full items-center justify-center rounded-lg bg-muted min-[60rem]:row-span-2 min-[60rem]:aspect-16/10">
