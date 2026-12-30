@@ -265,8 +265,13 @@ test('a new page starts at the top, and Back returns to the same place', async (
   await typeButton(page, 'Fundraising').click();
   await expect(page).toHaveURL(/type=fundraising/);
   await page.getByRole('button', { name: /^Show \d+ campaigns?$/ }).click();
+  // The number of campaigns moves the button when it arrives. Playwright scrolls
+  // the page by itself when it presses a button that is still moving
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('main [aria-busy=true]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page).toHaveURL('/campaigns');
+  await expect(page.getByRole('button', { name: 'Clear filters' })).toBeHidden();
   await expect(page.getByRole('article').first()).toBeVisible();
   expect(await scrollY(page)).toBe(80);
 

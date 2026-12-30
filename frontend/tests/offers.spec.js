@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { findWords } from '../src/utils/offers.js';
 import {
   API, createCampaign, expect, findDay, inDays, moderate, openNewcomer, PASSWORD, quantityOf,
-  submitLogin, test,
+  settle, submitLogin, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -512,6 +512,55 @@ test('the matches are next to the sentence, or a button leads to them', async ({
     await expect(found.getByRole('heading', { name: 'Who can use what you have' }), at).toBeInViewport({ ratio: 1 });
     await expect(see, at).toBeHidden();
   }
+});
+
+test('on a phone, the button to the matches is there after every search', async ({ openAs }) => {
+  const PLACE = [70.6, 29.4];
+  await setUp(openAs, PLACE, THREE);
+  const page = await openAs();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ longitude: PLACE[0], latitude: PLACE[1] });
+  await page.goto('/give');
+  await locate(page);
+  const see = page.getByRole('button', { name: 'See 3 matches' });
+  /** The page scrolled so far that the results start behind the button. */
+  const expectButton = async () => {
+    await expect.poll(() => results(page).evaluate((one) =>
+      window.innerHeight - one.getBoundingClientRect().top)).toBeGreaterThan(0);
+    await settle(page);
+    await expect(see).toBeInViewport({ ratio: 1 });
+  };
+
+  await test.step('the campaigns are there before the page scrolls', async () => {
+    await sentence(page).fill(SENTENCE);
+    // The page scrolls in the next frame. On a busy phone that takes longer
+    await page.evaluate(() => {
+      const next = window.requestAnimationFrame.bind(window);
+      const waiting = [];
+      window.requestAnimationFrame = (draw) => waiting.push(draw);
+      window.goOn = () => {
+        window.requestAnimationFrame = next;
+        waiting.forEach((draw) => next(draw));
+      };
+    });
+    await find(page).click();
+    await expect(results(page).getByRole('article')).toHaveCount(3);
+    await page.evaluate(() => window.goOn());
+    await expectButton();
+  });
+
+  await test.step('a second search, while the first campaigns are still there', async () => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await sentence(page).fill(SENTENCE.replace('10', '9'));
+    await find(page).click();
+    await expect(quantityOf(page, 'kambal')).toHaveValue('9');
+    await expectButton();
+  });
+
+  await see.click();
+  await expect(page.getByRole('heading', { name: 'Who can use what you have' })).toBeInViewport({ ratio: 1 });
+  await expect(see).toBeHidden();
 });
 
 test('the focus goes where the next step is, and never gets lost', async ({ openAs }) => {

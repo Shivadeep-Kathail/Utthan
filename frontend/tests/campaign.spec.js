@@ -736,6 +736,73 @@ test('on phones, "Ways to help" leads to what is needed', async ({ openAs }) => 
   expect(await height()).toBe(short);
 });
 
+test('"Ways to help" stays until what is needed can be seen above it', async ({ openAs }) => {
+  const { campaign } = await openApproved(openAs, 'Porter', 'Shelves for the seed bank', 'community-drive', {
+    ...DRIVE, description: 'One line of a longer text.\n'.repeat(30),
+  });
+  const page = await openNewcomer(openAs, 'Climber');
+  const browser = await page.context().newCDPSession(page);
+  const help = button(page, 'Ways to help');
+  const needs = page.getByRole('region', { name: 'What this campaign needs' });
+  /** Scroll until what is needed starts so far below the top of the bar. */
+  const scrollTo = async (distance) => {
+    // Also while it is hidden, because its place is always kept
+    const bar = await page.locator('button', { hasText: 'Ways to help' })
+      .evaluate((one) => one.parentElement.getBoundingClientRect().top);
+    await needs.evaluate((one, top) => window.scrollBy(0, one.getBoundingClientRect().top - top), bar + distance);
+    await settle(page);
+  };
+
+  // Without loading the page again: people also turn their phone
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await open(page, campaign);
+  await expect(help).toBeHidden();
+  const heights = {};
+  for (const [width, text] of [[360, 16], [320, 16], [360, 32], [320, 32]]) {
+    await test.step(`${width}px, text of ${text}px`, async () => {
+      await browser.send('Page.setFontSizes', { fontSizes: { standard: text, fixed: 13 } });
+      await page.setViewportSize({ width, height: 640 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(help).toBeInViewport({ ratio: 1 });
+      heights[text] = await help.evaluate((one) => one.parentElement.offsetHeight);
+      await scrollTo(8); // on the screen, but behind the bar
+      await expect(help).toBeInViewport({ ratio: 1 });
+      await scrollTo(-8); // above it
+      await expect(help).toBeHidden();
+      await scrollTo(8);
+      await expect(help).toBeInViewport({ ratio: 1 });
+      await help.click();
+      await expect(page.getByRole('heading', { name: 'What this campaign needs' })).toBeFocused();
+      await expect(help).toBeHidden();
+    });
+  }
+  expect(heights[32]).toBeGreaterThan(heights[16]);
+});
+
+test('leaving the page while "Ways to help" is there causes no error', async ({ openAs }) => {
+  const { campaign } = await openApproved(openAs, 'Ferrier', 'Ropes for the ferry', 'community-drive', {
+    ...DRIVE, description: 'One line of a longer text.\n'.repeat(30),
+  });
+  const page = await openAs();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  // React removes a page first, and stops what belonged to it in a later task.
+  // On a busy phone the page is drawn in between. Here that always happens
+  await page.addInitScript(() => {
+    const { postMessage } = MessagePort.prototype;
+    MessagePort.prototype.postMessage = function postLater(...message) {
+      requestAnimationFrame(() => requestAnimationFrame(() => postMessage.apply(this, message)));
+    };
+  });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await open(page, campaign);
+  await expect(button(page, 'Ways to help')).toBeInViewport({ ratio: 1 });
+  await page.getByRole('link', { name: 'All campaigns' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Campaigns');
+  await settle(page);
+  expect(errors).toEqual([]);
+});
+
 /** Answer with this campaign, but with some of it changed. */
 async function changeAnswer(page, { slug }, getChanges) {
   await page.route(`${API}/campaign/${slug}`, async (route) => {
