@@ -20,6 +20,9 @@ exports.findExtension = (buffer) => {
 
 const UPLOADED = /^\/uploads\/[\w-]+\.(jpe?g|png|gif|webp)$/i;
 
-/** Is this one of our uploaded images, or an image on another website? */
-exports.isImageAddress = (value) =>
-  UPLOADED.test(value) || /^https?:\/\/[^\s/]+\/\S+$/i.test(value);
+/**
+ * Is this an image that was uploaded here? One on another website could be
+ * replaced later, and its owner would see who opens the page. Browsers refuse
+ * them too, see config/securityHeaders.js.
+ */
+exports.isOurImage = (value) => UPLOADED.test(value);

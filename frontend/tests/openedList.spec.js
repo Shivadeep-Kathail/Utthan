@@ -123,7 +123,8 @@ test('the scrollbar is quiet until the list is used, and nothing moves for it', 
       const { x, y, width } = await region.boundingBox();
       const picture = await page.screenshot({ clip: { x: x + width - 6, y: Math.round(y + down), width: 6, height: 1 } });
       return page.evaluate(async (data) => {
-        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const image = Object.assign(new Image(), { src: `data:image/png;base64,${data}` });
+        await image.decode();
         const canvas = Object.assign(document.createElement('canvas'), { width: 6, height: 1 });
         const context = canvas.getContext('2d');
         context.drawImage(image, 0, 0);

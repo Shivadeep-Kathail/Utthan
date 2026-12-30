@@ -137,7 +137,7 @@ function NearbyMap({ place, radius, campaigns, active, onActivate, className }) 
         <ZoomControl position="bottomleft" />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <ShowCircle place={place} radius={radius} />
         <Circle

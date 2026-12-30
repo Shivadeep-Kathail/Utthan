@@ -5,6 +5,8 @@ import fakeGoogle from '../../backend/tests/fakeGoogle.js';
 // The accounts made by backend/tests/browserServer.js
 const PASSWORD = 'Password123';
 const API = 'http://localhost:8090/api';
+// Those of playwright.config.js. Not your own site, which is on localhost too
+const OWN = [8090, 8092, 8093].map((port) => `http://localhost:${port}`);
 
 const sign = (text) =>
   createHmac('sha256', 'test-key-secret').update(text).digest('hex');
@@ -77,6 +79,13 @@ export const settle = (page) =>
     }
   });
 
+/**
+ * Wait until the animation from one page to the next is over. The browser
+ * reports an error when somebody goes back while it still runs.
+ */
+export const pageAnimationEnds = (page) =>
+  page.waitForFunction(() => document.activeViewTransition === null);
+
 /** What can be seen of a control with a few options, and of its options. */
 export const readLook = (control) => control.evaluate((box) => {
   const line = getComputedStyle(box, '::after');
@@ -109,9 +118,9 @@ export const test = base.extend({
     await provide(async (name, options) => {
       const context = await browser.newContext({ baseURL, ...options });
       contexts.push(context);
-      // Nothing may leave this computer
+      // Nothing may leave this computer, or reach your own site
       await context.route(
-        (url) => url.hostname !== 'localhost',
+        (url) => !OWN.includes(url.origin),
         (route) => {
           const url = route.request().url();
           if (url.includes('checkout.razorpay.com')) {
@@ -226,7 +235,7 @@ export async function createCampaign(page, title, type, fields = {}) {
       description: 'A description that is long enough. '.repeat(3),
       type,
       category: 'education',
-      coverImage: 'https://example.com/cover.png',
+      coverImage: '/uploads/cover.png',
       location: { type: 'Point', coordinates: [77.2, 28.6], address: 'Delhi' },
       ...TYPES[type],
       // Whoever asks for people says when

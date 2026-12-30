@@ -1,6 +1,6 @@
 import {
   API, chooseInAccount, donate, expect, itemRow, moderate, OLDEST_FIRST, openCampaign,
-  openCreator, pledgeRice, submitLogin, test,
+  openCreator, pageAnimationEnds, pledgeRice, submitLogin, test,
 } from './helpers.js';
 
 // The phase allows two seconds from a donation to a moving bar
@@ -183,6 +183,7 @@ test('one connection for 20 campaign pages, and a new one for every login', asyn
     const title = titles[i % 2];
     await page.getByRole('link', { name: title }).click();
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    await pageAnimationEnds(page);
     await page.goBack();
   }
   // Every page was watched once, and let go of again

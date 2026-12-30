@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const validator = require('validator');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const { isImageAddress } = require('../utils/images');
+const { isOurImage } = require('../utils/images');
 const { NAME, maxLength } = require('../utils/maxLength');
 const whenChanged = require('../utils/whenChanged');
 
@@ -88,7 +88,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       validate: whenChanged(
         'image',
-        (value) => !value || isImageAddress(value),
+        (value) => !value || isOurImage(value),
         'The profile picture must be an uploaded image.',
       ),
     },

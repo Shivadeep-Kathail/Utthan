@@ -27,6 +27,7 @@
     "mongoose": "^9.13.6",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.11",
+    "proxy-addr": "^2.0.8",
     "razorpay": "^2.9.8",
     "slugify": "^1.6.9",
     "socket.io": "^4.8.4",

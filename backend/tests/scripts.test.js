@@ -174,10 +174,12 @@ describe('cleanImages.js', () => {
 
   test('finds images nobody uses, and deletes them only with --fix', async () => {
     const [user] = await Promise.all([t.makeUser(), t.Campaign.deleteMany({})]);
-    await t.makeCampaign(user, {
+    const { _id } = await t.makeCampaign(user, {
       coverImage: store('1-cover.png'),
-      images: [store('2-gallery.webp'), 'https://example.com/a.png'],
     });
+    // From before only our own images were accepted
+    const images = [store('2-gallery.webp'), 'https://example.com/a.png'];
+    await t.Campaign.collection.updateOne({ _id }, { $set: { images } });
     // It can still be restored
     await t.makeCampaign(user, {
       coverImage: store('3-deleted.jpg'),

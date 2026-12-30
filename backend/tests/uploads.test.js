@@ -179,6 +179,94 @@ describe('image addresses on a campaign', () => {
     }
   });
 
+  describe('of other websites', () => {
+    const OUTSIDE = [
+      'https://example.com/a.png',
+      'http://localhost:8080/uploads/1-a.png',
+      'https://evil.example/uploads/1-a.png',
+    ];
+    const edit = ({ slug }, body) =>
+      t.request('PATCH', `/campaign/${slug}`, { as: user, body });
+
+    test('are refused for new campaigns', async () => {
+      for (const image of OUTSIDE) {
+        for (const fields of [{ coverImage: image }, { images: [image] }]) {
+          const res = await create(fields);
+          assert.equal(res.status, 400, image);
+          assert.match(res.json.message, /uploaded image/);
+        }
+      }
+    });
+
+    test('and when a campaign changes', async () => {
+      const campaign = await t.makeCampaign(user, {
+        images: ['/uploads/1.png'],
+      });
+      for (const image of OUTSIDE) {
+        for (const fields of [
+          { coverImage: image },
+          { images: ['/uploads/1.png', image] },
+        ]) {
+          const res = await edit(campaign, fields);
+          assert.equal(res.status, 400, image);
+          assert.match(res.json.message, /uploaded image/);
+        }
+      }
+    });
+
+    test('but older campaigns can still be edited, and keep theirs', async () => {
+      const [cover, first, second] = OUTSIDE;
+      const campaign = await t.makeCampaign(user);
+      await t.Campaign.collection.updateOne(
+        { _id: campaign._id },
+        { $set: { coverImage: cover, images: [first, second] } },
+      );
+      const read = async () => {
+        const { coverImage, images } = await t.Campaign.findById(campaign._id);
+        return [coverImage, ...images];
+      };
+
+      // The form sends all of them each time
+      const form = { coverImage: cover, images: [first, second] };
+      const title = 'Another perfectly valid title';
+      assert.equal((await edit(campaign, { ...form, title })).status, 200);
+      assert.deepEqual(await read(), [cover, first, second]);
+
+      // One is replaced by an upload, and then the order changes
+      let images = [second, '/uploads/new.png'];
+      assert.equal((await edit(campaign, { ...form, images })).status, 200);
+      assert.deepEqual(await read(), [cover, second, '/uploads/new.png']);
+      images = ['/uploads/new.png', second];
+      assert.equal((await edit(campaign, { ...form, images })).status, 200);
+
+      // One that is gone doesn't come back, and there are no others
+      for (const image of [first, 'https://example.com/other.png']) {
+        const res = await edit(campaign, { images: [second, image] });
+        assert.equal(res.status, 400, image);
+      }
+      assert.deepEqual(await read(), [cover, '/uploads/new.png', second]);
+    });
+
+    test('the same for profile pictures', async () => {
+      const person = await t.makeUser();
+      const update = (body) =>
+        t.request('PATCH', '/users/updateMe', { as: person, body });
+      for (const image of OUTSIDE) {
+        assert.equal((await update({ image })).status, 400, image);
+      }
+      assert.equal((await update({ image: '/uploads/me.png' })).status, 200);
+
+      await t.User.collection.updateOne(
+        { email: person.email },
+        { $set: { image: OUTSIDE[0] } },
+      );
+      const res = await update({ image: OUTSIDE[0], name: 'New Name' });
+      assert.equal(res.status, 200);
+      assert.equal(res.data.user.name, 'New Name');
+      assert.equal(res.data.user.image, OUTSIDE[0]);
+    });
+  });
+
   test('a gallery has at most 8 images', async () => {
     const images = (count) =>
       Array.from({ length: count }, (_, i) => `/uploads/${i}-x.png`);

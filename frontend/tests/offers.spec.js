@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { findWords } from '../src/utils/offers.js';
 import {
-  API, createCampaign, expect, findDay, inDays, moderate, openNewcomer, PASSWORD, quantityOf,
-  settle, submitLogin, test,
+  API, createCampaign, expect, findDay, inDays, moderate, openNewcomer, pageAnimationEnds,
+  PASSWORD, quantityOf, settle, submitLogin, test,
 } from './helpers.js';
 
 // These leave campaigns that await review. journeys.spec.js counts them, so
@@ -181,6 +181,7 @@ test('what was understood can be corrected without asking again', async ({ openA
   // Back from a campaign, everything is still there
   await card(page, 'clinic').getByRole('link', { name: 'Soap for the clinic' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Soap for the clinic');
+  await pageAnimationEnds(page);
   await page.goBack();
   await expect(sentence(page)).toHaveValue('5 kilo chawal and a sofa');
   await expect(quantityOf(page, 'Soap')).toHaveValue('2');
@@ -738,6 +739,7 @@ test('the button to ask is gone until the text or the place changes', async ({ o
   // Back from a campaign it is still answered
   await card(page, 'salt lake').getByRole('link', { name: 'Blankets for the salt lake' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Blankets for the salt lake');
+  await pageAnimationEnds(page);
   await page.goBack();
   await expect(quantityOf(page, 'kambal')).toHaveValue('7');
   await expectAsking(false);

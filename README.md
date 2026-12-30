@@ -70,7 +70,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Creator tools:** the manage panel shows a campaign's donations, participants or goods pledges depending on its type, and a tab for each in a community drive. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected or release them in either place. The dashboard says how many are waiting
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
-- **Security layers:** Helmet, credentialed CORS, rate limiting (stricter on login, also with Google, signup and password reset, and on opening contact details), request size limits, centralized error handling, maximum lengths, and an input check that refuses database operators, repeated parameters and endlessly nested lists. Text is stored exactly as typed, and React escapes it when it is shown
+- **Security layers:** a list of everything the browser may load, Helmet, credentialed CORS, rate limiting (stricter on login, also with Google, signup and password reset, and on opening contact details), request size limits, a limit on live connections per address, centralized error handling, maximum lengths, and an input check that refuses database operators, repeated parameters and endlessly nested lists. Text is stored exactly as typed, and React escapes it when it is shown
 - **UI:** responsive, light and dark themes, keyboard use and readable contrast (WCAG AA), and an error screen instead of a blank page. Each page's code is downloaded only when it is opened
 
 **In progress and planned**
@@ -150,7 +150,7 @@ sequenceDiagram
 - **One Campaign model, four types.** A `type` field switches which goals are required: `amountNeeded` for `fundraising`, `participantGoal` for `participation`, `items` for `goods-donation`, and at least two of them for a `community-drive`. Every type that asks for people also has `eventStart` and `eventEnd`. Virtual fields expose the progress of each part. No code asks for the type to find out what a campaign needs. It asks [utils/needs.js](backend/utils/needs.js), so payments, pledges and joining follow the same rules in a drive as everywhere else.
 - **The parts of a community drive don't stop each other.** When its money goal is reached, donations stop, but people can still pledge and join. It closes by itself only when it asks for money and goods and has all of both. Each of these changes writes to the campaign in its transaction, so when the last payment and the last item arrive at the same moment, it closes exactly once.
 - **Idempotent, signature-verified payments.** Razorpay signatures are checked with HMAC on both confirmation paths, the webhook verifies the raw request body, and one atomic step per donation prevents double-counting.
-- **Cookie-based auth.** The JWT is issued as an httpOnly cookie (`Secure` in production). The React client never reads, stores or forwards the token, which removes the usual XSS token-theft path. Signup ignores any client-supplied role, and changing a password invalidates older tokens. The token is never part of a response body.
+- **Cookie-based auth.** The JWT is issued as an httpOnly cookie (`Secure` in production). It is also `SameSite=Lax`, so another website can link here, but can't change anything in the name of somebody who is logged in. The React client never reads, stores or forwards the token, which removes the usual XSS token-theft path. Signup ignores any client-supplied role, and changing a password invalidates older tokens. The token is never part of a response body.
 - **Google says who someone is, not what they own here.** Google's button gives the browser a signed login, and [services/googleLogin.js](backend/services/googleLogin.js) checks on the server that Google made it, for this website, and that it isn't too old. People are recognised by Google's number for them, because their address can change. Signup doesn't check whose email address it is, so somebody could have made an account with the address of another person and be waiting for them. An account with a password is therefore never connected just because the address is the same: it takes the password, or a new one set by email, which ends all other sessions.
 - **Composable RBAC.** `protect` and `requireRole(...)` middleware compose per route, so permissions are declared where the route is defined instead of being scattered through controllers.
 - **Counters that match their records.** Payments, goods pledges, collections, joining and leaving each change the record and the campaign's total in one MongoDB transaction. Two people going for the last place or the last item conflict on the campaign, so MongoDB retries the second one and it is told that nothing is left.
@@ -165,6 +165,10 @@ sequenceDiagram
 - **An approved campaign stays near its place.** The first approval saves the coordinates in the same update, and [services/campaignPlace.js](backend/services/campaignPlace.js) measures every later move from there, so many small moves don't add up to a big one. Only the creator and admins get these coordinates.
 - **Allowlisted queries.** Each list endpoint names the fields that can be filtered, sorted and returned. Anything else in the query string is ignored, so private fields such as payout and contact details can't be requested.
 - **Soft deletes.** Campaigns and users are marked rather than removed, and admins can restore them. Permanent deletion is refused for campaigns that received money and for users with any campaigns, donations, pledges or participations.
+- **One address in production.** The backend also delivers the built website ([services/website.js](backend/services/website.js)), so pages, API and live connection share an address, and the cookie never travels between websites. Every address of a page gets the same file, while unknown ones under `/api` and `/uploads` stay a `404`.
+- **The browser only loads what is listed.** [config/securityHeaders.js](backend/config/securityHeaders.js) names our own address, Razorpay, Google's login and OpenStreetMap. Scripts written into a page never run. The browser tests use the same rules, so a page that needs anything else fails there.
+- **Limits count the right person.** Behind a proxy, all visitors come from one address, and the header with the real one can be made up. [utils/visitorAddress.js](backend/utils/visitorAddress.js) counts the proxies from our side, so what a visitor adds never matters. The rate limits and the limit on live connections share it.
+- **Only our own images.** An image on another website could be replaced after the review, and its owner would see who opens the page. Campaigns from before this rule keep theirs and can still be edited.
 - **Images behind a small interface.** `services/imageStorage.js` saves, serves, lists and deletes images, and campaigns store relative addresses such as `/uploads/...`. Moving to cloud storage only changes that one file.
 - **Nearby search without keeping locations.** Campaign locations are GeoJSON points with a `2dsphere` index, and MongoDB's `$geoNear` finds and measures the nearest ones ([services/nearbyCampaigns.js](backend/services/nearbyCampaigns.js)). A visitor's place is rounded to about 100 metres, and is never saved, logged or put in the page's address.
 - **Notifications never get in the way.** They are written after a payment or decision has been saved, by [services/notifications.js](backend/services/notifications.js), which logs its errors instead of throwing them. Only the request that really made the change sends them, so a payment confirmed by both the browser and Razorpay notifies once. A MongoDB TTL index deletes them after 90 days.
@@ -180,8 +184,8 @@ Utthan/
 ├── backend/
 │   ├── app.js                 # middleware stack and route mounting
 │   ├── server.js              # settings, DB connection, server start, live connections, clean stop
-│   ├── config/                # check of the settings for production, Razorpay client,
-│   │                          # website address, .env.example
+│   ├── config/                # check of the settings for production, what the browser may load,
+│   │                          # login cookie, Razorpay client, website address, .env.example
 │   ├── controllers/           # auth, user, campaign, donation, goods donation, participation,
 │   │                          # payment + webhook, notification, upload, AI, offers, admin, health, errors
 │   ├── middleware/            # auth (protect, optionalAuth, requireRole), upload (multer),
@@ -193,7 +197,8 @@ Utthan/
 │   │                          # places, delete unused images, check the AI
 │   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
 │   │                          # nearby campaigns, notifications, campaign progress, live updates,
-│   │                          # Gemini, suggestions, offers, daily AI limit, login with Google
+│   │                          # Gemini, suggestions, offers, daily AI limit, login with Google,
+│   │                          # the built website
 │   ├── tests/                 # API tests (npm test), a stand-in for Google, server for the
 │   │                          # browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
@@ -202,6 +207,7 @@ Utthan/
 │   ├── index.html
 │   ├── dev/                   # all shared components on one page: /dev/components.html while
 │   │                          # npm run dev is running. Not part of the built website
+│   ├── .env.production        # the address of the API for npm run build
 │   ├── tests/                 # browser tests (npm test)
 │   └── src/
 │       ├── api/               # Axios client and modules: auth, campaigns, donations,
@@ -249,7 +255,7 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Uploads | `/upload` | `POST /` (multipart field `image`) |
 | AI | `/ai` | `GET /status` (public: is it available?) · `POST /suggest-tags` (`title`, `description`) |
 | Offers | `/offers` | `POST /read` (public) · `POST /matches` (public) |
-| Health | `/health` | `GET /` (public, no rate limit): is the server running, and is the database `connected`? |
+| Health | `/health` | `GET /` (public, no rate limit): is the server running, and is the database `connected`? · `GET /address`: only with `SHOW_VISITOR_ADDRESS`, see [Behind a proxy](#behind-a-proxy) |
 | Statistics | `/stats` | `GET /` (public, at most five minutes old) |
 | Admin: statistics | `/admin/stats` | `GET /` (admin, moderator) |
 | Admin: campaigns | `/admin/campaigns` | `GET /` `/counts` `/pending` `/active` `/flagged` `/rejected` `/closed` `/deleted` `/:id` · `PATCH /:id/approve` `/reject` `/flag` `/reinstate` `/close` `/soft-delete` `/restore` · `DELETE /:id` (admin only) |
@@ -414,7 +420,9 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they never contact Google or Razorpay. Logins from Google are signed by a stand-in with its own key, and the real code checks them. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-471 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, the four steps to create a campaign with photos that fail, amounts that only typing changes, errors of the server and the question before leaving, editing a campaign on one page with what is locked, what is wrong, the bar to save changes, how far an approved campaign can be moved and the question before a new review, community drives from the form to the last pledge, when an event takes place and how long people can join it, also in a browser outside India, reaching the organiser of a campaign, acknowledgements and event passes on the screen and on paper, ending a campaign, long words and links on a phone, a tablet and a computer, the account menu, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, the filters and the map with the keyboard, what the dashboard says needs you, managing a campaign, the sections of the profile with what goes wrong in them, the pages for logging in, a new password and an address that does not exist, and the admin pages: the review queue with its keys, a campaign that somebody else has changed, a tab that is opened right after a decision, and managing users. Every page is also checked for accessibility with axe-core, in both themes, with the Tab key and with text of twice the size. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+The website of the browser tests is built and delivered by the backend, like in production. One test uses two ports instead, like `npm run dev`.
+
+473 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, the four steps to create a campaign with photos that fail, amounts that only typing changes, errors of the server and the question before leaving, editing a campaign on one page with what is locked, what is wrong, the bar to save changes, how far an approved campaign can be moved and the question before a new review, community drives from the form to the last pledge, when an event takes place and how long people can join it, also in a browser outside India, reaching the organiser of a campaign, acknowledgements and event passes on the screen and on paper, ending a campaign, long words and links on a phone, a tablet and a computer, the account menu, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, the filters and the map with the keyboard, what the dashboard says needs you, managing a campaign, the sections of the profile with what goes wrong in them, the pages for logging in, a new password and an address that does not exist, and the admin pages: the review queue with its keys, a campaign that somebody else has changed, a tab that is opened right after a decision, and managing users. Every page is also checked for accessibility with axe-core, in both themes, with the Tab key and with text of twice the size. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -430,13 +438,25 @@ This isn't finished yet: images and emails still need a service that works on a 
 `npm start` runs the server with plain Node, without packages that are only for development. When `NODE_ENV=production` is set in the environment:
 
 - The settings only come from the environment. `config.env` isn't read, so trying this out on your own computer can't reach your real database by accident.
-- The server first checks its settings ([config/settings.js](backend/config/settings.js)). It names everything that is missing or can't work, without the values, and ends. `JWT_SECRET_KEY` needs at least 32 characters, `FRONTEND_URL` needs https unless it is `localhost`, `DATABASE` needs the name of the database, and `RAZORPAY_KEY_ID` must be a test key.
+- The server also delivers the website from `frontend/dist`, so build that first with `npm run build` in `frontend/`. Website and API then share one address, which `FRONTEND_URL` names.
+- The server first checks its settings ([config/settings.js](backend/config/settings.js)). It names everything that is missing or can't work, without the values, and ends. `JWT_SECRET_KEY` needs at least 32 characters, `FRONTEND_URL` needs https unless it is `localhost`, `DATABASE` needs the name of the database, `TRUST_PROXY` must be a whole number, and `RAZORPAY_KEY_ID` must be a test key.
 
 Everywhere, also on your own computer:
 
 - Requests are accepted once the database is connected. If it can't be reached, the server says so and ends.
 - `GET /api/health` answers `200` while the server runs, also when the database is gone, because restarting the server doesn't bring that back. While the server stops, it is a `503`.
 - After `SIGTERM` or Ctrl+C, the server accepts no new connections, finishes the requests it has, and ends. Open pages connect again by themselves. After 20 seconds it ends anyway, and after a second Ctrl+C at once.
+- One internet address can have 50 live connections (`LIVE_CONNECTIONS_MAX`), because a hostel or college often shares one. Pages without one still work, but only show new numbers after a reload.
+
+#### Behind a proxy
+
+On a host, visitors reach the server through one or more proxies. `TRUST_PROXY` says how many. Too low, and visitors share a rate limit. Too high, and they can get past it with a made-up address. To find the number on a new host:
+
+1. Start with `TRUST_PROXY=0` and `SHOW_VISITOR_ADDRESS=true`, and look up your own internet address.
+2. Send a made-up one along: `curl -H 'X-Forwarded-For: 1.2.3.4' https://<site>/api/health/address`
+3. `TRUST_PROXY` is the position of **your** address in `addresses`, counted from 0.
+4. Set it and try again a few times, also with mobile data. `counted` must always be your address, never `1.2.3.4`. If the position changes, no number is safe.
+5. Remove `SHOW_VISITOR_ADDRESS`.
 
 ### Testing payments locally
 
@@ -471,6 +491,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Campaign lifecycle with reasons, history and conflict handling
 - [x] Automated API tests and linting
 - [x] Settings checked before a production start, health check and clean stop
+- [x] Website and API on one address, with a list of what the browser may load
 - [x] Filtering, sorting, pagination and field limiting
 - [x] Razorpay orders, payment verification and webhook
 - [x] Payments, pledges and participants counted exactly once, with a script that checks the totals

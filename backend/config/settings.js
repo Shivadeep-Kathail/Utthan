@@ -6,6 +6,7 @@
  */
 const REQUIRED = [
   'FRONTEND_URL',
+  'TRUST_PROXY',
   'DATABASE',
   'JWT_SECRET_KEY',
   'JWT_EXPIRY',
@@ -37,6 +38,11 @@ const RULES = {
   FRONTEND_URL: [
     isWebsite,
     'must be the address of the website, starting with https:// and without a path',
+  ],
+  // Not "true": then everybody could make up an address and get past the limits
+  TRUST_PROXY: [
+    (value) => /^\d+$/.test(value),
+    'must be a whole number: how many proxies are between visitors and this server',
   ],
   // Without a name, MongoDB silently uses a database called "test"
   DATABASE: [

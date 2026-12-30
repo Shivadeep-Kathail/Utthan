@@ -3,14 +3,16 @@ const cookieParser = require('cookie-parser');
 
 const cors = require('cors');
 const rateLimiter = require('express-rate-limit');
-const helmet = require('helmet');
 
 const FRONTEND_URL = require('./config/frontendUrl');
+const securityHeaders = require('./config/securityHeaders');
 const AppError = require('./utils/appError');
 const globalErrorHandler = require('./controllers/errorController');
-const { getHealth } = require('./controllers/healthController');
+const { getAddress, getHealth } = require('./controllers/healthController');
 const checkInput = require('./middleware/checkInput');
 const imageStorage = require('./services/imageStorage');
+const website = require('./services/website');
+const { isProxy } = require('./utils/visitorAddress');
 
 const userRouter = require('./routes/userRoutes');
 const campaignRouter = require('./routes/campaignRoutes');
@@ -29,6 +31,8 @@ const offerRouter = require('./routes/offerRoutes');
 
 const app = express();
 
+app.set('trust proxy', isProxy);
+
 // While the server stops, a browser that is still connected gets this one
 // answer and then has to connect again, to the server that takes over
 app.use((req, res, next) => {
@@ -36,9 +40,13 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(helmet());
+app.use(securityHeaders);
 
 app.use('/uploads', imageStorage.serve);
+
+// Before the checks of what is sent to the API. A page may have an address that
+// those refuse, such as /campaigns/books?give=a&give=b
+app.use(website.serve);
 
 app.use(
   cors({
@@ -60,6 +68,7 @@ app.use(
 
 // Also before it, because the hosting service asks all the time
 app.get('/api/health', getHealth);
+app.get('/api/health/address', getAddress);
 
 const apiLimiter = rateLimiter({
   windowMs: 15 * 60 * 1000,

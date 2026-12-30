@@ -39,7 +39,7 @@ const toCampaign = (title, i, fields = {}) => ({
   isDeleted: false,
   amountNeeded: 1000,
   amountRaised: 0,
-  coverImage: 'https://example.com/cover.png',
+  coverImage: '/uploads/cover.png',
   images: [],
   creator: { _id: 'u1', name: 'Asha', email: 'asha@example.com' },
   location: { address: 'Nagpur', description: 'Behind the station' },
@@ -164,7 +164,7 @@ const FULL = toCampaign(LONG, 1, {
   participantCount: 3,
   amountRaised: 250,
   status: 'flagged',
-  images: ['https://example.com/1.png', 'https://example.com/2.png'],
+  images: ['/uploads/1.png', '/uploads/2.png'],
   creator: { _id: 'u1', name: LONG, email: `${LONG}@example.com`.slice(-90), isDeleted: true },
   location: { address: LONG, description: LONG },
   moderationHistory: [

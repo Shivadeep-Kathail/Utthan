@@ -600,7 +600,10 @@ test('buttons that wait for an answer keep their size and the focus', async ({ o
     await expect(one).toBeFocused();
     const { width, height } = await one.boundingBox();
     expect([width, height]).toEqual([before.width, before.height]);
+    // The button is faster than its request
+    await expect.poll(() => typeof answer).toBe('function');
     answer();
+    answer = undefined;
     await expect(one).toBeEnabled();
     await expect(one).toBeFocused();
     await expect(one).toHaveAccessibleName(name);

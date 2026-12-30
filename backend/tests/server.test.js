@@ -8,7 +8,9 @@ const { test, before, beforeEach, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const fs = require('node:fs');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 const socketClient = require('socket.io-client');
 const productionSettings = require('./productionSettings');
@@ -16,6 +18,11 @@ const productionSettings = require('./productionSettings');
 const HOST = '127.0.0.1';
 const FRONTEND_URL = 'http://localhost:8081';
 const SLUG = 'made-up-campaign'; // doesn't exist, so the answer is a 404
+
+const PAGE = '<!doctype html><title>The website</title>';
+const site = fs.mkdtempSync(path.join(os.tmpdir(), 'utthan-website-'));
+process.once('exit', () => fs.rmSync(site, { recursive: true }));
+fs.writeFileSync(path.join(site, 'index.html'), PAGE);
 
 const until = async (isTrue, what, seconds = 15) => {
   const deadline = Date.now() + seconds * 1000;
@@ -146,6 +153,7 @@ const start = async (changes) => {
     productionSettings({
       PORT: String(port),
       FRONTEND_URL,
+      WEBSITE_DIR: site,
       DATABASE: gate.address,
       ...changes,
     }),
@@ -188,6 +196,7 @@ describe('starting', () => {
   test('it says what is wrong, but never the value', async () => {
     const wrong = {
       FRONTEND_URL: 'http://wrong.example',
+      TRUST_PROXY: 'wrong-number',
       DATABASE: 'mongodb://site:wrong-inside@wrong.example',
       JWT_SECRET_KEY: 'wrong-secret',
       JWT_EXPIRY: 'wrong-expiry',
@@ -229,6 +238,14 @@ describe('starting', () => {
     assert.doesNotMatch(server.output, /made-up|running/);
   });
 
+  test('so it does when the website is not built', async () => {
+    const empty = path.join(site, 'empty');
+    const server = await start({ WEBSITE_DIR: empty });
+    assert.equal(await server.end(), 1);
+    assert.match(server.output, /can't start[^]*npm run build/);
+    assert.doesNotMatch(server.output, /made-up|running/);
+  });
+
   test('so it does when the port is taken', async () => {
     const other = net.createServer();
     const PORT = String(await listen(other));
@@ -241,6 +258,57 @@ describe('starting', () => {
 });
 
 describe('running', () => {
+  test('pages, the API and a login work on one address', async () => {
+    const server = await start({ TRUST_PROXY: '1' });
+    await server.says('is running on port');
+    const page = await fetch(`${server.address}/campaigns/books`);
+    assert.equal(page.status, 200);
+    assert.equal(await page.text(), PAGE);
+
+    const send = async (method, address, options) => {
+      const res = await fetch(`${server.address}/api${address}`, {
+        method,
+        ...options,
+      });
+      const [cookie] = res.headers.getSetCookie();
+      const [value, ...rest] = cookie.split('; ');
+      // When it ends is different for each of them
+      const names = rest.filter((one) => !one.startsWith('Expires='));
+      return { status: res.status, value, options: names.sort() };
+    };
+    const signUp = await send('POST', '/users/signup', {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Asha',
+        email: 'asha@example.com',
+        password: 'Password123',
+        passwordConfirm: 'Password123',
+      }),
+    });
+    assert.equal(signUp.status, 201);
+    assert.match(signUp.value, /^jwt=.{20}/);
+    // Never without encryption, and not when another website sends something
+    const options = ['HttpOnly', 'Path=/', 'SameSite=Lax', 'Secure'];
+    assert.deepEqual(signUp.options, options);
+
+    // With other options, the browser would keep the login
+    const headers = { Cookie: signUp.value };
+    for (const [method, address] of [
+      ['POST', '/users/logout'],
+      ['DELETE', '/users/deleteMe'],
+    ]) {
+      const ended = await send(method, address, { headers });
+      assert.equal(ended.value, 'jwt=', address);
+      assert.deepEqual(ended.options, options, address);
+    }
+
+    // How it finds the address of a visitor isn't for everybody
+    const res = await fetch(`${server.address}/api/health/address`);
+    assert.equal(res.status, 404);
+    server.stop();
+    assert.equal(await server.end(), 0);
+  });
+
   test('health says when the database is gone, and when it is back', async () => {
     const server = await start({ RATE_LIMIT_MAX: '1' });
     await server.says('is running on port');

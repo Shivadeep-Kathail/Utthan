@@ -51,6 +51,7 @@ describe('settings for production', () => {
       'mongodb+srv://site:secret@cluster.example/',
       'mongodb+srv://site:secret@cluster.example/?w=majority',
     ],
+    TRUST_PROXY: ['true', '-1', '1.5', '10.0.0.0/8', 'loopback'],
     JWT_SECRET_KEY: ['a'.repeat(31)],
     JWT_EXPIRY: ['30', '0d', 'd', 'soon', '30 fish'],
     JWT_COOKIE_EXPIRY: ['30d', '0', '-1', 'soon'],
@@ -75,6 +76,7 @@ describe('settings for production', () => {
       { FRONTEND_URL: 'http://127.0.0.1:8081' },
       { DATABASE: 'mongodb://127.0.0.1:27018/utthan' },
       { DATABASE: 'mongodb://a.example:1,b.example:2/utthan?replicaSet=x' },
+      { TRUST_PROXY: '0' },
       { JWT_SECRET_KEY: 'a'.repeat(32) },
       { JWT_EXPIRY: '12h' },
     ]) {

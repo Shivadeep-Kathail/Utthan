@@ -166,7 +166,7 @@ async function openBusy(openAs) {
       ...DRIVE,
       contactPhone: '9876543210',
       contactEmail: 'the.friends.of.the.valley@farmers-of-the-valley.example',
-      images: ['a', 'b'].map((name) => `https://example.com/${name}.png`),
+      images: ['a', 'b'].map((name) => `/uploads/${name}.png`),
     },
   );
   const make = async (title, type, action, fields) => {
@@ -193,7 +193,7 @@ for (const theme of ['light', 'dark']) {
       {
         ...DRIVE,
         contactPhone: '9876543210',
-        images: ['a', 'b'].map((name) => `https://example.com/${name}.png`),
+        images: ['a', 'b'].map((name) => `/uploads/${name}.png`),
       },
     );
     const at = `/campaigns/${campaign.slug}`;

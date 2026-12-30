@@ -27,8 +27,8 @@ const KEY_CHANGES = {
   title: 'A completely different title',
   description: 'A completely different description. '.repeat(3),
   category: 'medical',
-  coverImage: 'https://example.com/other.png',
-  images: ['https://example.com/gallery.png'],
+  coverImage: '/uploads/other.png',
+  images: ['/uploads/gallery.png'],
 };
 
 describe('editing a live campaign', () => {

@@ -1,3 +1,4 @@
+const getCookieOptions = require('../config/loginCookie');
 const AppError = require('../utils/appError');
 const User = require('../models/userModel');
 const lifecycle = require('../services/userLifecycle');
@@ -55,6 +56,6 @@ exports.updateMe = async (req, res, next) => {
 
 exports.deleteMe = async (req, res) => {
   await lifecycle.closeOwn(req.user.id);
-  res.clearCookie('jwt', { httpOnly: true });
+  res.clearCookie('jwt', getCookieOptions());
   res.status(204).end();
 };

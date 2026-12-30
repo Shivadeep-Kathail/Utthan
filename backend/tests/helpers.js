@@ -32,6 +32,12 @@ Object.assign(process.env, {
   // The browser tests run the website somewhere real
   FRONTEND_URL: process.env.TEST_FRONTEND_URL || 'http://frontend.test',
   UPLOAD_DIR: uploadDir,
+  // Without it, there are no pages, like on your own computer
+  WEBSITE_DIR: process.env.TEST_WEBSITE_DIR || '',
+  // visitorAddress.test.js sets its own
+  TRUST_PROXY: process.env.TRUST_PROXY || '',
+  SHOW_VISITOR_ADDRESS: process.env.SHOW_VISITOR_ADDRESS || '',
+  LIVE_CONNECTIONS_MAX: process.env.LIVE_CONNECTIONS_MAX || '1000',
   GOOGLE_CLIENT_ID: fakeGoogle.CLIENT_ID,
   GEMINI_API_KEY: 'test-gemini-key',
   GEMINI_MODEL: '',
@@ -215,7 +221,7 @@ const campaignBody = (fields = {}) => {
     description: 'A description that is long enough. '.repeat(3),
     type,
     category: 'education',
-    coverImage: 'https://example.com/cover.png',
+    coverImage: '/uploads/cover.png',
     location: {
       type: 'Point',
       coordinates: [79.0882, 21.1458],
@@ -338,7 +344,7 @@ const connect = async (as, { headers = {}, ...options } = {}) => {
 };
 
 /** Request an address outside /api, such as an uploaded file. */
-const open = (path) => fetch(`${baseUrl}${path}`);
+const open = (path, options) => fetch(`${baseUrl}${path}`, options);
 
 const sign = (secret, text) =>
   crypto.createHmac('sha256', secret).update(text).digest('hex');

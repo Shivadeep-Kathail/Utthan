@@ -30,11 +30,10 @@ const changes = (rows) =>
   rows.map(({ field, before, after }) => [field, before, after]);
 
 test('finds nothing to do when everything is fine', async () => {
-  await t.makeCampaign(user, {
-    title: 'Food & shelter <3 for all',
-    coverImage: '/uploads/1-a.png',
-    images: ['https://example.com/a.png'],
-  });
+  await makeOld(
+    { images: ['https://example.com/a.png'] },
+    { title: 'Food & shelter <3 for all', coverImage: '/uploads/1-a.png' },
+  );
   assert.deepEqual(await repairData(), []);
   assert.deepEqual(await repairData({ fix: true }), []);
 });

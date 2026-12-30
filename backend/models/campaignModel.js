@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const { isEmail, isPhone } = require('../utils/contact');
 const { findProblem } = require('../utils/eventTime');
-const { isImageAddress } = require('../utils/images');
+const { isOurImage } = require('../utils/images');
 const { ADDRESS, NAME, maxLength } = require('../utils/maxLength');
 const { DRIVE, asksFor, listNeeds } = require('../utils/needs');
 const { createSlug } = require('../utils/slug');
@@ -10,6 +10,15 @@ const { UNITS } = require('../utils/units');
 const whenChanged = require('../utils/whenChanged');
 
 const MAX_IMAGES = 8;
+
+/**
+ * Only images that were uploaded here. Older campaigns can also have some from
+ * other websites. They keep those, also when their other photos change.
+ */
+const areAllowed = (campaign, images) => {
+  const before = campaign.$locals.images ?? [];
+  return images.every((one) => isOurImage(one) || before.includes(one));
+};
 
 const payoutDetailsSchema = new mongoose.Schema(
   {
@@ -233,21 +242,23 @@ const campaignSchema = new mongoose.Schema(
     coverImage: {
       type: String,
       required: [true, 'A Campaign should have a cover image'],
-      validate: whenChanged(
-        'coverImage',
-        isImageAddress,
-        'The cover image must be an uploaded image.',
-      ),
+      validate: {
+        validator(image) {
+          return areAllowed(this, [image]);
+        },
+        message: 'The cover image must be an uploaded image.',
+      },
     },
     images: {
       type: [String],
       default: [],
       validate: [
-        whenChanged(
-          'images',
-          (images) => images.every(isImageAddress),
-          'The gallery can only have uploaded images.',
-        ),
+        {
+          validator(images) {
+            return areAllowed(this, images);
+          },
+          message: 'The gallery can only have uploaded images.',
+        },
         whenChanged(
           'images',
           (images) => images.length <= MAX_IMAGES,
@@ -359,6 +370,11 @@ campaignSchema.index({ tags: 1 });
 campaignSchema.index({ status: 1 });
 campaignSchema.index({ type: 1 });
 campaignSchema.index({ createdAt: -1 });
+
+// See areAllowed
+campaignSchema.post('init', function () {
+  this.$locals.images = [this.coverImage, ...(this.images ?? [])];
+});
 
 // The map index only accepts a location that says it is a point
 campaignSchema.pre('validate', function () {

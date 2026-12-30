@@ -5,6 +5,7 @@
 module.exports = (changes = {}) => ({
   NODE_ENV: 'production',
   FRONTEND_URL: 'https://utthan.example',
+  TRUST_PROXY: '1',
   DATABASE: 'mongodb+srv://site:<PASSWORD>@cluster.example/utthan?w=majority',
   DATABASE_PWD: 'made-up-database-password',
   JWT_SECRET_KEY: 'made-up-secret-that-is-long-enough',

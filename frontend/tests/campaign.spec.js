@@ -709,7 +709,7 @@ test('its creator follows it here, and all places can be taken', async ({ openAs
 test('on phones, "Ways to help" leads to what is needed', async ({ openAs }) => {
   const { campaign } = await openApproved(openAs, 'Guide', 'Benches for the path', 'community-drive', {
     ...DRIVE, description: 'One line of a longer text.\n'.repeat(30),
-    images: ['https://example.com/a.png', 'https://example.com/b.png'],
+    images: ['/uploads/a.png', '/uploads/b.png'],
   });
   const page = await openNewcomer(openAs, 'Walker');
   await page.setViewportSize({ width: 360, height: 640 });
@@ -949,6 +949,9 @@ test('nothing in the header moves when the campaign has loaded', async ({ openAs
       answer();
       await expect(page.getByRole('heading', { name: 'What this campaign needs' })).toBeVisible();
       const header = main.locator('header');
+      // This campaign's photo doesn't exist. What takes its place comes a
+      // moment later, and has to be there before it is measured
+      await expect(header.locator('> img')).toHaveCount(0);
       const after = await measure(header.locator(
         '> div:first-child > :not(div), > div:first-child > div > p, > :last-child',
       ));
@@ -969,7 +972,7 @@ test('nothing in the header moves when the campaign has loaded', async ({ openAs
 
 test('photos open larger, with keys, buttons and swipes', async ({ openAs }) => {
   const { campaign } = await openApproved(openAs, 'Snapper', 'A wall for the painters', 'participation', {
-    images: ['a', 'b', 'c'].map((name) => `https://example.com/${name}.png`),
+    images: ['a', 'b', 'c'].map((name) => `/uploads/${name}.png`),
   });
   const page = await openAs();
   await open(page, campaign);

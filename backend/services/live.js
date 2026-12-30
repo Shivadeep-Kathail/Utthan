@@ -18,12 +18,15 @@ const FRONTEND_URL = require('../config/frontendUrl');
 const { findUser, readLogin } = require('../middleware/auth');
 const Notification = require('../models/notificationModel');
 const safely = require('../utils/safely');
+const { getVisitorKey } = require('../utils/visitorAddress');
 const progress = require('./campaignProgress');
 
 const MINUTE = 60 * 1000;
 // Nobody opens more campaigns than this in a minute
 const MAX_WATCHES = 60;
 const MAX_TIMEOUT = 2 ** 31 - 1; // the longest a timer can wait: 24 days
+// From one internet address. A whole hostel or college often shares one
+const MAX_CONNECTIONS = Number(process.env.LIVE_CONNECTIONS_MAX) || 50;
 
 // Socket.IO sends to "rooms", which connections are put in below
 const campaignRoom = (id) => `campaign:${id}`;
@@ -168,6 +171,26 @@ const watch = async (socket, slug, reply) => {
   if (isWatching) await exports.campaignChanged(campaign._id, socket.id);
 };
 
+const connections = new Map(); // visitor → how many are open
+
+/**
+ * Is there room for another connection of this visitor? If so, it counts from
+ * now until it is closed, whether it is ever used or not.
+ */
+const takePlace = (request) => {
+  const visitor = getVisitorKey(request);
+  const count = connections.get(visitor) ?? 0;
+  if (count >= MAX_CONNECTIONS) return false;
+
+  connections.set(visitor, count + 1);
+  request.socket.once('close', () => {
+    const left = connections.get(visitor) - 1;
+    if (left > 0) connections.set(visitor, left);
+    else connections.delete(visitor);
+  });
+  return true;
+};
+
 /** Accept live connections on the server that also answers the API. */
 exports.attach = (server) => {
   io = new Server(server, {
@@ -178,8 +201,11 @@ exports.attach = (server) => {
     maxHttpBufferSize: 10_000,
     // A browser lets any website open a WebSocket to us, with the visitor's
     // cookie, but always says which website it was
-    allowRequest: ({ headers: { origin } }, done) =>
-      done(null, origin === undefined || origin === FRONTEND_URL),
+    allowRequest: (request, done) => {
+      const { origin } = request.headers;
+      const isOurs = origin === undefined || origin === FRONTEND_URL;
+      done(null, isOurs && takePlace(request));
+    },
   });
 
   io.on('connection', (socket) => {

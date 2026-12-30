@@ -102,7 +102,7 @@ test('all sections are on one page, and what is needed is locked', async ({ open
     category: 'education',
     tags: [],
     location: { type: 'Point', coordinates: [77.2, 28.6], address: 'Delhi' },
-    coverImage: 'https://example.com/cover.png',
+    coverImage: '/uploads/cover.png',
     images: [],
     payoutDetails: { ...BANK, ifsc: 'SBIN0001234', upiId: '' },
   }]);
@@ -221,7 +221,7 @@ test('what the server refuses is said at its field, or next to the button', asyn
 test('saving waits for photos, and says when one fails', async ({ openAs }) => {
   const page = await openNewcomer(openAs, 'Photographer');
   const { sent, address } = await openEdit(page, {
-    fields: { ...DRIVE, images: ['https://example.com/a.png', 'https://example.com/b.png'] },
+    fields: { ...DRIVE, images: ['/uploads/a.png', '/uploads/b.png'] },
   });
   const cover = page.getByRole('group', { name: 'Cover photo' });
   const more = page.getByRole('group', { name: 'More photos (optional)' });
@@ -267,7 +267,7 @@ test('saving waits for photos, and says when one fails', async ({ openAs }) => {
   await expectSaved(page, address);
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({
-    title: OTHER_TITLE, images: ['https://example.com/b.png'],
+    title: OTHER_TITLE, images: ['/uploads/b.png'],
   });
   expect(sent[0].coverImage).toMatch(/^\/uploads\//);
 });
@@ -546,7 +546,7 @@ test('the save bar is there while something is changed', async ({ openAs }) => {
 
 test('the save bar never covers what has the focus', async ({ openAs }) => {
   const page = await openNewcomer(openAs, 'Keyboard only');
-  await openEdit(page, { fields: { ...DRIVE, tags: ['winter'], images: ['https://example.com/a.png'] } });
+  await openEdit(page, { fields: { ...DRIVE, tags: ['winter'], images: ['/uploads/a.png'] } });
   const title = page.getByLabel('Title');
   await expect(page.locator('.location-picker-map')).toBeVisible();
   /** How far the field with the focus is behind the bar, or null outside of the form. */
@@ -956,7 +956,7 @@ for (const colorScheme of ['light', 'dark']) {
     const long = 'verylongword'.repeat(6);
     await openEdit(page, {
       status: 'active', // with the text below the title
-      fields: { ...DRIVE, payoutDetails: BANK, items: [{ name: long, needed: 10, unit: 'kg' }], images: ['https://example.com/a.png'] },
+      fields: { ...DRIVE, payoutDetails: BANK, items: [{ name: long, needed: 10, unit: 'kg' }], images: ['/uploads/a.png'] },
     });
     await expect(page.locator('.location-picker-map')).toBeVisible();
     await expectFits('the form');

@@ -29,6 +29,13 @@ test('login: only failed attempts count', async () => {
   assert.equal(blocked.status, 429, 'also stops the right password');
   assert.equal(blocked.json.status, 'fail');
   assert.match(blocked.json.message, /Too many attempts/);
+
+  // There is no proxy here, so this can only be made up
+  const madeUp = await t.request('POST', '/users/login', {
+    headers: { 'X-Forwarded-For': '1.2.3.4' },
+    body: { email, password: t.PASSWORD },
+  });
+  assert.equal(madeUp.status, 429);
 });
 
 test('Google login: only failed attempts count', async () => {

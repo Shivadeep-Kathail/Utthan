@@ -1,5 +1,6 @@
 const AppError = require('../utils/appError');
 const FRONTEND_URL = require('../config/frontendUrl');
+const getCookieOptions = require('../config/loginCookie');
 const User = require('../models/userModel');
 const googleLogin = require('../services/googleLogin');
 const live = require('../services/live');
@@ -21,15 +22,12 @@ const signToken = (id) =>
 const sendToken = (user, statusCode, res) => {
   const token = signToken(user._id);
 
-  const cookieOptions = {
+  res.cookie('jwt', token, {
+    ...getCookieOptions(),
     expires: new Date(
       Date.now() + process.env.JWT_COOKIE_EXPIRY * 24 * 60 * 60 * 1000,
     ),
-    httpOnly: true,
-  };
-
-  if (process.env.NODE_ENV === 'production') cookieOptions.secure = true;
-  res.cookie('jwt', token, cookieOptions);
+  });
 
   res.status(statusCode).json({
     status: 'success',
@@ -83,9 +81,7 @@ exports.loginWithGoogle = async (req, res) => {
 
 exports.logout = (req, res) => {
   live.endSession(req.cookies.jwt);
-  res.clearCookie('jwt', {
-    httpOnly: true,
-  });
+  res.clearCookie('jwt', getCookieOptions());
   res.status(200).json({
     status: 'success',
     message: 'Logged out successfully',
