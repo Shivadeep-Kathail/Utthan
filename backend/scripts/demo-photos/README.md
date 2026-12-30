@@ -52,7 +52,7 @@ DATABASE='mongodb://127.0.0.1:27018/utthan?replicaSet=utthan' node scripts/demoC
 Start the backend with the same database to see them:
 
 ```bash
-DATABASE='mongodb://127.0.0.1:27018/utthan?replicaSet=utthan' npm start
+DATABASE='mongodb://127.0.0.1:27018/utthan?replicaSet=utthan' npm run dev
 ```
 
 Delete them again:

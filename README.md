@@ -179,10 +179,11 @@ sequenceDiagram
 Utthan/
 ├── backend/
 │   ├── app.js                 # middleware stack and route mounting
-│   ├── server.js              # DB connection, server start, live connections
-│   ├── config/                # Razorpay client, website address, .env.example
+│   ├── server.js              # settings, DB connection, server start, live connections, clean stop
+│   ├── config/                # check of the settings for production, Razorpay client,
+│   │                          # website address, .env.example
 │   ├── controllers/           # auth, user, campaign, donation, goods donation, participation,
-│   │                          # payment + webhook, notification, upload, AI, offers, admin, errors
+│   │                          # payment + webhook, notification, upload, AI, offers, admin, health, errors
 │   ├── middleware/            # auth (protect, optionalAuth, requireRole), upload (multer),
 │   │                          # input check
 │   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation, Notification,
@@ -248,6 +249,7 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Uploads | `/upload` | `POST /` (multipart field `image`) |
 | AI | `/ai` | `GET /status` (public: is it available?) · `POST /suggest-tags` (`title`, `description`) |
 | Offers | `/offers` | `POST /read` (public) · `POST /matches` (public) |
+| Health | `/health` | `GET /` (public, no rate limit): is the server running, and is the database `connected`? |
 | Statistics | `/stats` | `GET /` (public, at most five minutes old) |
 | Admin: statistics | `/admin/stats` | `GET /` (admin, moderator) |
 | Admin: campaigns | `/admin/campaigns` | `GET /` `/counts` `/pending` `/active` `/flagged` `/rejected` `/closed` `/deleted` `/:id` · `PATCH /:id/approve` `/reject` `/flag` `/reinstate` `/close` `/soft-delete` `/restore` · `DELETE /:id` (admin only) |
@@ -285,7 +287,7 @@ Each entry in the `items` of a goods campaign has a `name`, a whole number `need
 
 ### Prerequisites
 
-- Node.js 22.12 or newer, as required by Vite 8 and Google's package
+- Node.js 22.12 or newer, as required by Vite 8 and Google's package. [.node-version](.node-version) has the version that this project is developed with
 - A MongoDB database. Atlas works out of the box; a local MongoDB must run as a **replica set**, because payments, pledges, joining and managing users use transactions
 - Razorpay **test-mode** API keys (the key ID is needed by both backend and frontend)
 - A Mailtrap sandbox inbox for password-reset emails
@@ -305,7 +307,7 @@ cd Utthan
 cd backend
 npm install
 cp config/.env.example config.env    # the server reads backend/config.env (git-ignored)
-npm start                            # nodemon server.js
+npm run dev                          # starts again after every change
 ```
 
 Fill in `config.env`:
@@ -421,6 +423,21 @@ npm test
 npm run lint
 ```
 
+### Running in production
+
+This isn't finished yet: images and emails still need a service that works on a host.
+
+`npm start` runs the server with plain Node, without packages that are only for development. When `NODE_ENV=production` is set in the environment:
+
+- The settings only come from the environment. `config.env` isn't read, so trying this out on your own computer can't reach your real database by accident.
+- The server first checks its settings ([config/settings.js](backend/config/settings.js)). It names everything that is missing or can't work, without the values, and ends. `JWT_SECRET_KEY` needs at least 32 characters, `FRONTEND_URL` needs https unless it is `localhost`, `DATABASE` needs the name of the database, and `RAZORPAY_KEY_ID` must be a test key.
+
+Everywhere, also on your own computer:
+
+- Requests are accepted once the database is connected. If it can't be reached, the server says so and ends.
+- `GET /api/health` answers `200` while the server runs, also when the database is gone, because restarting the server doesn't bring that back. While the server stops, it is a `503`.
+- After `SIGTERM` or Ctrl+C, the server accepts no new connections, finishes the requests it has, and ends. Open pages connect again by themselves. After 20 seconds it ends anyway, and after a second Ctrl+C at once.
+
 ### Testing payments locally
 
 - **Real webhooks:** expose the backend with a tunnel (for example `ngrok http 8080`), add `https://<tunnel>/api/webhooks/razorpay` in the Razorpay dashboard, subscribe to `payment.captured` and `payment.failed`, and copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET`.
@@ -453,6 +470,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] User lifecycle: roles, deactivate, recover, and always one admin left
 - [x] Campaign lifecycle with reasons, history and conflict handling
 - [x] Automated API tests and linting
+- [x] Settings checked before a production start, health check and clean stop
 - [x] Filtering, sorting, pagination and field limiting
 - [x] Razorpay orders, payment verification and webhook
 - [x] Payments, pledges and participants counted exactly once, with a script that checks the totals

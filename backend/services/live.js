@@ -191,3 +191,9 @@ exports.attach = (server) => {
   });
   return io;
 };
+
+/**
+ * End all connections and stop the server they came to. Done when the requests
+ * it is still answering are finished.
+ */
+exports.close = () => io.close();

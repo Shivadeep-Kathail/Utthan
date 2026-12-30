@@ -651,9 +651,12 @@ describe('logins', () => {
   });
 
   test('a login that runs out ends its connection', async () => {
-    const token = jwt.sign({ id: donor.id }, process.env.JWT_SECRET_KEY, {
-      expiresIn: '1s',
-    });
+    // Not with expiresIn, which counts from the start of this second. The login
+    // could then be over before the connection is there
+    const token = jwt.sign(
+      { id: donor.id, exp: Date.now() / 1000 + 1 },
+      process.env.JWT_SECRET_KEY,
+    );
     const [short, long] = [
       await t.connect({ token }),
       await t.connect({

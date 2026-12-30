@@ -8,6 +8,7 @@ const helmet = require('helmet');
 const FRONTEND_URL = require('./config/frontendUrl');
 const AppError = require('./utils/appError');
 const globalErrorHandler = require('./controllers/errorController');
+const { getHealth } = require('./controllers/healthController');
 const checkInput = require('./middleware/checkInput');
 const imageStorage = require('./services/imageStorage');
 
@@ -27,6 +28,13 @@ const aiRouter = require('./routes/aiRoutes');
 const offerRouter = require('./routes/offerRoutes');
 
 const app = express();
+
+// While the server stops, a browser that is still connected gets this one
+// answer and then has to connect again, to the server that takes over
+app.use((req, res, next) => {
+  if (req.app.locals.isStopping) res.set('Connection', 'close');
+  next();
+});
 
 app.use(helmet());
 
@@ -49,6 +57,9 @@ app.use(
   express.raw({ type: 'application/json' }),
   webhookRouter,
 );
+
+// Also before it, because the hosting service asks all the time
+app.get('/api/health', getHealth);
 
 const apiLimiter = rateLimiter({
   windowMs: 15 * 60 * 1000,
