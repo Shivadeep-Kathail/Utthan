@@ -11,7 +11,7 @@ const MIN_INTERVAL = 10_000;
  *   error          why they couldn't be, until they are
  *   isLoading
  *   reload         load them again, after an error
- *   showStatus     show the new status of one, after the server has confirmed it
+ *   showFinished   show that one was collected or released, as the server has saved it
  *
  * They are loaded again when the numbers of the campaign's items change,
  * because somebody pledged, cancelled, released or collected. On the campaign page these
@@ -49,15 +49,15 @@ export function useCampaignPledges({ slug, items }) {
     return () => clearTimeout(timer);
   }, [reload, numbers]);
 
-  const showStatus = (id, status) => {
+  const showFinished = ({ _id, status, collectedAt }) => {
     lastRequest.current += 1; // an answer on its way may not know it yet
     setIsLoading(false);
     setPledges((current) =>
       current.map((pledge) =>
-        pledge._id === id ? { ...pledge, status } : pledge,
+        pledge._id === _id ? { ...pledge, status, collectedAt } : pledge,
       ),
     );
   };
 
-  return { pledges, error, isLoading, reload, showStatus };
+  return { pledges, error, isLoading, reload, showFinished };
 }

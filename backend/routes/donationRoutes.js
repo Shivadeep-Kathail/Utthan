@@ -1,4 +1,5 @@
 const express = require('express');
+const documentController = require('../controllers/documentController');
 const donationController = require('../controllers/donationController');
 const auth = require('../middleware/auth');
 
@@ -13,5 +14,6 @@ router.get(
   donationController.getAllDonations,
 );
 router.get('/:id', donationController.getSingleDonation);
+router.get('/:id/receipt', documentController.getDonationReceipt);
 
 module.exports = router;

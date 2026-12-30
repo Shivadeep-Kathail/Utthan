@@ -280,7 +280,8 @@ exports.pledgeReleased = notifier(async (pledge, campaign) => [
     type: 'pledge-released',
     title: 'Pledge released',
     text: `The creator of "${campaign.title}" released your pledge of ${listItems(pledge.items)}. It won't be collected, and others can pledge these items now.`,
-    link: MY_DONATIONS,
+    // Released ones are hidden there at first. With its id, the list is open
+    link: `${MY_DONATIONS}&pledge=${pledge._id}`,
   },
 ]);
 

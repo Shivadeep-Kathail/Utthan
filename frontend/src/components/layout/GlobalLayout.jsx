@@ -31,23 +31,23 @@ function GlobalLayout() {
     <AuthProvider>
       <LiveProvider>
         <NotificationsProvider>
-          <div className="flex min-h-screen flex-col">
+          <div className="flex min-h-screen flex-col print:block print:min-h-0">
             <a
               href="#content"
               onClick={skipToContent}
-              className="fixed top-2 left-2 z-[70] rounded-lg bg-foreground px-4 py-2.5 font-semibold text-background not-focus:sr-only"
+              className="fixed top-2 left-2 z-[70] rounded-lg bg-foreground px-4 py-2.5 font-semibold text-background not-focus:sr-only print:hidden"
             >
               Skip to content
             </a>
             {/* The next page is being downloaded. The old one stays until then. */}
             {isLoadingPage && (
-              <div className="page-loading-bar" role="status">
+              <div className="page-loading-bar print:hidden" role="status">
                 <span className="sr-only">Loading page…</span>
               </div>
             )}
             <Navbar />
             <main ref={main} id="content" tabIndex={-1} className="flex-1 scroll-mt-16 outline-none">
-              <div className="page-width py-6">
+              <div className="page-width py-6 print:py-0">
                 <Outlet />
               </div>
             </main>

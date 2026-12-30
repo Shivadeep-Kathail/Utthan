@@ -26,3 +26,13 @@ export function getMyDonations() {
   return axiosClient.get('/donations/me').then((res) => res.data);
 }
 
+/**
+ * What the donor can print for a donation of theirs.
+ * Response: { status, data: { receipt: { donor, campaign, amount, paidAt,
+ *   razorpayPaymentId, isTest } } }
+ * `campaign` is its title, or null when it was erased.
+ * Errors: 404 (not theirs, or no such donation), 409 (not paid, or refunded)
+ */
+export function getDonationReceipt(id) {
+  return axiosClient.get(`/donations/${id}/receipt`).then((res) => res.data);
+}

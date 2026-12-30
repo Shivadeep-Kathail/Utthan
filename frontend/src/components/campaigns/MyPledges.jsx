@@ -6,6 +6,7 @@ import { useQuestion } from '@/hooks/useQuestion';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { PledgeTrack } from '@/components/campaigns/PledgeTrack';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { listItems } from '@/utils/donations';
 import { waitForDialog } from '@/utils/motion';
 
@@ -17,8 +18,11 @@ import { waitForDialog } from '@/utils/motion';
  *                collected in the meantime. Gets the pledge as it is now, or
  *                nothing when they should be loaded again
  * - renderAbove: a line above each one, such as its campaign. Gets the pledge
+ * - renderBelow: the same below it
+ * - isCompact:   smaller, and with only a line between them, for inside a
+ *                panel. Otherwise each is a card
  */
-function PledgeCards({ pledges, onChange, renderAbove, ref }) {
+function PledgeCards({ pledges, onChange, renderAbove, renderBelow, isCompact = false }) {
   const question = useQuestion();
   const [isCancelling, setIsCancelling] = useState(false);
 
@@ -43,12 +47,14 @@ function PledgeCards({ pledges, onChange, renderAbove, ref }) {
 
   return (
     <>
-      <ul ref={ref} className="grid gap-3 md:grid-cols-2">
+      <ul className={isCompact ? 'divide-y divide-border' : 'grid gap-3 md:grid-cols-2'}>
         {pledges.map((pledge) => (
           <PledgeCard
             key={pledge._id}
             pledge={pledge}
             above={renderAbove?.(pledge)}
+            below={renderBelow?.(pledge)}
+            isCompact={isCompact}
             onCancel={() => question.ask(pledge)}
           />
         ))}
@@ -70,23 +76,40 @@ function PledgeCards({ pledges, onChange, renderAbove, ref }) {
   );
 }
 
-function PledgeCard({ pledge, above, onCancel }) {
+// 30px high, but at least 44px can be hit. That area is above the track, whose
+// text would cover its edge
+const COMPACT_BUTTON =
+  'z-10 h-7.5 after:absolute after:inset-x-0 after:-inset-y-2.25 max-[20rem]:min-h-7.5 max-[20rem]:py-1';
+
+function PledgeCard({ pledge, above, below, isCompact, onCancel }) {
   const isOpen = pledge.status === 'pledged';
   // The button goes when it was used
   const box = useRef(null);
   useLostFocus(box, !isOpen);
 
   return (
-    <li ref={box} tabIndex={-1} className="min-w-0 rounded-xl border border-border bg-card p-4">
+    <li
+      ref={box}
+      tabIndex={-1}
+      className={cn('min-w-0', isCompact ? 'py-4.5' : 'rounded-xl border border-border bg-card p-4')}
+    >
       {above}
-      <p className="mb-3 font-semibold [overflow-wrap:anywhere]">{listItems(pledge.items)}</p>
-      <PledgeTrack pledge={pledge} viewer="donor">
+      <p className={cn('font-semibold [overflow-wrap:anywhere]', isCompact ? 'mb-2 text-sm' : 'mb-3')}>
+        {listItems(pledge.items)}
+      </p>
+      <PledgeTrack pledge={pledge} viewer="donor" isCompact={isCompact}>
         {isOpen && (
-          <Button variant="outline" size="sm" onClick={onCancel}>
+          <Button
+            variant="outline"
+            size={isCompact ? 'xs' : 'sm'}
+            className={isCompact && COMPACT_BUTTON}
+            onClick={onCancel}
+          >
             Cancel pledge
           </Button>
         )}
       </PledgeTrack>
+      {below}
     </li>
   );
 }

@@ -81,7 +81,9 @@ exports.viewCampaignGoodsDonations = async (req, res, next) => {
   const donations = await GoodsDonation.find({
     campaign: campaign._id,
   })
-    .select('donor items address status preferredCollectionDate createdAt')
+    .select(
+      'donor items address status preferredCollectionDate createdAt collectedAt',
+    )
     .populate('donor', 'name')
     .sort('-createdAt -_id');
 

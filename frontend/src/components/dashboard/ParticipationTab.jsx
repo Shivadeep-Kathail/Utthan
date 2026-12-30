@@ -12,7 +12,9 @@ import { StatusTag } from '@/components/ui/status-tag';
 import { useList } from '@/hooks/useList';
 import { useQuestion } from '@/hooks/useQuestion';
 import { CAMPAIGN_STATUS } from '@/utils/campaigns';
-import { canJoinAt, describeClosed, describeEventHere, hasEnded } from '@/utils/eventTime';
+import {
+  canJoinAt, describeClosed, describeEventHere, describeLeaving, hasEnded, hasPass,
+} from '@/utils/eventTime';
 import { focusNextTo } from '@/utils/focus';
 import { formatDate } from '@/utils/format';
 import { waitForDialog } from '@/utils/motion';
@@ -100,7 +102,7 @@ function ParticipationTab() {
         open={question.isOpen}
         onOpenChange={(open) => { if (!open) question.close(); }}
         title="Leave this campaign?"
-        description={campaign && describeReturn(campaign)}
+        description={campaign && describeLeaving(campaign, describeReturn(campaign))}
         subject={{ label: 'Campaign', name: campaign?.title }}
         confirmLabel="Leave campaign"
         cancelLabel="Stay"
@@ -125,8 +127,9 @@ function Fact({ icon: Icon, label, children }) {
 }
 
 /**
- * One campaign, with when and where to come. The server leaves both out while
- * the campaign is hidden, and the address is always there otherwise.
+ * One campaign, with when and where to come, and the pass to print. The server
+ * leaves out the date and the address while the campaign is hidden, and the
+ * address is always there otherwise.
  */
 function Participation({ participation, onLeave }) {
   const { campaign, createdAt } = participation;
@@ -136,16 +139,34 @@ function Participation({ participation, onLeave }) {
     <Row
       id={toRowId(participation)}
       end={campaign && (
-        <Button variant="outline" size="sm" onClick={onLeave}>
-          Leave campaign
-          <span className="sr-only">: {campaign.title}</span>
-        </Button>
+        <>
+          {hasPass(campaign) && (
+            <Link
+              to={`/campaigns/${campaign.slug}/pass`}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              Event pass
+              <span className="sr-only">: {campaign.title}</span>
+            </Link>
+          )}
+          <Button variant="outline" size="sm" onClick={onLeave}>
+            Leave campaign
+            <span className="sr-only">: {campaign.title}</span>
+          </Button>
+        </>
       )}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="min-w-0"><CampaignLink campaign={campaign} /></h3>
         {status && <StatusTag tone={status.tone}>{status.label}</StatusTag>}
       </div>
+      {campaign && !campaign.address && (
+        <p className="mt-1.5 text-sm">
+          {campaign.status === 'deleted'
+            ? 'No event pass, because the campaign was removed.'
+            : 'No event pass while the campaign is hidden.'}
+        </p>
+      )}
       {campaign?.address && (
         <dl className="mt-1.5 mb-1 space-y-0.5 text-sm">
           <Fact icon={CalendarClock} label="When">

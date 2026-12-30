@@ -55,6 +55,9 @@ const goodsDonationSchema = new mongoose.Schema(
       // afterwards: goods are often collected on or after this date.
       required: [true, 'Preferred collection date is required'],
     },
+    // When the organiser marked it as collected. Pledges that were collected
+    // before this was saved get it from scripts/addCollectedDates.js.
+    collectedAt: Date,
   },
   {
     timestamps: true,

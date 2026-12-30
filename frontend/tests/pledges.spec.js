@@ -95,11 +95,13 @@ test('the collection date is a day from tomorrow to 90 days ahead', async ({ ope
 
   await donor.goto(pageOf(campaign));
   const send = await fillPledge(donor, { Rice: 2 }, after(1));
-  // Others can't be chosen, and there is no month after the last one
-  for (const [day, isPossible] of [[after(0), false], [after(1), true], [after(90), true]]) {
-    await expect(await findDay(donor, day)).toBeEnabled({ enabled: isPossible });
-    await donor.keyboard.press('Escape');
-  }
+  // Others can't be chosen, and there is no month before the first one or after
+  // the last one. So on the last day of a month, today may not be there at all
+  await expect(await findDay(donor, after(1))).toBeEnabled();
+  const today = donor.locator(`[data-day="${after(0)}"]`).getByRole('button');
+  if (await today.count()) await expect(today).toBeDisabled();
+  await expect(donor.getByRole('button', { name: /previous month/i })).toBeDisabled();
+  await donor.keyboard.press('Escape');
   const last = await findDay(donor, after(90));
   await expect(last).toBeEnabled();
   const next = donor.locator(`[data-day="${after(91)}"]`).getByRole('button');
@@ -147,10 +149,13 @@ test('a creator releases a pledge, and the donor cancels another', async ({ open
   await expect(pledge.getByText('Released', { exact: true })).toBeVisible();
   await expect(pledge.getByRole('button')).toHaveCount(0);
 
-  // The donor is told, and others can have the items
+  // The donor is told, and others can have the items. The notification opens the
+  // list with this pledge, which is hidden otherwise
   await donor.goto('/dashboard?tab=notifications');
   await donor.getByRole('link', { name: 'Pledge released' }).click();
-  await expect(donor).toHaveURL('/dashboard?tab=donations');
+  await expect(donor).toHaveURL(/\/dashboard\?tab=donations&pledge=[a-f\d]{24}$/);
+  await expect(donor.getByText("1 pledge wasn't collected.")).toBeVisible();
+  await expect(donor.getByRole('button', { name: 'Hide it' })).toBeVisible();
   await expect(donor.getByRole('main').getByText('Released', { exact: true })).toBeVisible();
   await donor.goto(pageOf(campaign));
   await expect(quantityOf(donor, 'Rice')).toBeEnabled();

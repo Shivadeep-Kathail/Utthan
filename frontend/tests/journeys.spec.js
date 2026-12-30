@@ -107,7 +107,7 @@ test('donate to a campaign', async ({ openAs }) => {
 
   await page.goto('/dashboard');
   await page.getByRole('tab', { name: /donations/i }).click();
-  await expect(page.getByText('Total donated: ₹500')).toBeVisible();
+  await expect(page.getByText('₹500 donated in total')).toBeVisible();
 });
 
 test('join and leave a campaign', async ({ openAs }) => {

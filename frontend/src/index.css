@@ -6,7 +6,14 @@
 @import "@fontsource/mukta/600.css";
 @import "@fontsource/laila/latin-600.css";
 
-@custom-variant dark (&:is(.dark *));
+/* Only on screens: paper is always light */
+@custom-variant dark {
+    @media screen {
+        &:is(.dark *) {
+            @slot;
+        }
+    }
+}
 
 /* Where the four ways to help are an accordion: a wide screen with a mouse */
 @custom-variant accordion {
@@ -25,6 +32,11 @@
     @variant md {
         padding-inline: 2.25rem;
     }
+
+    /* The margins of the paper are enough */
+    @media print {
+        padding-inline: 0;
+    }
 }
 
 /* ================================================================
@@ -32,8 +44,11 @@
 
    Neutrals carry the page. Berry (--primary) is only for the main action of
    a page, your own stitches and the focus outline. Success, warning and
-   error are only for status messages, and error also for the last button
-   before something is deleted for good. Campaign types have no colour.
+   error are only for status messages and for the amounts in My donations,
+   where they say what happened to the payment. Error is also for the last
+   button before something is deleted for good. Campaign types have no colour.
+
+   The dark colours are only for screens, so what is printed is always light.
    ================================================================ */
 
 /* Arial with the measurements of Mukta, until Mukta is there. So nothing wraps
@@ -138,8 +153,10 @@
 }
 
 /* Contrast is measured on --background / --card. Text needs 4.5, the outline
-   of a control 3. tests/tokens.spec.js checks these pairs */
-:root {
+   of a control 3. tests/tokens.spec.js checks these pairs.
+   A .paper is white in dark mode too, see components/print/PrintPage.jsx */
+:root,
+.paper {
     --background: #F6F5F7;
     --card: #FFFFFF;
     --popover: #FFFFFF;
@@ -182,42 +199,44 @@
     --destructive-tint: #FDEEE6;
 }
 
-.dark {
-    --background: #1C171A;
-    --card: #272024;
-    --popover: #272024;
-    --shade: 55%;
+@media screen {
+    .dark {
+        --background: #1C171A;
+        --card: #272024;
+        --popover: #272024;
+        --shade: 55%;
 
-    --foreground: #F3EDF0;           /* 15.3 / 13.8 */
-    --popover-foreground: #F3EDF0;
-    --muted-foreground: #BDB0B7;     /* 8.5 / 7.6 */
+        --foreground: #F3EDF0;           /* 15.3 / 13.8 */
+        --popover-foreground: #F3EDF0;
+        --muted-foreground: #BDB0B7;     /* 8.5 / 7.6 */
 
-    --border: #473C42;
-    --input: #95878F;                /* 5.2 / 4.7 */
+        --border: #473C42;
+        --input: #95878F;                /* 5.2 / 4.7 */
 
-    /* White on this berry would only have 2.7, so its label is dark */
-    --primary: #E07FA3;              /* 6.5 / 5.9 */
-    --primary-foreground: #2B0716;   /* 6.8 on berry */
-    --primary-hover: #E897B4;
-    --ring: #E07FA3;
+        /* White on this berry would only have 2.7, so its label is dark */
+        --primary: #E07FA3;              /* 6.5 / 5.9 */
+        --primary-foreground: #2B0716;   /* 6.8 on berry */
+        --primary-hover: #E897B4;
+        --ring: #E07FA3;
 
-    --accent: #3A3036;
-    --accent-foreground: #F3EDF0;    /* 11.0 on the fill */
-    --secondary: #3A3036;
-    --secondary-foreground: #F3EDF0;
-    --muted: #3A3036;
+        --accent: #3A3036;
+        --accent-foreground: #F3EDF0;    /* 11.0 on the fill */
+        --secondary: #3A3036;
+        --secondary-foreground: #F3EDF0;
+        --muted: #3A3036;
 
-    --stitch: #E4DAE0;
-    --stitch-selected: #43222F;
+        --stitch: #E4DAE0;
+        --stitch-selected: #43222F;
 
-    --success: #7FCB97;              /* 9.2 / 8.3 */
-    --success-tint: #1F3226;
-    --warning: #DCC25A;              /* 10.0 / 9.0 */
-    --warning-tint: #362F17;
-    --destructive: #FF9B70;          /* 8.6 / 7.7 */
-    --destructive-foreground: #2B0F00;
-    --destructive-hover: #FFB08D;
-    --destructive-tint: #3B251B;
+        --success: #7FCB97;              /* 9.2 / 8.3 */
+        --success-tint: #1F3226;
+        --warning: #DCC25A;              /* 10.0 / 9.0 */
+        --warning-tint: #362F17;
+        --destructive: #FF9B70;          /* 8.6 / 7.7 */
+        --destructive-foreground: #2B0F00;
+        --destructive-hover: #FFB08D;
+        --destructive-tint: #3B251B;
+    }
 }
 
 @layer base {
@@ -250,6 +269,24 @@
         font-variant-numeric: tabular-nums;
         /* A word or link that is wider than its box continues on the next line */
         overflow-wrap: break-word;
+    }
+}
+
+/* ================================================================
+   ON PAPER: components/print/PrintPage.jsx
+
+   Every page prints without its header and footer. Those that are made for it
+   also hide their buttons.
+   ================================================================ */
+
+@page {
+    size: A4;
+    margin: 18mm;
+}
+
+@media print {
+    :root {
+        --background: #FFFFFF;
     }
 }
 
@@ -447,8 +484,10 @@
     --photo-shade: #1C171A;
 }
 
-.dark {
-    --photo-shade: #272024;
+@media screen {
+    .dark {
+        --photo-shade: #272024;
+    }
 }
 
 /* Stacked: the photo fades into the panel behind it, towards the text below */
@@ -656,6 +695,69 @@
     opacity: 0.5;
 }
 
+/* ================================================================
+   AN OPENED LIST: components/dashboard/GiftList.jsx
+
+   It keeps the height it had with its first rows, and never gets higher than
+   the window without the header (4rem) and 8rem. It is wider than the rows, so
+   that the scrollbar isn't on an amount and no outline is cut off. The rows
+   stay as wide as before, or their texts would break in other places.
+   ================================================================ */
+
+.scrolls-inside {
+    height: min(var(--list-height), 100dvh - 12rem);
+    /* Below the heading, or rows would be behind it. The first row has less
+       space above it instead, so it is where it was */
+    margin: 0.5rem -0.875rem 0 -1rem;
+    padding-left: 1rem;
+    overflow: hidden auto;
+    --scrollbar: var(--border);
+}
+
+/* Stronger when it can be used, with the mouse or the arrow keys */
+.scrolls-inside:is(:hover, :focus-visible, :has(:focus-visible)) {
+    --scrollbar: var(--input);
+}
+
+.scrolls-inside > ul {
+    width: 100cqw;
+}
+
+.scrolls-inside > ul > :first-child {
+    padding-top: 0.625rem;
+}
+
+/* A row can be at the edge, so its outline is inside it */
+.scrolls-inside > ul > :focus-visible {
+    margin-inline: -0.375rem;
+    padding-inline: 0.375rem;
+    outline-offset: -3px;
+}
+
+/* Always there, also where scrollbars only appear while something scrolls */
+.scrolls-inside::-webkit-scrollbar {
+    width: 0.375rem;
+}
+
+.scrolls-inside::-webkit-scrollbar-thumb {
+    border-radius: 1rem;
+    background: var(--scrollbar);
+}
+
+/* Firefox. In the others, these two would switch off what is above */
+@supports not selector(::-webkit-scrollbar) {
+    .scrolls-inside {
+        scrollbar-width: thin;
+        scrollbar-color: var(--scrollbar) transparent;
+    }
+}
+
+@media print {
+    .scrolls-inside {
+        height: auto;
+    }
+}
+
 /* What is there sooner doesn't flash a skeleton first */
 .appears-late {
     animation: appears-late 0.15s both;
@@ -716,11 +818,13 @@
     box-shadow: 0 16px 40px rgb(0 0 0 / 0.25);
 }
 
-.dark .account-menu {
-    --popover: #322A2E;
-    --accent: #473C42;               /* the text has 12.1 on the menu, 9.1 on this */
-    border-color: var(--input);
-    box-shadow: 0 16px 48px rgb(0 0 0 / 0.7);
+@media screen {
+    .dark .account-menu {
+        --popover: #322A2E;
+        --accent: #473C42;               /* the text has 12.1 on the menu, 9.1 on this */
+        border-color: var(--input);
+        box-shadow: 0 16px 48px rgb(0 0 0 / 0.7);
+    }
 }
 
 .account-menu :is(a, button, [role="menuitem"]):focus-visible {

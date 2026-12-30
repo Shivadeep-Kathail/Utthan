@@ -36,7 +36,8 @@ const loadPledges = async () => (await getMyPledges()).data?.donations ?? [];
  * donations, places and notifications. Their account is on ProfilePage.
  *
  * The open section is in the address (?tab=), so the bell and the notifications
- * can link to it. Below 960px they are chosen in a menu instead of tabs.
+ * can link to it. One about a released pledge also has its id (?pledge=). Below
+ * 960px they are chosen in a menu instead of tabs.
  */
 function DashboardPage() {
   const { user } = useAuth();
@@ -85,7 +86,7 @@ function DashboardPage() {
       <Overview campaigns={campaigns} pledges={pledges} unread={unread} onManage={manage} />
     ),
     campaigns: () => <MyCampaignsTab campaigns={campaigns} onManage={manage} />,
-    donations: () => <MyDonationsTab pledges={pledges} />,
+    donations: () => <MyDonationsTab pledges={pledges} chosenId={searchParams.get('pledge')} />,
     participation: () => <ParticipationTab />,
     notifications: () => <NotificationsTab />,
   };

@@ -118,3 +118,15 @@ export function getMyPledges() {
     .then((res) => res.data);
 }
 
+/**
+ * What the donor can print for a pledge of theirs.
+ * Response: { status, data: { receipt: { donor, campaign, pledgedAt,
+ *   items: [{ item, quantity, unit }] } } }
+ * `campaign` is its title, or null when it was erased.
+ * Errors: 404 (not theirs, or no such pledge), 409 (not collected)
+ */
+export function getGoodsReceipt(id) {
+  return axiosClient
+    .get(`/goods-donations/${id}/receipt`)
+    .then((res) => res.data);
+}

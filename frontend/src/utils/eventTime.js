@@ -67,6 +67,14 @@ export function describeEvent({ eventStart, eventEnd }) {
 export const describeEventHere = (campaign) =>
   describeEvent(campaign) + (campaign.eventStart ? nameZone() : '');
 
+/** 9 Jan to 8 Mar 2027, or nothing for an event on one day. */
+export function describeDays({ eventStart, eventEnd }) {
+  if (isOnOneDay({ eventStart, eventEnd })) return '';
+  const [first, last] = [writeDate(eventStart), writeDate(eventEnd)];
+  const [year, lastYear] = [first, last].map((date) => date.slice(-5)); // ' 2027'
+  return `${year === lastYear ? first.slice(0, -5) : first} to ${last}`;
+}
+
 /**
  * The same on a card, where there is less room: Sat, 9 Jan 2027, 9:00 am, or
  * 9 Jan to 8 Mar 2027. After the end it only says that.
@@ -78,10 +86,55 @@ export function describeOnCard(campaign) {
   if (isOnOneDay(campaign)) {
     return `${writeDay(eventStart)}, ${writeTime(eventStart)}${nameZone()}`;
   }
-  const [first, last] = [writeDate(eventStart), writeDate(eventEnd)];
-  const [year, lastYear] = [first, last].map((date) => date.slice(-5)); // ' 2027'
-  return `${year === lastYear ? first.slice(0, -5) : first} to ${last}`;
+  return describeDays(campaign);
 }
+
+/** 30 Dec 2026, the day it was in India */
+export const describeDay = writeDate;
+
+/** 30 December 2026, the day it was in India */
+export const describeLongDay = write({ day: 'numeric', month: 'long', year: 'numeric' });
+
+/** 30 Dec 2026, 5:30 pm, and for visitors elsewhere that this is Indian time */
+export const describeMoment = (moment) =>
+  `${writeDate(moment)}, ${writeTime(moment)}${nameZone()}`;
+
+// ── The event pass ────────────────────────────────────────────
+
+const writeMonth = write({ month: 'short' });
+const writeNumber = write({ day: 'numeric' });
+const writeWeekday = write({ weekday: 'short' });
+
+/** The first day: { month: 'Jan', day: '9', weekday: 'Sat', date: 'Sat, 9 Jan 2027' } */
+export const getFirstDay = ({ eventStart }) => ({
+  month: writeMonth(eventStart),
+  day: writeNumber(eventStart),
+  weekday: writeWeekday(eventStart),
+  date: writeDay(eventStart),
+});
+
+/**
+ * 9:00 am to 1:00 pm. For several days it says which day each time is on,
+ * because it may go on through the night.
+ */
+export function describeHours({ eventStart, eventEnd }) {
+  const [from, to] = [writeTime(eventStart), writeTime(eventEnd)];
+  const hours = isOnOneDay({ eventStart, eventEnd })
+    ? `${from} to ${to}`
+    : `First day from ${from}, last day until ${to}`;
+  return hours + nameZone();
+}
+
+/**
+ * Do people who joined have an event pass now? The server has the last word.
+ * It leaves out the date of a campaign that is hidden from them.
+ */
+export const hasPass = ({ status, eventStart, eventEnd }) =>
+  ['active', 'pending'].includes(status) && Boolean(eventStart && eventEnd);
+
+/** For the question before leaving. `wayBack` says whether they can join again. */
+export const describeLeaving = (campaign, wayBack) =>
+  (hasPass(campaign) ? `${wayBack} Your event pass won't be valid any more.` : wayBack);
 
 // ── In a form ──────────────────────────────────────────────────
 

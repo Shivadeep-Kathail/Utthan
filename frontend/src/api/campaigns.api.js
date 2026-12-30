@@ -196,6 +196,19 @@ export function getMyParticipations() {
 }
 
 /**
+ * The event pass of whoever is logged in, for a campaign they joined.
+ * Response: { status, data: { pass: { participation, name, campaign,
+ *   eventStart, eventEnd, address, createdAt } } }
+ * `participation` is its ID, and `createdAt` the time of the server.
+ * Errors: 404 (not joined, or no such campaign), 409 (there is none now)
+ */
+export function getEventPass(slug) {
+  return axiosClient
+    .get(`/campaign/${slug}/pass`)
+    .then((res) => res.data);
+}
+
+/**
  * Get payout details for a campaign (creator or admin only).
  * Response: { status, data: { payoutDetails } }
  */

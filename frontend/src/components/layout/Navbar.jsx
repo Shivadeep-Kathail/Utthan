@@ -32,7 +32,7 @@ function Navbar() {
   return (
     <header
       className={cn(
-        'sticky top-0 z-50 bg-background [view-transition-name:site-header]',
+        'sticky top-0 z-50 bg-background [view-transition-name:site-header] print:hidden',
         'after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:transition-opacity after:duration-150',
         !hasLine && 'after:opacity-0',
       )}

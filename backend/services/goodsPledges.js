@@ -254,11 +254,14 @@ exports.countOpen = async (campaignIds) => {
   return new Map(rows.map(({ _id, count }) => [_id.toString(), count]));
 };
 
-/** Move an open pledge to its final state. Only one request can do this. */
+/**
+ * Move an open pledge to its final state. Only one request can do this, so the
+ * day of the collection is only saved once.
+ */
 const finish = async (id, status, session = null) => {
   const pledge = await GoodsDonation.findOneAndUpdate(
     { _id: id, status: 'pledged' },
-    { status },
+    status === 'collected' ? { status, collectedAt: new Date() } : { status },
     { session, returnDocument: 'after' },
   );
   if (!pledge) requirePledged(await findPledge(id, session), status);

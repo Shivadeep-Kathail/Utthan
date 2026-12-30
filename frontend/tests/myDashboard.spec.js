@@ -1,6 +1,6 @@
 import {
   API, chooseInMenu, createCampaign, donate, DRIVE, expect, moderate, openApproved, openNewcomer,
-  pledgeRice, readLook, test,
+  pledgeRice, readLook, settle, test,
 } from './helpers.js';
 
 // The dashboard: what needs somebody, their own lists, and the panel to manage
@@ -78,6 +78,17 @@ async function openBusy(openAs) {
   for (let i = 0; i < 4; i++) await pledgeRice(page, theirs, 1);
   return { page, moderator, other, rejected, flagged, fundraiser, drive, theirs };
 }
+
+/** Collect, release or cancel a pledge, without using the page. */
+const finish = async (page, { _id }, how) => {
+  const res = await page.request.patch(`${API}/goods-donations/${_id}/${how}`);
+  expect(res.status()).toBe(200);
+};
+/** Two of the pledges of openBusy, so My donations has cards and a list. */
+const finishSome = async ({ page, other }) => {
+  const { data } = await (await page.request.get(`${API}/goods-donations/my`)).json();
+  for (const [i, how] of ['collect', 'release'].entries()) await finish(other, data.donations[i], how);
+};
 
 test('the overview has what needs you, and a button for each', async ({ openAs }) => {
   const { page, rejected, fundraiser, drive, theirs } = await openBusy(openAs);
@@ -467,6 +478,51 @@ test('campaigns are managed in a panel at the side, on phones on the whole scree
   await expect(row(page, drive.title)).toContainText('Closed');
 });
 
+test('the track says when goods were collected, also right after the click', async ({ openAs }) => {
+  const { creator, campaign } = await openApproved(
+    openAs, 'Lighthouse', 'Rice for the island', 'goods-donation',
+  );
+  const donor = await openNewcomer(openAs, 'Ravi');
+  await pledgeRice(donor, campaign, 1);
+  const today = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date());
+  const pointsOf = (place) => place.getByRole('list', { name: 'Where this pledge is' }).getByRole('listitem');
+
+  const manage = panel(creator, campaign.title);
+  await open(creator, 'overview');
+  await creator.getByRole('button', { name: /^See pledges/ }).click();
+  await expect(pointsOf(manage).last()).toHaveText('CollectedNot yet');
+  // Nothing is loaded again, so this is the answer to the click
+  await creator.route(`**/goods-donations/campaigns/${campaign.slug}`, (route) => route.abort());
+  await manage.getByRole('button', { name: 'Mark collected' }).click();
+  await creator.getByRole('button', { name: 'Yes, mark collected' }).click();
+  await expect(pointsOf(manage).last()).toHaveText(`Collected${today}`);
+
+  // The same for the donor, and it looks like the one below "Pledged"
+  await donor.goto(`/campaigns/${campaign.slug}`);
+  await expect(pointsOf(donor)).toHaveText([`Pledged${today}`, /^Preferred day/, `Collected${today}`]);
+  const looks = await pointsOf(donor).evaluateAll((points) => [points[0], points.at(-1)].map((point) => {
+    const date = point.querySelector('div').lastElementChild;
+    const { fontSize, color, fontWeight } = getComputedStyle(date);
+    const { top, height } = date.getBoundingClientRect();
+    return { fontSize, color, fontWeight, top, height };
+  }));
+  expect(looks[1]).toEqual(looks[0]);
+
+  // It isn't known for older ones, and the others were never collected
+  let status = 'collected';
+  await donor.route('**/goods-donations/my', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.data.donations = json.data.donations.map((pledge) => ({ ...pledge, status, collectedAt: undefined }));
+    await route.fulfill({ response, json });
+  });
+  for (const [next, label] of [['collected', 'Collected'], ['released', 'Released'], ['cancelled', 'Cancelled']]) {
+    status = next;
+    await donor.reload();
+    await expect(pointsOf(donor).last()).toHaveText(label);
+  }
+});
+
 test('a collected pledge moves to its last point, and at once with less motion', async ({ openAs }) => {
   const { creator, campaign, moderator } = await openApproved(
     openAs, 'Storekeeper', 'Rice for the winter store', 'goods-donation',
@@ -496,27 +552,831 @@ test('a collected pledge moves to its last point, and at once with less motion',
   expect(moved.every(([, seconds]) => seconds < 0.05)).toBe(true);
 });
 
-test('money is a table, and long lists start short', async ({ openAs }) => {
+const donationsOf = (page) => page.getByRole('list', { name: 'Your donations' }).getByRole('listitem');
+/** 26 December 2026 */
+const longDate = (moment) =>
+  new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(moment));
+
+test('money is a list that starts with five', async ({ openAs }) => {
   const { campaign } = await openApproved(
     openAs, 'Saver', 'A bus for the choir', 'fundraising', { amountNeeded: 50000 },
   );
   const page = await openNewcomer(openAs, 'Steady giver');
-  for (let i = 1; i <= 12; i++) await donate(page, campaign, i * 100);
+  for (let i = 1; i <= 6; i++) await donate(page, campaign, i * 100);
   await open(page, 'donations');
-  await expect(page.getByText('Total donated: ₹7,800')).toBeVisible();
+  await expect(page.getByText('₹2,100 donated in total')).toBeVisible();
 
-  const table = page.getByRole('table', { name: 'Your donations' });
+  const rows = donationsOf(page);
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 });
-    // On phones it looks different, but it is read out the same
-    await expect(table.getByRole('columnheader')).toHaveText(['Campaign', 'Amount', 'Date', 'Status']);
-    await expect(table.getByRole('row').nth(1).getByRole('cell'))
-      .toHaveText([campaign.title, '₹1,200', /\d{4}$/, 'Paid']);
+    // "Paid" and what the receipt is for are only read out
+    await expect(rows.first()).toHaveText(
+      `${campaign.title}${longDate(Date.now())}₹600PaidGet receipt for ${campaign.title}, ₹600`);
+    await expect(rows.first().getByText('Paid')).toHaveClass(/sr-only/);
   }
-  await expect(table.getByRole('row')).toHaveCount(1 + 10);
-  await page.getByRole('button', { name: 'Show all 12 donations' }).click();
-  await expect(table.getByRole('row')).toHaveCount(1 + 12);
-  await expect(table.getByRole('row').nth(11)).toBeFocused();
+  await expect(rows).toHaveCount(5);
+  // The last row is a link, without the border of a button, but large enough for a finger
+  const all = page.getByRole('button', { name: 'Show all 6 donations' });
+  await expect(all).toHaveCSS('text-decoration-line', 'underline');
+  await expect(all).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(all).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect((await all.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  }
+  await all.click();
+  await expect(rows).toHaveCount(6);
+  await expect(rows.nth(5)).toBeFocused();
+  await expect(page.getByRole('button', { name: /^Show/ })).toHaveText(['Show fewer donations']);
+
+  // The campaign is underlined when it is pointed at or has the focus
+  const link = rows.first().getByRole('link', { name: campaign.title, exact: true });
+  await expect(link).toHaveAttribute('href', `/campaigns/${campaign.slug}`);
+  await expect(link).toHaveCSS('text-decoration-line', 'none');
+  await link.hover();
+  await expect(link).toHaveCSS('text-decoration-line', 'underline');
+  await page.mouse.move(0, 0);
+  await expect(link).toHaveCSS('text-decoration-line', 'none');
+  await rows.first().focus();
+  await page.keyboard.press('Tab');
+  await expect(link).toBeFocused();
+  await expect(link).toHaveCSS('text-decoration-line', 'underline');
+  await page.keyboard.press('Tab');
+  await expect(rows.first().getByRole('link', { name: /^Get receipt/ })).toBeFocused();
+});
+
+/** Answer with these donations and pledges, whatever the server has. */
+const answerWith = async (page, donations, pledges = []) => {
+  for (const [url, list] of [['**/donations/me', donations], ['**/goods-donations/my', pledges]]) {
+    await page.route(url, (route) =>
+      route.fulfill({ json: { status: 'success', data: { donations: list } } }));
+  }
+};
+const LONG_AGO = '2026-01-05T06:30:00.000Z';
+const makeDonation = (id, status, fields) => ({
+  _id: id, status, amount: 500, createdAt: LONG_AGO,
+  campaign: { title: `Books for ${id}`, slug: `books-for-${id}`, isPublic: true }, ...fields,
+});
+
+test('payments that were not completed are only there on request', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Hesitant');
+  const never = ['p', 'q', 'r', 's'].map((id) => makeDonation(id, 'created'));
+  await answerWith(page, [
+    never[0], makeDonation('a', 'created', { createdAt: new Date() }), makeDonation('b', 'captured'),
+    never[1], makeDonation('c', 'failed'), makeDonation('d', 'refunded'), never[2], never[3],
+  ]);
+  await open(page, 'donations');
+  await expect(page.getByText('₹500 donated in total')).toBeVisible();
+  const rows = donationsOf(page);
+  const day = longDate(LONG_AGO);
+  await expect(rows).toHaveText([
+    `Books for a${longDate(Date.now())}₹500Pending`,
+    `Books for b${day}₹500PaidGet receipt for Books for b, ₹500`,
+    `Books for c${day}₹500Failed`,
+    `Books for d${day}₹500Refunded`,
+  ]);
+  // Each has the colour of its tone, and only what was paid has a receipt
+  const colors = await Promise.all(['Pending', 'Failed', 'Refunded'].map((label) =>
+    rows.getByText(label, { exact: true }).evaluate((one) => getComputedStyle(one).color)));
+  expect(new Set(colors).size).toBe(3);
+  await expect(page.getByRole('link', { name: /^Get receipt/ })).toHaveCount(1);
+
+  const others = page.getByRole('list', { name: "Payments that weren't completed" });
+  const show = page.getByRole('button', { name: /^(Show|Hide) them$/ });
+  await expect(page.getByText("4 payments weren't completed.")).toBeVisible();
+  await expect(others).toHaveCount(0);
+  await expect(show).toHaveAttribute('aria-expanded', 'false');
+  await show.press('Enter');
+  await expect(show).toHaveText('Hide them');
+  await expect(show).toHaveAttribute('aria-expanded', 'true');
+  const controlled = page.locator(`[id="${await show.getAttribute('aria-controls')}"]`);
+  await expect(controlled.getByRole('list', { name: "Payments that weren't completed" })).toBeVisible();
+  await expect(show).toBeFocused();
+  await expect(others.getByRole('listitem')).toHaveCount(4);
+  await expect(others.getByRole('listitem').first()).toHaveText(`Books for p${day}₹500Not completed`);
+  await expect(rows).toHaveCount(4);
+  await show.press('Enter');
+  await expect(others).toHaveCount(0);
+  await expect(show).toBeFocused();
+
+  // One, and nothing else
+  await page.unrouteAll();
+  await answerWith(page, [never[0]]);
+  await open(page, 'donations');
+  await expect(page.getByText("1 payment wasn't completed.")).toBeVisible();
+  await expect(page.getByText("You haven't donated money yet")).toBeVisible();
+  await expect(page.getByText('donated in total')).toHaveCount(0);
+});
+
+const WAITING = 'Waiting to be collected';
+const goodsOf = (page) => page.getByRole('region', { name: 'Goods', exact: true });
+const waitingOf = (page) => goodsOf(page).getByRole('list', { name: 'Where this pledge is' });
+const collectedOf = (page) =>
+  page.getByRole('list', { name: 'Your collected pledges' }).getByRole('listitem');
+/** Those that were cancelled or released, only there on request. */
+const missedOf = (page) =>
+  page.getByRole('list', { name: "Pledges that weren't collected" }).getByRole('listitem');
+const showMissed = (page) => goodsOf(page).getByRole('button', { name: /^(Show|Hide) (it|them)$/ });
+const partsOf = (page) => goodsOf(page).getByRole('heading', { level: 4 });
+/** Cancel the pledge of these items, with the keyboard. */
+const cancel = async (page, items) => {
+  await goodsOf(page).getByRole('listitem').filter({ has: page.getByText(items, { exact: true }) })
+    .getByRole('button', { name: 'Cancel pledge' }).press('Enter');
+  await page.getByRole('dialog', { name: 'Cancel this pledge?' })
+    .getByRole('button', { name: 'Cancel pledge' }).press('Enter');
+};
+
+test('goods wait with their track, and then are in a list', async ({ openAs }) => {
+  const title = 'Rice for the ferry crew';
+  const { creator, campaign } = await openApproved(openAs, 'Ferryman', title, 'goods-donation');
+  const page = await openNewcomer(openAs, 'Farida');
+  await open(page, 'donations');
+  await expect(goodsOf(page).getByText("You haven't pledged goods yet")).toBeVisible();
+  await expect(goodsOf(page).getByRole('link', { name: 'See who needs what you have' })).toBeVisible();
+  await expect(partsOf(page)).toHaveCount(0);
+  const total = goodsOf(page).getByText(/^\d+ pledges? collected$/);
+  const line = goodsOf(page).getByText(/^\d+ pledges? (wasn't|weren't) collected\.$/);
+  await expect(total).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+
+  // Each part is only there when it has something
+  const waiting = await pledgeRice(page, campaign, 1);
+  await open(page, 'donations');
+  await expect(partsOf(page)).toHaveText([WAITING]);
+  await expect(goodsOf(page).getByText("You haven't pledged goods yet")).toHaveCount(0);
+  await expect(collectedOf(page)).toHaveCount(0);
+  await expect(total).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+
+  const ends = [[2, 'collect'], [3, 'release'], [4, 'cancel']];
+  for (const [quantity, how] of ends) {
+    const pledge = await pledgeRice(page, campaign, quantity);
+    await finish(how === 'cancel' ? page : creator, pledge, how);
+  }
+  await open(page, 'donations');
+  await expect(partsOf(page)).toHaveText([WAITING, 'Collected']);
+  await expect(total).toHaveText('1 pledge collected');
+  await expect(line).toHaveText("2 pledges weren't collected.");
+  await expect(waitingOf(page)).toHaveCount(1);
+  await expect(goodsOf(page).getByRole('button', { name: 'Cancel pledge' })).toHaveCount(1);
+  await expect(goodsOf(page).getByText("You can get a receipt once it's collected.")).toHaveCount(1);
+
+  // The others are only there on request, below the collected ones
+  const rows = collectedOf(page);
+  const show = showMissed(page);
+  await expect(missedOf(page)).toHaveCount(0);
+  await expect(show).toHaveText('Show them');
+  await expect(show).toHaveAttribute('aria-expanded', 'false');
+  await expect(show).toHaveAccessibleDescription("2 pledges weren't collected.");
+  await show.press('Enter');
+  await expect(show).toHaveText('Hide them');
+  await expect(show).toHaveAttribute('aria-expanded', 'true');
+  await expect(show).toBeFocused();
+
+  // The newest first. Only a released one says why, and only a collected one has a receipt
+  const today = longDate(Date.now());
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(rows).toHaveText([
+      `2 × Rice${title}, Collected ${today}CollectedGet receipt for ${title}, 2 × Rice`,
+    ]);
+    await expect(missedOf(page)).toHaveText([
+      `4 × Rice${title}, Pledged ${today}Cancelled`,
+      `3 × Rice${title}, Pledged ${today}The organiser released it, so others can pledge these items.Released`,
+    ]);
+    const tops = await Promise.all([
+      partsOf(page).first(), waitingOf(page), partsOf(page).last(), rows, line, missedOf(page).first(),
+    ].map(async (part) => (await part.boundingBox()).y));
+    expect(tops, `${width}px`).toEqual(tops.toSorted((one, other) => one - other));
+  }
+  await show.press('Enter');
+  await expect(missedOf(page)).toHaveCount(0);
+  await expect(show).toHaveAttribute('aria-expanded', 'false');
+  await expect(show).toBeFocused();
+  // The campaign is as quiet as the date, until it is pointed at or has the focus
+  const link = rows.first().getByRole('link', { name: title, exact: true });
+  await expect(link).toHaveAttribute('href', `/campaigns/${campaign.slug}`);
+  await expect(link).toHaveCSS('text-decoration-line', 'none');
+  expect(await link.evaluate((one) =>
+    getComputedStyle(one).color === getComputedStyle(one.closest('div')).color)).toBe(true);
+  await link.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(link).toBeFocused();
+  await expect(link).toHaveCSS('text-decoration-line', 'underline');
+
+  // Without one that waits, there is nothing to tell the others apart from
+  await finish(creator, waiting, 'collect');
+  await open(page, 'donations');
+  await expect(rows).toHaveCount(2);
+  await expect(total).toHaveText('2 pledges collected');
+  await expect(partsOf(page)).toHaveCount(0);
+
+  // The campaign page still has a card with its track for each
+  await page.goto(`/campaigns/${campaign.slug}`);
+  await expect(page.getByRole('list', { name: 'Where this pledge is' })).toHaveCount(4);
+  await expect(page.getByText('It was cancelled, so others can pledge these items.')).toBeVisible();
+});
+
+// With less motion the question closes at once, but the pledge moves even faster
+for (const reducedMotion of ['no-preference', 'reduce']) {
+  test(`a cancelled pledge moves at once, with the focus, motion: ${reducedMotion}`, async ({ openAs }) => {
+    const { creator, campaign } = await openApproved(
+      openAs, 'Boatman', `Rice for the island, ${reducedMotion}`, 'goods-donation');
+    const page = await openNewcomer(openAs, 'Gauri');
+    await page.emulateMedia({ reducedMotion });
+    const last = await pledgeRice(page, campaign, 1);
+    await pledgeRice(page, campaign, 2);
+    const late = await pledgeRice(page, campaign, 3);
+    await open(page, 'donations');
+    const line = (text) => goodsOf(page).getByText(text, { exact: true });
+    const expectMoved = async (row, status) => {
+      await expect(row).toContainText(status);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(row).toBeFocused();
+      await expect(row).toBeInViewport();
+    };
+    const missed = (items) => missedOf(page).filter({ hasText: items });
+
+    // The list of those that weren't collected opens for it
+    await cancel(page, '2 × Rice');
+    await expectMoved(missed('2 × Rice'), 'Cancelled');
+    await expect(line("1 pledge wasn't collected.")).toBeVisible();
+    await expect(showMissed(page)).toHaveText('Hide it');
+    await expect(showMissed(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(waitingOf(page)).toHaveCount(2);
+    // It can be closed again
+    await showMissed(page).press('Enter');
+    await expect(missedOf(page)).toHaveCount(0);
+
+    // The organiser was faster. The list is loaded again, and says so
+    await finish(creator, late, 'collect');
+    await cancel(page, '3 × Rice');
+    await expectMoved(collectedOf(page).filter({ hasText: '3 × Rice' }), 'Collected');
+    await expect(waitingOf(page)).toHaveCount(1);
+    await expect(missedOf(page)).toHaveCount(0);
+    await expect(line("1 pledge wasn't collected.")).toBeVisible();
+    // So the next Tab goes to what is in the row
+    await page.keyboard.press('Tab');
+    await expect(collectedOf(page).getByRole('link').first()).toBeFocused();
+
+    // With the last one, the whole part goes. The newest stay first
+    const isLate = reducedMotion === 'reduce';
+    if (isLate) await finish(creator, last, 'release');
+    await cancel(page, '1 × Rice');
+    await expectMoved(missed('1 × Rice'), isLate ? 'Released' : 'Cancelled');
+    await expect(line("2 pledges weren't collected.")).toBeVisible();
+    await expect(partsOf(page)).toHaveCount(0);
+    await expect(collectedOf(page)).toContainText(['3 × Rice']);
+    await expect(missedOf(page)).toContainText(['2 × Rice', '1 × Rice']);
+  });
+}
+
+test('without a pledge that waits or was collected, there is nothing yet', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Undecided');
+  const nothing = goodsOf(page).getByText("You haven't pledged goods yet");
+  for (const [pledges, text, label] of [
+    [makePledges(1, 'released'), "1 pledge wasn't collected.", 'Show it'],
+    [[...makePledges(3, 'cancelled'), ...makePledges(3, 'released')], "6 pledges weren't collected.", 'Show them'],
+  ]) {
+    await page.unrouteAll();
+    await answerWith(page, [], pledges);
+    await open(page, 'donations');
+    await expect(nothing).toBeVisible();
+    await expect(goodsOf(page).getByRole('link', { name: 'See who needs what you have' })).toBeVisible();
+    await expect(goodsOf(page).getByText(text, { exact: true })).toBeVisible();
+    await expect(goodsOf(page).getByText(/pledges? collected$/)).toHaveCount(0);
+    await expect(partsOf(page)).toHaveCount(0);
+    await expect(showMissed(page)).toHaveText(label);
+    await showMissed(page).click();
+    // All of them at once, and never a receipt
+    await expect(missedOf(page)).toHaveCount(pledges.length);
+    await expect(goodsOf(page).getByRole('link', { name: /^Get receipt/ })).toHaveCount(0);
+  }
+
+  // One that waits is enough
+  await page.unrouteAll();
+  await answerWith(page, [], [...makePledges(1, 'pledged'), ...makePledges(1, 'cancelled')]);
+  await open(page, 'donations');
+  await expect(goodsOf(page).getByText("1 pledge wasn't collected.")).toBeVisible();
+  await expect(partsOf(page)).toHaveText([WAITING]);
+  await expect(nothing).toHaveCount(0);
+});
+
+test('a notification about a released pledge opens its list', async ({ openAs }) => {
+  const { creator, campaign } = await openApproved(
+    openAs, 'Lighthouse keeper', 'Rice for the lighthouse', 'goods-donation');
+  const page = await openNewcomer(openAs, 'Postman');
+  const pledges = [];
+  for (const quantity of [1, 2, 3]) pledges.push(await pledgeRice(page, campaign, quantity));
+  // The list was loaded before, when all of them still waited
+  await open(page, 'overview');
+  await expect(page.getByText('3 × Rice').first()).toBeVisible();
+  for (const pledge of pledges.slice(0, 2)) await finish(creator, pledge, 'release');
+
+  const chosen = missedOf(page).filter({ hasText: '1 × Rice' });
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 700 });
+    if (width === 360) await open(page, 'notifications');
+    else await page.getByRole('tab', { name: /^Notifications/ }).click();
+    await page.getByRole('link', { name: 'Pledge released' }).last().click();
+    await expect(page).toHaveURL(`/dashboard?tab=donations&pledge=${pledges[0]._id}`);
+    await expect(missedOf(page)).toHaveCount(2);
+    await expect(showMissed(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(chosen).toBeFocused();
+    await expect(chosen).toBeInViewport({ ratio: 1 });
+  }
+
+  // It can be closed and opened like always, and doesn't take the focus again
+  await showMissed(page).press('Enter');
+  await expect(missedOf(page)).toHaveCount(0);
+  await showMissed(page).press('Enter');
+  await expect(missedOf(page)).toHaveCount(2);
+  await expect(showMissed(page)).toBeFocused();
+  await showMissed(page).press('Enter');
+  await cancel(page, '3 × Rice');
+  await expect(missedOf(page).filter({ hasText: '3 × Rice' })).toBeFocused();
+
+  // Without a pledge, or with one that isn't yours, it stays closed
+  for (const address of ['', '&pledge=', `&pledge=${campaign._id}`]) {
+    await page.goto(`/dashboard?tab=donations${address}`);
+    await expect(showMissed(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(missedOf(page)).toHaveCount(0);
+  }
+});
+
+test('five collected pledges at first, but all that wait', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Regular');
+  const make = (count, status, day) => Array.from({ length: count }, (_, i) => ({
+    _id: `${status}-${i}`,
+    items: [{ item: 'Rice', quantity: i + 1, unit: 'kg' }],
+    status,
+    campaign: { title: 'Rice for the winter', slug: 'rice-for-the-winter', isPublic: true },
+    createdAt: new Date(2026, day, 28 - i),
+  }));
+  // Those that wait are older, so one that is collected late is not among the first five
+  const donations = [...make(12, 'collected', 5), ...make(12, 'pledged', 3)];
+  await answerWith(page, [], donations);
+  await page.route('**/goods-donations/*/cancel', (route) =>
+    route.fulfill({ json: { status: 'success', data: {} } }));
+  const rows = collectedOf(page);
+  // Without those that wait, because it is only about this list
+  const all = page.getByRole('button', { name: 'Show all 12 pledges' });
+
+  await open(page, 'donations');
+  await expect(waitingOf(page)).toHaveCount(12);
+  await expect(rows).toHaveCount(5);
+  await all.press('Enter');
+  await expect(rows).toHaveCount(12);
+  await expect(rows.nth(5)).toBeFocused();
+  await expect(all).toHaveCount(0);
+
+  // What was just cancelled goes below it, and doesn't open it
+  await open(page, 'donations');
+  await cancel(page, '4 kg Rice');
+  await expect(missedOf(page)).toHaveCount(1);
+  await expect(missedOf(page)).toContainText('Cancelled');
+  await expect(missedOf(page)).toBeFocused();
+  await expect(missedOf(page)).toBeInViewport();
+  await expect(rows).toHaveCount(5);
+  await expect(goodsOf(page).getByText('12 pledges collected')).toBeVisible();
+
+  // It opens for one that the organiser collected in the meantime, and can be closed again
+  await open(page, 'donations');
+  await expect(rows).toHaveCount(5);
+  await page.route('**/goods-donations/*/cancel', (route) => {
+    donations[16].status = 'collected';
+    return route.fulfill({ status: 409, json: { status: 'fail', message: 'It was collected.' } });
+  });
+  await cancel(page, '5 kg Rice');
+  await expect(rows).toHaveCount(13);
+  await expect(rows.last()).toContainText('5 kg Rice');
+  await expect(rows.last()).toBeFocused();
+  await expect(rows.last()).toBeInViewport();
+  await expect(waitingOf(page)).toHaveCount(11);
+  await page.getByRole('button', { name: 'Show fewer pledges' }).press('Enter');
+  await expect(rows).toHaveCount(5);
+});
+
+/**
+ * Words in My donations that are cut off, stick out of their row or section, or
+ * are on two lines although they fit on one. And what is at the right of a row
+ * and wrapped.
+ */
+const findSqueezed = (page) => page.getByRole('main').evaluate((main) => {
+  const found = [];
+  const range = document.createRange();
+  const texts = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const { currentNode: node } = texts;
+    const parent = node.parentElement;
+    if (parent.closest('.sr-only, h1, h2') || parent.getClientRects().length === 0) continue;
+    const box = parent.closest('li, section')?.getBoundingClientRect();
+    if (!box) continue;
+    const lines = new Set();
+    for (const { index, 0: word } of node.data.matchAll(/\S+/g)) {
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      const rects = [...range.getClientRects()].filter(({ width }) => width > 0);
+      const tops = new Set(rects.map(({ top }) => Math.round(top)));
+      tops.forEach((top) => lines.add(top));
+      const width = rects.reduce((sum, rect) => sum + rect.width, 0);
+      const isBroken = tops.size > 1 && width <= parent.closest('p, div').clientWidth;
+      const isOut = rects.some(({ left, right }) => left < box.left - 1 || right > box.right + 1);
+      if (isBroken || isOut) found.push(word);
+    }
+    if (lines.size > 1 && getComputedStyle(parent).textAlign === 'right') found.push(node.data);
+  }
+  return found;
+});
+const HINDI = 'बाढ़ के बाद गाँव के सरकारी विद्यालय का पुनर्निर्माण और बच्चों के लिए नई किताबें';
+const LONG = 'Venkatanarasimharajuvaripeta community library, rebuilt after the floods of last July';
+
+test('nothing in My donations is squeezed or cut off', async ({ openAs }) => {
+  test.setTimeout(60_000);
+  const page = await openNewcomer(openAs, 'Asha Rao');
+  const campaignOf = (title) => ({ title, slug: 'some', isPublic: true });
+  const many = Array.from({ length: 20 }, (_, i) => ({
+    item: ['Blankets', 'सूती कंबल', 'Winter shoes', 'School bags'][i % 4], quantity: i + 1,
+    unit: ['pieces', 'packets', 'pairs', 'sets'][i % 4],
+  }));
+  const makePledge = (id, status, title, items) =>
+    ({ _id: id, status, items, campaign: campaignOf(title), createdAt: LONG_AGO, preferredCollectionDate: LONG_AGO });
+  await answerWith(page, [
+    makeDonation('a', 'captured', { amount: 1234567, campaign: campaignOf(LONG) }),
+    makeDonation('b', 'captured', { campaign: campaignOf(HINDI) }),
+    makeDonation('c', 'refunded', { amount: 9999999, campaign: campaignOf(LONG) }),
+    makeDonation('d', 'failed', { campaign: null }),
+    makeDonation('e', 'created', { amount: 1234567, campaign: campaignOf(HINDI) }),
+  ], [
+    makePledge('f', 'pledged', LONG, many.slice(0, 3)),
+    makePledge('g', 'collected', LONG, many),
+    makePledge('h', 'released', HINDI, many.slice(0, 2)),
+    makePledge('i', 'cancelled', LONG, [{ item: 'Donaudampfschifffahrtsgesellschaft', quantity: 1 }]),
+  ]);
+
+  for (const width of [320, 768, 960, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, 'donations');
+    await page.getByRole('button', { name: 'Show it' }).click();
+    await expect(page.getByText('Not completed', { exact: true })).toBeVisible();
+    await showMissed(page).click();
+    await expect(missedOf(page)).toHaveCount(2);
+    await settle(page);
+    expect.soft(await findSqueezed(page), `${width}px`).toEqual([]);
+
+    // Both groups of every row: beside each other, with room between them
+    const rows = page.locator('main ul:not(:has(ol)) > li');
+    await expect(rows).toHaveCount(5 + 3);
+    const gaps = await rows.evaluateAll((all) => all.map(({ children: [left, right] }) => {
+      const [one, other] = [left, right].map((group) => group.getBoundingClientRect());
+      return { isBeside: other.top < one.bottom, gap: Math.round(other.left - one.right) };
+    }));
+    for (const { isBeside, gap } of gaps) {
+      expect.soft(isBeside, `${width}px`).toBe(true);
+      expect.soft(gap, `${width}px`).toBeGreaterThanOrEqual(24);
+    }
+  }
+
+  // The same with text of twice the size, see the last test
+  const browser = await page.context().newCDPSession(page);
+  await browser.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, 'donations');
+    await page.getByRole('button', { name: 'Show it' }).click();
+    await showMissed(page).click();
+    await settle(page);
+    expect.soft(await findSqueezed(page), `${width}px, text at 200%`).toEqual([]);
+  }
+});
+
+test('the rows have room, and only a thin line between them', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Asha Rao');
+  await answerWith(page, ['a', 'b', 'c'].map((id) => makeDonation(id, 'captured')), [
+    { ...makeDonation('d', 'collected'), items: [{ item: 'Rice', quantity: 2 }] },
+  ]);
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, 'donations');
+    const look = await donationsOf(page).evaluateAll((rows) => {
+      const sample = document.body.appendChild(document.createElement('i'));
+      sample.style.color = 'var(--border)';
+      const line = getComputedStyle(sample).color;
+      sample.remove();
+      return rows.map((row) => {
+        const style = getComputedStyle(row);
+        const distances = [...row.children].map((group) => {
+          const [one, other] = [group.firstElementChild, group.lastElementChild];
+          return Math.round(other.getBoundingClientRect().top - one.getBoundingClientRect().bottom);
+        });
+        return {
+          padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].join(' '),
+          background: style.backgroundColor,
+          below: style.borderBottomWidth === '0px' ? 'nothing'
+            : `${style.borderBottomWidth} ${style.borderBottomColor === line ? 'line' : 'other'}`,
+          distances,
+        };
+      });
+    });
+    const row = { padding: '18px 0px 18px 0px', background: 'rgba(0, 0, 0, 0)', distances: [6, 6] };
+    expect(look).toEqual([
+      { ...row, below: '1px line' }, { ...row, below: '1px line' }, { ...row, below: 'nothing' },
+    ]);
+  }
+});
+
+const makePledges = (count, status) => Array.from({ length: count }, (_, i) => ({
+  ...makeDonation(`${status}-${i}`, status), items: [{ item: 'Rice', quantity: i + 1, unit: 'kg' }],
+}));
+
+test('money and goods are two panels, beside each other where there is room', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Asha Rao');
+  await answerWith(page,
+    Array.from({ length: 7 }, (_, i) => makeDonation(`d${i}`, 'captured')),
+    [...makePledges(6, 'collected'), ...makePledges(1, 'pledged')]);
+  const panels = ['Money', 'Goods'].map((name) => page.getByRole('region', { name, exact: true }));
+
+  for (const width of [320, 768, 959, 960, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, 'donations');
+    const [money, goods] = await Promise.all(panels.map((one) => one.boundingBox()));
+    expect(goods.width, `${width}px`).toBeCloseTo(money.width, 0);
+    if (width < 960) {
+      expect(goods.x, `${width}px`).toBe(money.x);
+      expect(goods.y - (money.y + money.height), `${width}px`).toBeCloseTo(28, 0);
+    } else {
+      expect(goods.y, `${width}px`).toBe(money.y);
+      expect(goods.x - (money.x + money.width), `${width}px`).toBeCloseTo(28, 0);
+    }
+    for (const panelOf of panels) {
+      expect(await panelOf.evaluate((box) => {
+        const sample = document.body.appendChild(document.createElement('i'));
+        sample.style.cssText = 'color: var(--border); background: var(--card)';
+        const { color: line, backgroundColor: card } = getComputedStyle(sample);
+        const style = getComputedStyle(box);
+        const look = {
+          padding: style.padding, border: style.borderWidth,
+          isLine: style.borderColor === line, isCard: style.backgroundColor === card,
+          isRound: parseFloat(style.borderRadius) > 0,
+          // No box inside the box
+          boxes: [...box.querySelectorAll('ul, li')].filter((one) => {
+            const { borderLeftWidth, backgroundColor } = getComputedStyle(one);
+            return borderLeftWidth !== '0px' || !/, 0\)$/.test(backgroundColor);
+          }).length,
+        };
+        sample.remove();
+        return look;
+      }), `${width}px`).toEqual({
+        padding: width < 768 ? '16px' : '24px', border: '1px',
+        isLine: true, isCard: true, isRound: true, boxes: 0,
+      });
+    }
+  }
+
+  // Those that wait come first. How a list opens is in openedList.spec.js
+  await expect(partsOf(page)).toHaveText([WAITING, 'Collected']);
+});
+
+/** An amount has the colour of what happened to the payment, and this is the word for it. */
+const AMOUNTS = [
+  ['Paid', '--success'], ['Pending', '--warning'], ['Refunded', '--muted-foreground'],
+  ['Failed', '--destructive'], ['Not completed', '--destructive'],
+];
+
+test('the amounts and headings stand out, and every status can be read', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Asha Rao');
+  const money = ['captured', 'refunded', 'failed'].map((status, i) => makeDonation(`d${i}`, status));
+  money.push(makeDonation('d3', 'created', { createdAt: new Date() })); // may still be under way
+  const goods = ['pledged', 'collected', 'released', 'cancelled'].flatMap((status) => makePledges(1, status));
+  await answerWith(page, [
+    ...money, ...[4, 5].map((i) => makeDonation(`d${i}`, 'captured')), makeDonation('d6', 'created'),
+  ], goods);
+
+  /** The size, weight, colour and underline of a text, and its contrast with the panel. */
+  const lookOf = (locator) => locator.evaluate((element) => {
+    const { fontSize, lineHeight, fontWeight, color, textDecorationLine } = getComputedStyle(element);
+    const panel = getComputedStyle(element.closest('section')).backgroundColor;
+    const lightness = (rgb) => {
+      const [r, g, b] = rgb.match(/[\d.]+/g).map((part) => {
+        const value = part / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [dark, light] = [color, panel].map(lightness).sort((a, b) => a - b);
+    const sample = element.closest('section').appendChild(document.createElement('i'));
+    const token = ['--foreground', '--muted-foreground', '--success', '--warning', '--destructive'].find((name) => {
+      sample.style.color = `var(${name})`;
+      return getComputedStyle(sample).color === color;
+    });
+    sample.remove();
+    return {
+      text: [fontSize, lineHeight, fontWeight === '400' ? 'normal' : 'bold', token].join(' ')
+        + (textDecorationLine === 'underline' ? ' underlined' : ''),
+      contrast: (light + 0.05) / (dark + 0.05),
+    };
+  });
+
+  const [moneyPanel, goodsPanel] = ['Money', 'Goods'].map((name) => page.getByRole('region', { name, exact: true }));
+  const rowOf = (status) => goodsPanel.getByRole('listitem').filter({ hasText: status }).last();
+  const NAME = '17px 25px normal --foreground';
+  const LINK = '16px 23px normal --foreground underlined';
+  const texts = [
+    [moneyPanel.getByRole('heading', { name: 'Money' }), '25px 31px bold --foreground'],
+    [goodsPanel.getByRole('heading', { name: 'Goods' }), '25px 31px bold --foreground'],
+    [goodsPanel.getByRole('heading', { name: 'Waiting to be collected' }), '17px 25px bold --foreground'],
+    [goodsPanel.getByRole('heading', { name: 'Collected', exact: true }), '17px 25px bold --foreground'],
+    [donationsOf(page).first().getByRole('link').first(), NAME],
+    [rowOf('Collected').getByRole('paragraph').first(), NAME],
+    [moneyPanel.getByText('donated in total').locator('strong'), '16px 23px bold --foreground'],
+    [donationsOf(page).first().getByRole('link', { name: /^Get receipt/ }), LINK],
+    [rowOf('Collected').getByRole('link', { name: /^Get receipt/ }), LINK],
+    [moneyPanel.getByRole('button', { name: /^Show all/ }), LINK],
+    [moneyPanel.getByRole('button', { name: 'Show it' }), LINK],
+    [goodsPanel.getByRole('heading', { level: 5 }).getByRole('link'), LINK],
+    [goodsPanel.locator('h5 + p'), '16px 23px bold --foreground'],
+    // The details
+    [donationsOf(page).first().getByText(longDate(LONG_AGO)), '16px 23px normal --muted-foreground'],
+    [rowOf('Collected').getByRole('link').first(), '16px 23px normal --muted-foreground'],
+    // The statuses
+    [moneyPanel.getByText('Refunded', { exact: true }), '16px 23px normal --muted-foreground'],
+    [moneyPanel.getByText('Failed', { exact: true }), '16px 23px normal --destructive'],
+    [moneyPanel.getByText('Pending', { exact: true }), '16px 23px normal --warning'],
+    [rowOf('Collected').getByText('Collected', { exact: true }), '16px 23px normal --success'],
+    [rowOf('Released').getByText('Released', { exact: true }), '16px 23px normal --destructive'],
+    [rowOf('Cancelled').getByText('Cancelled', { exact: true }), '16px 23px normal --destructive'],
+    [goodsPanel.getByText("2 pledges weren't collected."), '16px 23px normal --muted-foreground'],
+    [goodsPanel.getByRole('button', { name: 'Hide them' }), LINK],
+  ];
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    await open(page, 'donations');
+    await showMissed(page).click();
+    await settle(page);
+    for (const [locator, expected] of texts) {
+      const { text, contrast } = await lookOf(locator);
+      expect.soft(text, `${colorScheme}, ${locator}`).toBe(expected);
+      expect.soft(contrast, `${colorScheme}, ${locator}`).toBeGreaterThanOrEqual(4.5);
+    }
+
+    await moneyPanel.getByRole('button', { name: 'Show it' }).click();
+    for (const [label, token] of AMOUNTS) {
+      const row = moneyPanel.getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) }).first();
+      const amount = row.getByText('₹500', { exact: true });
+      const { text, contrast } = await lookOf(amount);
+      expect.soft(text, `${colorScheme}, ${label}`).toBe(`19px 25px bold ${token}`);
+      expect.soft(contrast, `${colorScheme}, ${label}`).toBeGreaterThanOrEqual(4.5);
+    }
+    // The word stays grey below its red amount
+    expect((await lookOf(moneyPanel.getByText('Not completed', { exact: true }))).text)
+      .toBe('16px 23px normal --muted-foreground');
+  }
+  // The total is beside its heading, also on the smallest phone
+  await page.setViewportSize({ width: 320, height: 900 });
+  const total = await moneyPanel.getByText('donated in total').boundingBox();
+  const title = await moneyPanel.getByRole('heading', { name: 'Money' }).boundingBox();
+  expect(total.y).toBeLessThan(title.y + title.height / 2);
+
+  await moneyPanel.getByRole('button', { name: /^Show all/ }).click();
+  expect((await lookOf(moneyPanel.getByRole('button', { name: /^Show fewer/ }))).text).toBe(LINK);
+});
+
+test('in the list of the organiser, a payment that was not completed stays neutral', async ({ openAs }) => {
+  const { creator, campaign } = await openApproved(
+    openAs, 'Accountant', 'Ledgers for the clinic', 'fundraising', { amountNeeded: 1000 },
+  );
+  await creator.route(`**/api/campaign/${campaign.slug}/donations`, (route) => route.fulfill({
+    json: { status: 'success', data: { donations: ['created', 'captured'].map((status) => makeDonation(status, status)) } },
+  }));
+  await open(creator, 'campaigns');
+  await creator.getByRole('button', { name: `Manage ${campaign.title}` }).click();
+  const manage = panel(creator, campaign.title);
+  const colorsOf = (locator) => locator.evaluate((element) => {
+    const { color, backgroundColor } = getComputedStyle(element);
+    const sample = document.body.appendChild(document.createElement('i'));
+    const read = (token) => {
+      sample.style.color = `var(${token})`;
+      return getComputedStyle(sample).color;
+    };
+    const isNeutral = color === read('--foreground') && backgroundColor === read('--muted');
+    const isPlain = color === read('--foreground');
+    sample.remove();
+    return { isNeutral, isPlain };
+  });
+  expect((await colorsOf(manage.getByText('Not completed', { exact: true }))).isNeutral).toBe(true);
+  const amounts = manage.getByText('₹500', { exact: true });
+  await expect(amounts).toHaveCount(3); // the total, and both of them
+  for (const amount of await amounts.all()) expect((await colorsOf(amount)).isPlain).toBe(true);
+});
+
+test('the pledges that wait are small, but easy to hit and to read', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Asha Rao');
+  const [one, other] = makePledges(2, 'pledged');
+  one.campaign = { ...one.campaign, title: LONG };
+  for (const pledge of [one, other]) pledge.preferredCollectionDate = LONG_AGO;
+  await answerWith(page, [], [one, other, ...makePledges(1, 'collected')]);
+
+  const measure = () => goodsOf(page).evaluate((panel) => {
+    const round = (number) => Math.round(number * 10) / 10;
+    const boxOf = (element) => element.getBoundingClientRect();
+    const middle = ({ left, right, top, bottom }) => [(left + right) / 2, (top + bottom) / 2];
+    const fontOf = (element) => parseFloat(getComputedStyle(element).fontSize);
+    const rem = fontOf(document.documentElement) / 16;
+    // In pixels at the usual text size
+    const between = (above, below) => round((boxOf(below).top - boxOf(above).bottom) / rem);
+    const finished = [...panel.querySelectorAll('h4')].at(-1);
+
+    const links = [...panel.querySelectorAll('a')].map((link) => {
+      const { left, right, top, bottom } = boxOf(link);
+      const around = getComputedStyle(link, '::after').position === 'absolute' ? 10 * rem : 0;
+      return { left, right, top: top - around, bottom: bottom + around };
+    });
+    const pledges = [...panel.querySelectorAll('li:has(> div ol)')].map((pledge) => {
+      const [campaign, items, track, button] = ['h5', 'h5 + p', 'ol', 'button'].map((name) => pledge.querySelector(name));
+      const [first, day, last] = track.children;
+      const [circle, goal] = [first, last].map((point) => point.firstElementChild);
+      const line = getComputedStyle(day, '::before');
+      const start = { x: boxOf(day).left + parseFloat(line.left), y: boxOf(day).top + parseFloat(line.top) };
+      const end = { x: start.x + parseFloat(line.width), y: start.y + parseFloat(line.height) };
+      const isUpright = parseFloat(line.height) > parseFloat(line.width);
+      const [from, to] = [boxOf(circle), boxOf(goal)];
+
+      const target = boxOf(button);
+      const extra = (parseFloat(getComputedStyle(button, '::after').height) - target.height) / 2;
+      const area = { left: target.left, right: target.right, top: target.top - extra, bottom: target.bottom + extra };
+      const [x] = middle(target);
+      return {
+        isUpright,
+        circles: [from, to].map(({ width, height }) => [round(width / rem), round(height / rem)]),
+        isCheckCentred: middle(boxOf(circle.querySelector('svg')))
+          .every((place, i) => Math.abs(place - middle(from)[i]) < 0.6),
+        isLineCentred: Math.abs(isUpright
+          ? (start.x + end.x) / 2 - middle(from)[0] : (start.y + end.y) / 2 - middle(from)[1]) < 0.6,
+        // From one circle to the other, without a hole
+        isLineWhole: isUpright ? start.y <= from.bottom + 1 && end.y >= to.top - 1
+          : start.x <= from.right + 1.5 * rem && end.x >= to.left - 1.5 * rem,
+        isSameText: fontOf(campaign) === fontOf(items),
+        // An upright track has its labels beside the circles
+        spaces: [between(campaign, items), between(items, track), isUpright ? 2 : between(circle, first.lastElementChild),
+          between(track, button), between(button, pledge.lastElementChild)],
+        button: [round(target.height / rem), round(fontOf(button) / rem)],
+        note: round(fontOf(pledge.lastElementChild) / rem),
+        isEasyToHit: area.bottom - area.top >= 44
+          && [area.top + 1, area.bottom - 1].every((y) => document.elementFromPoint(x, y)?.closest('button') === button),
+        overlaps: links.filter((link) => link.left < area.right && link.right > area.left
+          && link.top < area.bottom && link.bottom > area.top).length,
+      };
+    });
+    const texts = [...panel.querySelectorAll('*')].filter((element) =>
+      [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim()));
+    return {
+      pledges,
+      aboveFinished: round((boxOf(finished).top + parseFloat(getComputedStyle(finished).paddingTop)
+        - boxOf(finished).top) / rem),
+      smallest: round(Math.min(...texts.map(fontOf)) / rem),
+    };
+  });
+
+  const expected = (isUpright) => ({
+    pledges: Array(2).fill({
+      isUpright, circles: [[22, 22], [22, 22]], isCheckCentred: true, isLineCentred: true, isLineWhole: true,
+      isSameText: true, spaces: [2, 8, 2, 9, 8], button: [30, 14], note: 14, isEasyToHit: true, overlaps: 0,
+    }),
+    aboveFinished: 20,
+    smallest: 14,
+  });
+  const check = async (width, isUpright, name) => {
+    await page.setViewportSize({ width, height: 5000 });
+    await open(page, 'donations');
+    await settle(page);
+    expect.soft(await measure(), name).toEqual(expected(isUpright));
+  };
+  for (const width of [320, 768, 960, 1440]) await check(width, false, `${width}px`);
+  const browser = await page.context().newCDPSession(page);
+  await browser.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+  await check(768, false, '768px, text at 200%');
+  await check(320, true, '320px, text at 200%');
+});
+
+test('an empty part keeps its panel, and an older collected pledge says when it was pledged', async ({ openAs }) => {
+  const page = await openNewcomer(openAs, 'Beginner');
+  await open(page, 'donations');
+  for (const [name, title, link] of [
+    ['Money', "You haven't donated money yet", 'Find a fundraiser'],
+    ['Goods', "You haven't pledged goods yet", 'See who needs what you have'],
+  ]) {
+    const part = page.getByRole('region', { name, exact: true });
+    await expect(part).toHaveCSS('border-top-width', '1px');
+    await expect(part.getByText(title)).toBeVisible();
+    await expect(part.getByRole('link', { name: link })).toBeVisible();
+  }
+
+  const [early, late] = makePledges(2, 'collected');
+  await answerWith(page, [], [early, { ...late, collectedAt: '2026-02-03T06:30:00.000Z' }]);
+  await open(page, 'donations');
+  await expect(collectedOf(page).nth(0)).toContainText('Books for collected-0, Pledged 5 January 2026');
+  await expect(collectedOf(page).nth(1)).toContainText('Books for collected-1, Collected 3 February 2026');
 });
 
 test('notifications say the exact time', async ({ openAs }) => {
@@ -539,7 +1399,8 @@ test('notifications say the exact time', async ({ openAs }) => {
 
 test('every section fits, in both themes, without broken lines', async ({ openAs }) => {
   test.setTimeout(60_000);
-  const { page, drive } = await openBusy(openAs);
+  const { page, other, drive } = await openBusy(openAs);
+  await finishSome({ page, other });
 
   const check = async (name) => {
     for (const width of WIDTHS) {
@@ -565,10 +1426,11 @@ test('every section fits, in both themes, without broken lines', async ({ openAs
               ? one.dataset.slot !== 'button' && !one.matches('a')
               : color === berry;
           }).length,
-          // Large enough for a finger
+          // Large enough for a finger, with the area around it that can be hit too
           small: innerWidth < 768 ? all.filter((one) =>
             one.matches('[data-slot="button"], [data-slot="menu-trigger"], [role="tab"], [role="combobox"]')
-            && isShown(one) && one.getBoundingClientRect().height < 44).length : 0,
+            && isShown(one) && Math.max(one.getBoundingClientRect().height,
+              parseFloat(getComputedStyle(one, '::after').height) || 0) < 44).length : 0,
           moving: document.getAnimations()
             .filter(({ effect }) => effect.getComputedTiming().iterations === Infinity).length,
         };
@@ -597,7 +1459,8 @@ test('every section fits, in both themes, without broken lines', async ({ openAs
 });
 
 test('text of twice the size leaves everything in reach', async ({ openAs }) => {
-  const { page, drive } = await openBusy(openAs);
+  const { page, other, drive } = await openBusy(openAs);
+  await finishSome({ page, other });
   // In the settings of the browser. This isn't the zoom, see header.spec.js
   await page.setViewportSize({ width: 1280, height: 800 });
   const browser = await page.context().newCDPSession(page);

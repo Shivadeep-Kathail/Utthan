@@ -6,7 +6,7 @@ import { useHeld } from '@/hooks/useHeld';
 import { useLostFocus } from '@/hooks/useLostFocus';
 import { useParticipation } from '@/hooks/useParticipation';
 import { getProgress, isNeedComplete, roundPercentage } from '@/utils/campaigns';
-import { canJoinAt, describeClosed, hasStarted } from '@/utils/eventTime';
+import { canJoinAt, describeClosed, describeLeaving, hasStarted } from '@/utils/eventTime';
 import { toLogin } from '@/utils/login';
 import { getTrackName } from '@/utils/ownGifts';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
@@ -139,9 +139,9 @@ function PeopleNeed({ campaign: latest, canTakePart, refresh, holdStatus, liveSt
         open={isAsking}
         onOpenChange={setIsAsking}
         title="Leave this campaign?"
-        description={isActive
+        description={describeLeaving(campaign, isActive
           ? `${describeClosed(campaign)}. You can't join it again.`
-          : "It is not active, so you can't join it again."}
+          : "It is not active, so you can't join it again.")}
         subject={{ label: 'Campaign', name: campaign.title }}
         confirmLabel="Leave campaign"
         cancelLabel="Stay"

@@ -18,3 +18,10 @@ export function focusNextTo(row) {
 /** Whether the focus is nowhere, because what had it has gone. */
 export const isFocusLost = () =>
   !document.activeElement || document.activeElement === document.body;
+
+/**
+ * Whether an element that appeared can take the focus: it is nowhere, or only on
+ * a part of the page around it, such as a section that was just opened.
+ */
+export const canTakeFocus = (element) =>
+  isFocusLost() || document.activeElement.contains(element);

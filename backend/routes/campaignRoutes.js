@@ -2,6 +2,7 @@ const express = require('express');
 const rateLimiter = require('express-rate-limit');
 const campaignController = require('../controllers/campaignController');
 const participationController = require('../controllers/participationController');
+const documentController = require('../controllers/documentController');
 const donationController = require('../controllers/donationController');
 const auth = require('../middleware/auth');
 
@@ -40,6 +41,7 @@ router.get(
   auth.protect,
   participationController.checkParticipation,
 );
+router.get('/:slug/pass', auth.protect, documentController.getEventPass);
 
 // Donation Routes
 router.get('/:slug/donations', auth.protect, donationController.viewDonations);

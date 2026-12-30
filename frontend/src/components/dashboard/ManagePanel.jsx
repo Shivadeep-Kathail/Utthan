@@ -19,8 +19,13 @@ import { CAMPAIGN_STATUS } from '@/utils/campaigns';
 import { getDonationStatus } from '@/utils/donations';
 import { formatCurrency, formatDate, formatLabel } from '@/utils/format';
 import { listNeeds } from '@/utils/needs';
+import { getReference } from '@/utils/reference';
 
-/** Everyone who joined a campaign. */
+/**
+ * Everyone who joined a campaign. This list is the proof, and not an event pass
+ * that somebody has printed: it can be outdated. So each name has the reference
+ * that is on their pass.
+ */
 function Participants({ campaign }) {
   const participants = useCampaignList(getParticipants, 'participants', campaign);
   const goal = campaign.participantGoal;
@@ -33,13 +38,27 @@ function Participants({ campaign }) {
         </EmptyState>
       ) : (
         <>
-          <p className="mb-3 text-sm">
+          <p className="text-sm">
             <span className="font-semibold">{list.length}</span>
             {goal ? ` of ${goal} places taken` : ' joined'}
           </p>
+          <p className="mb-3 text-sm text-muted-foreground">
+            An event pass is only valid when its reference is next to the name here.
+          </p>
           <Rows>
             {list.map(({ _id, participant, createdAt }) => (
-              <Row key={_id}>
+              <Row
+                key={_id}
+                isShort
+                end={
+                  <p className="text-right text-xs text-muted-foreground max-[20rem]:text-left">
+                    Reference{' '}
+                    <span className="block text-sm font-semibold whitespace-nowrap text-foreground">
+                      {getReference(_id)}
+                    </span>
+                  </p>
+                }
+              >
                 <p className="font-semibold [overflow-wrap:anywhere]">
                   {participant?.name || 'Anonymous participant'}
                 </p>

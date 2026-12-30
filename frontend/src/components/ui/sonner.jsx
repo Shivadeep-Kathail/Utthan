@@ -19,7 +19,7 @@ const Toaster = ({
   return (
     <Sonner
       theme={theme}
-      className="toaster group"
+      className="toaster group print:hidden"
       icons={{
         success: (
           <CircleCheckIcon className="size-5 text-success" />

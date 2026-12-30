@@ -81,6 +81,19 @@ export function getDonationStatus({ status, createdAt }) {
   return STATUS[status] ?? STATUS.created;
 }
 
+/**
+ * The tone of the amount in the donor's own list: what happened to the payment.
+ * It is the one of the status, except when the payment was never completed. The
+ * organiser's tag for that is neutral, but here the money didn't arrive.
+ */
+export function getAmountTone(donation) {
+  const status = getDonationStatus(donation);
+  return status === STATUS.created ? 'error' : status.tone;
+}
+
+/** A payment that was never made, and won't be any more. */
+export const isNotCompleted = (donation) => getDonationStatus(donation) === STATUS.created;
+
 /** A list of pledged items as text: 4 × Blankets, 2 kg Rice */
 export const listItems = (items) => (items ?? []).map(describeItem).join(', ');
 
@@ -99,7 +112,26 @@ export function getCollectionDays() {
 /** Label and tone for each status of a goods pledge. */
 export const PLEDGE_STATUS = {
   pledged: { label: 'Pledged', tone: 'neutral' },
-  collected: { label: 'Collected', tone: 'done' },
-  released: { label: 'Released', tone: 'neutral' },
-  cancelled: { label: 'Cancelled', tone: 'neutral' },
+  collected: { label: 'Collected', tone: 'success' },
+  released: { label: 'Released', tone: 'error' },
+  cancelled: { label: 'Cancelled', tone: 'error' },
+};
+
+/**
+ * How a pledge ended, for the donor and for the organiser. Cancelling isn't
+ * always done by the donor: it also happens when their account is deactivated.
+ */
+export const PLEDGE_ENDINGS = {
+  collected: {
+    donor: 'The organiser marked it as collected.',
+    organiser: 'You marked it as collected.',
+  },
+  released: {
+    donor: 'The organiser released it, so others can pledge these items.',
+    organiser: 'You released it, so others can pledge these items.',
+  },
+  cancelled: {
+    donor: 'It was cancelled, so others can pledge these items.',
+    organiser: 'It was cancelled, so others can pledge these items.',
+  },
 };

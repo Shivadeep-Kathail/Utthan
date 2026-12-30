@@ -53,6 +53,10 @@ const received = async (campaign) => {
   return Object.fromEntries(items.map((i) => [i.name, i.received]));
 };
 const statusOf = async (Model, { _id }) => (await Model.findById(_id)).status;
+/** As it is written in answers, or undefined. */
+const collectedAtOf = async ({ _id }) =>
+  (await GoodsDonation.findById(_id)).collectedAt?.toISOString();
+const LONG_AGO = '2020-01-05T06:30:00.000Z';
 /** Make a pledge look like it was made long ago. */
 const age = ({ _id }) =>
   GoodsDonation.collection.updateOne(
@@ -78,6 +82,69 @@ describe('collecting', () => {
     const results = await Promise.all(made.map((p) => collect(p)));
     assert.ok(results.every((r) => r.status === 200));
     assert.deepEqual(await received(campaign), { Rice: 16, Blankets: 8 });
+  });
+
+  test('the server saves when, once, and tells the donor and the creator', async () => {
+    const campaign = await goodsCampaign();
+    const made = await pledge(campaign, { Rice: 3 });
+    assert.ok(!('collectedAt' in made));
+
+    const start = Date.now();
+    // Two clicks at the same moment, and one later. A date that is sent is ignored
+    const collectWith = () =>
+      patch(`${made._id}/collect`, creator, { collectedAt: LONG_AGO });
+    const results = await Promise.all([collectWith(), collectWith()]);
+    const end = Date.now();
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    const { collectedAt } = results.find((r) => r.status === 200).data.donation;
+    const time = new Date(collectedAt).getTime();
+    assert.ok(time >= start && time <= end, collectedAt);
+    assert.equal((await collectWith()).status, 409);
+    assert.equal(await collectedAtOf(made), collectedAt);
+
+    for (const [path, as] of [
+      ['/goods-donations/my', donor],
+      [`/goods-donations/campaigns/${campaign.slug}`, creator],
+    ]) {
+      const { donations } = (await t.request('GET', path, { as })).data;
+      const listed = donations.find(({ _id }) => _id === made._id);
+      assert.equal(listed.collectedAt, collectedAt, path);
+    }
+  });
+
+  test('nobody can send the day of a collection', async () => {
+    const campaign = await goodsCampaign();
+    const sent = await send(
+      campaign,
+      pledgeBody({ Rice: 1 }, { collectedAt: LONG_AGO }),
+    );
+    assert.equal(sent.status, 201, sent.text);
+    const made = sent.data.donation;
+    assert.equal(await collectedAtOf(made), undefined);
+    const edited = await patch(made._id, donor, {
+      address: '7 Lake Road, Nagpur',
+      collectedAt: LONG_AGO,
+    });
+    assert.equal(edited.status, 200, edited.text);
+    assert.equal(await collectedAtOf(made), undefined);
+  });
+
+  test('released and cancelled pledges have no day of collection', async () => {
+    const campaign = await goodsCampaign();
+    for (const [end, as] of [
+      ['release', creator],
+      ['cancel', donor],
+    ]) {
+      const made = await pledge(campaign, { Rice: 1 });
+      const res = await patch(`${made._id}/${end}`, as, {
+        collectedAt: LONG_AGO,
+      });
+      assert.equal(res.status, 200, res.text);
+      assert.ok(!('collectedAt' in res.data.donation), end);
+      // It can't be collected any more either
+      assert.equal((await collect(made)).status, 409);
+      assert.equal(await collectedAtOf(made), undefined, end);
+    }
   });
 
   test('works after the preferred date, and so does cancelling', async () => {

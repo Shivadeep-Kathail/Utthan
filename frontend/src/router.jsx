@@ -35,7 +35,8 @@ const adminPages = (allowedRoles, children) => ({
  * - Public:    /, /campaigns, /campaigns/:slug, /give
  * - Guest:     /login, /signup, /forgot-password (redirect if logged in)
  * - Public:    /reset-password/:token (user may not have a session)
- * - Protected: /dashboard, /profile, /create-campaign (must be logged in)
+ * - Protected: /dashboard, /profile, /create-campaign (must be logged in), and
+ *              what somebody can print, which is only for whom it belongs to
  * - Admin:     /admin/* (must be admin or moderator; /admin/users is admin only)
  * - Catch-all: * → 404
  *
@@ -78,6 +79,9 @@ const router = createBrowserRouter([
               titled('Profile', 'profile', () => import('@/pages/ProfilePage')),
               titled('Start a campaign', 'create-campaign', () => import('@/pages/CreateCampaignPage')),
               titled('Edit campaign', 'campaigns/:slug/edit', () => import('@/pages/EditCampaignPage')),
+              titled('Event pass', 'campaigns/:slug/pass', () => import('@/pages/EventPassPage')),
+              titled('Donation acknowledgement', 'donations/:id/receipt', () => import('@/pages/DonationReceiptPage')),
+              titled('Goods acknowledgement', 'goods-donations/:id/receipt', () => import('@/pages/GoodsReceiptPage')),
             ],
           },
 

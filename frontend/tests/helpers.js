@@ -518,7 +518,7 @@ export const findStray = (page) => page.evaluate(() => {
   sample.style.color = 'var(--primary)';
   const berry = getComputedStyle(sample).color;
   sample.remove();
-  const ALLOWED = '.bg-primary, .stitch-piece--mine, .stitch-piece--selected, .stitch-label';
+  const ALLOWED = '.bg-primary, .stitch-piece--mine, .stitch-piece--selected, .stitch-label, .sheet-stitches';
   const show = (element) => element.outerHTML.slice(0, 120);
   const all = [...document.querySelectorAll('body *')];
   return {

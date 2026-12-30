@@ -60,6 +60,11 @@ const donationSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    // Whether it was paid with a test key, so that no real money was moved.
+    // Older ones don't have it. Those were all tests
+    isTest: {
+      type: Boolean,
+    },
   },
   {
     timestamps: true,

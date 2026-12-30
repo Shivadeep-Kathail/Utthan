@@ -43,6 +43,16 @@ export function formatDate(value) {
   }).format(new Date(value));
 }
 
+/** 12 December 2026 */
+export function formatLongDate(value) {
+  if (!value) return '—';
+  return new Intl.DateTimeFormat('en-IN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  }).format(new Date(value));
+}
+
 /** 12 Dec, and 12 Dec 2025 when it isn't this year. For lists */
 export function formatShortDate(value) {
   if (!value) return '—';

@@ -1,10 +1,8 @@
-import { Check, CircleAlert, CircleCheck, Clock } from 'lucide-react';
+import { CircleAlert, CircleCheck, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const TONES = {
   neutral: { look: 'bg-muted text-foreground' },
-  // Progress and not a message, so without a colour
-  done: { icon: Check, look: 'bg-muted text-foreground' },
   success: { icon: CircleCheck, look: 'bg-success-tint text-success' },
   warning: { icon: Clock, look: 'bg-warning-tint text-warning' },
   error: { icon: CircleAlert, look: 'bg-destructive-tint text-destructive' },

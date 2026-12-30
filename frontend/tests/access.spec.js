@@ -318,6 +318,62 @@ for (const theme of ['light', 'dark']) {
     ]);
   });
 
+  test(`what somebody can print, ${theme}`, async ({ openAs }) => {
+    test.setTimeout(180_000);
+    const { creator, campaign, moderator } = await openApproved(
+      openAs, 'Carpenter', `Benches for the ${theme} school`, 'community-drive', DRIVE,
+    );
+    const hidden = await createCampaign(creator, `Stools for the ${theme} school`, 'participation');
+    await moderate(moderator, hidden, 'approve');
+    const page = await openNewcomer(openAs, 'Asha Rao');
+    for (const amount of [100, 200, 150, 50, 120]) await donate(page, campaign, amount);
+    const pledge = await pledgeRice(page, campaign, 1);
+    await creator.request.patch(`http://localhost:8090/api/goods-donations/${pledge._id}/collect`);
+    // One of each kind: one that waits, and two finished ones
+    const released = await pledgeRice(page, campaign, 2);
+    await creator.request.patch(`http://localhost:8090/api/goods-donations/${released._id}/release`);
+    await pledgeRice(page, campaign, 3);
+    for (const { slug } of [campaign, hidden]) {
+      await page.request.post(`http://localhost:8090/api/campaign/${slug}/join`);
+    }
+    await moderate(moderator, hidden, 'flag', { reason: 'Please add a photo of the place.' });
+    // Nothing on the site makes a refund. The last payment was never completed
+    await page.route('**/api/donations/me', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      const { donations } = json.data;
+      ['refunded', 'failed', 'created', 'created'].forEach((status, i) => { donations[i + 1].status = status; });
+      donations[4].createdAt = new Date(2026, 0, 1);
+      // Enough for a list that can be opened
+      donations.push(...['one', 'more'].map((_id) => ({ ...donations[0], _id })));
+      await route.fulfill({ response, json });
+    });
+    await page.goto('/dashboard?tab=donations');
+    const donation = await page.getByRole('list', { name: 'Your donations' }).getByRole('link', { name: /^Get receipt/ })
+      .first().getAttribute('href');
+
+    await checkAll(page, theme, [
+      ['a donation', donation],
+      ['goods', `/goods-donations/${pledge._id}/receipt`],
+      ['an event pass', `/campaigns/${campaign.slug}/pass`],
+      ['no event pass', `/campaigns/${hidden.slug}/pass`],
+      ['their links, and why there is none', '/dashboard?tab=donations'],
+      ['a payment that was not completed', '/dashboard?tab=donations', async () => {
+        await page.getByRole('region', { name: 'Money' }).getByRole('button', { name: 'Show it' }).click();
+        await expect(page.getByText('Not completed', { exact: true })).toBeVisible();
+      }],
+      ['a pledge that was not collected', '/dashboard?tab=donations', async () => {
+        await page.getByRole('region', { name: 'Goods' }).getByRole('button', { name: 'Show it' }).click();
+        await expect(page.getByText('Released', { exact: true })).toBeVisible();
+      }],
+      ['a list that is opened', '/dashboard?tab=donations', async () => {
+        await page.getByRole('button', { name: 'Show all 6 donations' }).click();
+        await expect(page.getByRole('button', { name: 'Show fewer donations' })).toBeVisible();
+      }],
+      ['the same for events', '/dashboard?tab=participation'],
+    ]);
+  });
+
   test(`the forms for a campaign, ${theme}`, async ({ openAs }) => {
     test.setTimeout(180_000);
     const { creator: page, campaign } = await openApproved(

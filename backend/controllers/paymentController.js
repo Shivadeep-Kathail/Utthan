@@ -97,6 +97,8 @@ exports.createOrder = async (req, res, next) => {
     amount,
     razorpayOrderId: order.id,
     status: 'created',
+    // Stored, because the key can be another one later
+    isTest: !process.env.RAZORPAY_KEY_ID?.startsWith('rzp_live_'),
   });
   res.status(201).json({
     status: 'success',

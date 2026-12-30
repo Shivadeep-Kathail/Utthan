@@ -29,7 +29,7 @@ const getDonorName = (pledge) => pledge.donor?.name || 'Anonymous donor';
  *             loaded again
  */
 function CampaignPledges({ campaign, chosenId, onChange }) {
-  const { pledges, error, isLoading, reload, showStatus } = useCampaignPledges(campaign);
+  const { pledges, error, isLoading, reload, showFinished } = useCampaignPledges(campaign);
   const [isExpanded, setIsExpanded] = useState(false);
 
   // "Try again" goes when it has worked
@@ -64,14 +64,14 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
   const isShort = !isExpanded && chosenIndex < SHOWN_FIRST;
   const shown = isShort ? sorted.slice(0, SHOWN_FIRST) : sorted;
 
-  const finish = async ({ _id }, status, request, message) => {
+  const finish = async ({ _id }, request, message) => {
     setIsSaving(true);
     try {
-      await request(_id);
+      const { data } = await request(_id);
       toast.success(message);
       // The question closes first, so that the track can be seen moving
       waitForDialog().then(() => {
-        showStatus(_id, status);
+        showFinished(data.donation);
         onChange();
       });
       return true;
@@ -87,9 +87,9 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
     }
   };
   const handleCollect = () =>
-    finish(collecting.about, 'collected', markCollected, 'Pledge marked as collected.');
+    finish(collecting.about, markCollected, 'Pledge marked as collected.');
   const handleRelease = () =>
-    finish(releasing.about, 'released', releasePledge, 'Pledge released.');
+    finish(releasing.about, releasePledge, 'Pledge released.');
 
   if (!pledges && error) {
     return (

@@ -1,4 +1,5 @@
 const express = require('express');
+const documentController = require('../controllers/documentController');
 const goodsDonationController = require('../controllers/goodsDonationController');
 const auth = require('../middleware/auth');
 
@@ -13,6 +14,7 @@ router.get(
   goodsDonationController.viewCampaignGoodsDonations,
 );
 router.get('/:id', goodsDonationController.getGoodsDonation);
+router.get('/:id/receipt', documentController.getGoodsReceipt);
 router.patch('/:id', goodsDonationController.updateGoodsDonation);
 router.patch('/:id/cancel', goodsDonationController.cancelGoodsDonation);
 router.patch('/:id/release', goodsDonationController.releaseGoodsDonation);

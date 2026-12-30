@@ -15,6 +15,7 @@ const t = require('./helpers');
 const GoodsDonation = require('../models/GoodsDonationModel');
 const Notification = require('../models/notificationModel');
 const Participation = require('../models/participationModel');
+const addCollectedDates = require('../scripts/addCollectedDates');
 const addEventDates = require('../scripts/addEventDates');
 const approveCampaigns = require('../scripts/approveCampaign');
 const checkOffers = require('../scripts/checkOffers');
@@ -628,6 +629,186 @@ describe('addEventDates.js', () => {
     assert.match((await report('--fix')).output, /Saved the dates of 1 camp/);
     assert.deepEqual((await read(campaign)).eventStart, datesOf(0).eventStart);
     assert.match((await report('--fix')).output, /No campaign needs a date/);
+  });
+});
+
+describe('addCollectedDates.js', () => {
+  let creator, donor, campaign;
+  before(async () => {
+    [creator, donor] = await Promise.all([t.makeUser(), t.makeUser()]);
+  });
+  beforeEach(async () => {
+    await GoodsDonation.collection.deleteMany({});
+    campaign = await t.makeCampaign(creator, {
+      type: 'goods-donation',
+      title: 'Rice for the river camp',
+      items: [{ name: 'Rice', needed: 100, unit: 'kg' }],
+    });
+  });
+  after(() => GoodsDonation.collection.deleteMany({}));
+
+  const read = ({ _id }) => GoodsDonation.collection.findOne({ _id });
+  const readAll = (all) => Promise.all(all.map(read));
+  const ids = (rows) => rows.map(({ pledge }) => pledge);
+  const patch = async ({ _id }, how, as) => {
+    const res = await t.request('PATCH', `/goods-donations/${_id}/${how}`, {
+      as,
+    });
+    assert.equal(res.status, 200, res.text);
+  };
+
+  const pledge = async () => {
+    const res = await t.request(
+      'POST',
+      `/goods-donations/campaigns/${campaign.slug}`,
+      {
+        as: donor,
+        body: {
+          address: '12 Main Road, Nagpur',
+          items: [{ item: 'Rice', quantity: 4 }],
+          preferredCollectionDate: new Date(Date.now() + 7 * 864e5),
+        },
+      },
+    );
+    assert.equal(res.status, 201, res.text);
+    return { _id: new mongoose.Types.ObjectId(res.data.donation._id) };
+  };
+  const change = ({ _id }, update) =>
+    GoodsDonation.collection.updateOne({ _id }, update);
+
+  /** Collected on the website, before it kept the day. */
+  const makeOld = async (times) => {
+    const made = await pledge();
+    await patch(made, 'collect', creator);
+    await change(made, {
+      $unset: { collectedAt: 1 },
+      ...(times && { $set: times }),
+    });
+    return made;
+  };
+  // Late in the evening in UTC, so it is the next day in India
+  const TIMES = {
+    createdAt: new Date('2026-11-20T06:30:00Z'),
+    updatedAt: new Date('2026-11-23T20:00:00Z'),
+  };
+
+  test('saves when older pledges were collected, only with --fix', async () => {
+    const [late, early] = [await makeOld(), await makeOld(TIMES)];
+    const ends = [await pledge(), await pledge(), await pledge()];
+    await patch(ends[0], 'collect', creator); // has its day already
+    await patch(ends[1], 'release', creator);
+    await patch(ends[2], 'cancel', donor);
+    const all = [late, early, ...ends, await pledge()];
+    const old = await readAll(all);
+    const notified = await Notification.countDocuments();
+
+    const report = await addCollectedDates();
+    assert.deepEqual(ids(report.found), [String(early._id), String(late._id)]);
+    assert.deepEqual(report.unclear, []);
+    assert.deepEqual(report.found[0], {
+      pledge: String(early._id),
+      items: '4 kg Rice',
+      campaign: 'Rice for the river camp',
+      pledged: '20 Nov 2026',
+      collected: '24 Nov 2026, 1:30 am',
+    });
+    assert.deepEqual(await readAll(all), old);
+
+    // Nothing else changes, also not the last change
+    assert.deepEqual(await addCollectedDates({ fix: true }), report);
+    const expected = old.map((one, i) =>
+      i < 2 ? { ...one, collectedAt: one.updatedAt } : one,
+    );
+    assert.deepEqual(await readAll(all), expected);
+    assert.equal(await Notification.countDocuments(), notified);
+
+    // The second time there is nothing left to do
+    const nothing = { found: [], unclear: [] };
+    assert.deepEqual(await addCollectedDates(), nothing);
+    assert.deepEqual(await addCollectedDates({ fix: true }), nothing);
+    assert.deepEqual(await readAll(all), expected);
+  });
+
+  test('it is the day that the website would have saved', async () => {
+    const made = await pledge();
+    await patch(made, 'collect', creator);
+    const { collectedAt } = await read(made);
+    await change(made, { $unset: { collectedAt: 1 } });
+    await addCollectedDates({ fix: true });
+    const saved = (await read(made)).collectedAt;
+    assert.ok(Math.abs(saved - collectedAt) < 1000, `${saved} ${collectedAt}`);
+
+    // And the receipt has it
+    const { data } = await t.request(
+      'GET',
+      `/goods-donations/${made._id}/receipt`,
+      { as: donor },
+    );
+    assert.equal(data.receipt.collectedAt, saved.toISOString());
+  });
+
+  test('leaves those alone whose time can not be right', async () => {
+    const { createdAt } = TIMES;
+    const unclear = [
+      await makeOld({ createdAt, updatedAt: createdAt }),
+      await makeOld({ createdAt, updatedAt: new Date('2026-11-19T06:30:00Z') }),
+      await makeOld({ createdAt, updatedAt: new Date(Date.now() + 864e5) }),
+      await makeOld(),
+    ];
+    await change(unclear[3], { $unset: { updatedAt: 1 } });
+    const good = await makeOld(TIMES);
+    await t.Campaign.collection.deleteOne({ _id: campaign._id });
+
+    for (const fix of [false, true]) {
+      const report = await addCollectedDates({ fix });
+      assert.deepEqual(ids(report.found), [String(good._id)]);
+      assert.equal(report.found[0].campaign, '(erased)');
+      assert.deepEqual(
+        ids(report.unclear).sort(),
+        unclear.map(({ _id }) => String(_id)).sort(),
+      );
+    }
+    for (const one of await readAll(unclear)) {
+      assert.ok(!('collectedAt' in one));
+    }
+    assert.deepEqual((await read(good)).collectedAt, TIMES.updatedAt);
+  });
+
+  test('explains itself with a wrong argument, and prints the report', async () => {
+    const [made, unclear] = [
+      await makeOld(TIMES),
+      await makeOld({ ...TIMES, updatedAt: TIMES.createdAt }),
+    ];
+    const { name } = t.Campaign.db;
+    const DATABASE = `mongodb://127.0.0.1:${process.env.TEST_DB_PORT}/${name}?directConnection=true`;
+    const start = (...args) =>
+      runWith({ DATABASE }, 'addCollectedDates.js', ...args);
+
+    for (const args of [['--delete'], ['--fix', 'more']]) {
+      const { code, output } = await start(...args);
+      assert.equal(code, 1);
+      assert.match(output, /^Usage: .*addCollectedDates\.js \[--fix\]/);
+    }
+    assert.equal((await read(made)).collectedAt, undefined);
+
+    const { code, output } = await start();
+    assert.equal(code, 0, output);
+    for (const text of [
+      `Database "${name}"`,
+      String(made._id),
+      '4 kg Rice',
+      '24 Nov 2026, 1:30 am',
+      '1 pledge(s) have no day of collection. Nothing was changed.',
+      String(unclear._id),
+      'Nobody can tell when 1 pledge(s) were collected',
+    ]) {
+      assert.ok(output.includes(text), `${text} is missing in ${output}`);
+    }
+    assert.equal((await read(made)).collectedAt, undefined);
+
+    assert.match((await start('--fix')).output, /Saved the day .* of 1 pledge/);
+    assert.deepEqual((await read(made)).collectedAt, TIMES.updatedAt);
+    assert.match((await start('--fix')).output, /No pledge needs a day/);
   });
 });
 

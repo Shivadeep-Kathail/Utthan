@@ -361,7 +361,8 @@ describe('pledges', () => {
     const { text, link } = await only();
     assert.match(text, /4 × Rice/);
     assert.ok(text.includes(campaign.title));
-    assert.equal(link, '/dashboard?tab=donations');
+    const { donation } = made.data;
+    assert.equal(link, `/dashboard?tab=donations&pledge=${donation._id}`);
   });
 
   test('changed: the creator is told, unless nothing is different', async () => {
