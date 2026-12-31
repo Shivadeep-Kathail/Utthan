@@ -1,12 +1,9 @@
 const AppError = require('../utils/appError');
-const FRONTEND_URL = require('../config/frontendUrl');
 const getCookieOptions = require('../config/loginCookie');
 const User = require('../models/userModel');
 const googleLogin = require('../services/googleLogin');
 const live = require('../services/live');
-const { sendEmail } = require('../utils/email');
-const safely = require('../utils/safely');
-const crypto = require('crypto');
+const passwordReset = require('../services/passwordReset');
 const jwt = require('jsonwebtoken');
 
 const isText = (value) => typeof value === 'string' && value !== '';
@@ -114,25 +111,6 @@ exports.updatePassword = async (req, res, next) => {
   sendToken(user, 200, res);
 };
 
-/** The link works once, for 10 minutes. */
-const sendResetLink = safely('Password reset email', async (user) => {
-  const resetToken = user.createPasswordResetToken();
-  await user.save({ validateBeforeSave: false });
-
-  const message = [
-    `Hello ${user.name},`,
-    'Open this link to choose a new Utthan password. It works once and expires in 10 minutes.',
-    `${FRONTEND_URL}/reset-password/${resetToken}`,
-    "If you didn't ask for this, ignore this email. Nothing changes then.",
-  ].join('\n\n');
-
-  await sendEmail({
-    email: user.email,
-    subject: 'Reset your Utthan password',
-    message,
-  });
-});
-
 exports.forgotPassword = async (req, res, next) => {
   const email = req.body?.email;
   if (!isText(email)) {
@@ -142,13 +120,14 @@ exports.forgotPassword = async (req, res, next) => {
   const user = await User.findOne({ email, ...User.ACTIVE });
 
   // The answer must not show whether there is an account. So it is the same,
-  // and just as fast: the email is sent afterwards, and errors are only logged.
+  // and just as fast: the email is sent afterwards. That it failed, or that this
+  // account had enough of them, is never part of it.
   res.status(200).json({
     status: 'success',
     message:
       'If an account exists with the provided email, a password reset link has been sent.',
   });
-  if (user) await sendResetLink(user);
+  if (user) await passwordReset.sendLink(user);
 };
 
 exports.resetPassword = async (req, res, next) => {
@@ -157,10 +136,7 @@ exports.resetPassword = async (req, res, next) => {
     return next(new AppError('Please provide a new password.', 400));
   }
 
-  const hashedToken = crypto
-    .createHash('sha256')
-    .update(req.params.token)
-    .digest('hex');
+  const hashedToken = passwordReset.hashCode(req.params.token);
   const user = await User.findOne({
     passwordResetToken: hashedToken,
     passwordResetTokenExpiry: { $gt: Date.now() },

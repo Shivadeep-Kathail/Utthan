@@ -20,8 +20,8 @@ const forgotSchema = z.object({
 
 /**
  * The answer never shows whether there is an account with that email, and the
- * backend doesn't tell when the email itself couldn't be sent, because that
- * would show it too. But a request that failed is an error, and never looks
+ * backend doesn't tell when the email itself couldn't be sent, or when the
+ * account had enough of them, because that would show it too. But a request that failed is an error, and never looks
  * like a success.
  */
 function ForgotPasswordPage() {
@@ -63,9 +63,9 @@ function ForgotPasswordPage() {
           If an account exists with that email, we&apos;ve sent a password reset link. It works
           once, for 10 minutes.
         </p>
+        <p>Please look in your spam folder, too. The email can end up there.</p>
         <p className="text-muted-foreground">
-          If it doesn&apos;t arrive within a few minutes, check your spam folder or ask for a new
-          one.
+          If it doesn&apos;t arrive within a few minutes, ask for a new one.
         </p>
         <Button variant="outline" className="w-full" onClick={startAgain}>
           Ask for a new link

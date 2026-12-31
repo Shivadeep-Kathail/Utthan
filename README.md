@@ -39,7 +39,7 @@ Every architectural decision in this project is deliberate and documented below,
 **Working today**
 
 - **What can you give?** Somebody writes "mere paas 10 kambal aur 5 school bags hain", in Hindi, English or a mix, and sees the nearest campaigns that need these things. One click opens the pledge form with the items filled in. Money and time work too: they show fundraisers and events nearby. Google Gemini reads the sentence, and everything else is our own code: what was understood can be corrected, amounts never go above what is still needed, and 5 kg are never mistaken for 5 packets. Anyone can try it, and only pledging needs a login. Without the AI, people choose from the list of things campaigns need
-- **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use token), profile update, password change and account deletion. Changing the password logs out every other device, and a session that ends sends you to login and back to the same page. When the server can't say who is logged in, pages offer to try again instead of asking for a login. "Forgot password" answers the same, and just as fast, with and without an account
+- **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use token, at most one email a minute and five a day for each account), profile update, password change and account deletion. Changing the password logs out every other device, and a session that ends sends you to login and back to the same page. When the server can't say who is logged in, pages offer to try again instead of asking for a login. "Forgot password" answers the same, and just as fast, with and without an account
 - **Login with Google:** a button on the login and signup pages. Somebody new gets an account without choosing a password, and can set one later by email. Whoever already has an account with a password enters it once, and can then log in either way. Without a client ID the button is hidden, and when it is blocked the forms work as before
 - **Roles:** `user`, `moderator` and `admin`, enforced with composable middleware
 - **Community drives:** one campaign that asks for two or three of these: money, goods and volunteers. Each has its own progress bar and button, and stops by itself when it is full, while the others go on
@@ -82,7 +82,7 @@ Every architectural decision in this project is deliberate and documented below,
 | Layer | Technologies |
 | --- | --- |
 | **Frontend** | React 19, Vite, JavaScript, Tailwind CSS v4, shadcn/ui (Base UI primitives, Nova preset, Mukta and Laila fonts), React Router, Axios, Socket.IO client, react-hook-form + zod, Leaflet / react-leaflet, date-fns, Sonner, Oxlint, Playwright |
-| **Backend** | Node.js, Express 5, Socket.IO, MongoDB with Mongoose 9, JWT in httpOnly cookies, bcryptjs, multer, Nodemailer (Mailtrap in development), ESLint, Prettier |
+| **Backend** | Node.js, Express 5, Socket.IO, MongoDB with Mongoose 9, JWT in httpOnly cookies, bcryptjs, multer, Brevo or Nodemailer for emails (Mailtrap in development), ESLint, Prettier |
 | **Payments** | Razorpay (orders, HMAC verification, webhooks) |
 | **AI** | Google Gemini over its REST API (`gemini-3.5-flash-lite` by default) |
 
@@ -195,13 +195,13 @@ Utthan/
 │   │                          # AiUse
 │   ├── routes/
 │   ├── scripts/               # approve campaigns, reconcile totals, repair older data, set original
-│   │                          # places, delete unused images, check the AI
+│   │                          # places, delete unused images, check the AI and emails
 │   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
 │   │                          # nearby campaigns, notifications, campaign progress, live updates,
 │   │                          # Gemini, suggestions, offers, daily AI limit, login with Google,
-│   │                          # Cloudinary, the built website
-│   ├── tests/                 # API tests (npm test), stand-ins for Google and Cloudinary, server
-│   │                          # for the browser tests
+│   │                          # Cloudinary, Brevo, reset emails, the built website
+│   ├── tests/                 # API tests (npm test), stand-ins for Google, Cloudinary and
+│   │                          # Brevo, server for the browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
 │   └── utils/                 # ApiFeatures, AppError, email, helpers
 ├── frontend/
@@ -297,7 +297,7 @@ Each entry in the `items` of a goods campaign has a `name`, a whole number `need
 - Node.js 22.12 or newer, as required by Vite 8 and Google's package. [.node-version](.node-version) has the version that this project is developed with
 - A MongoDB database. Atlas works out of the box; a local MongoDB must run as a **replica set**, because payments, pledges, joining and managing users use transactions
 - Razorpay **test-mode** API keys (the key ID is needed by both backend and frontend)
-- A Mailtrap sandbox inbox for password-reset emails
+- A Mailtrap sandbox inbox for password-reset emails, or [Brevo](#emails-through-brevo)
 - Optional: a [Google Gemini API key](https://aistudio.google.com/apikey) for the AI features
 - Optional: a Google client ID for "Continue with Google" (see [Login with Google](#5-login-with-google-optional))
 
@@ -353,7 +353,11 @@ JWT_COOKIE_EXPIRY=90
 # Login with Google (optional). Without a client ID, the button is hidden
 GOOGLE_CLIENT_ID=
 
-# Mailtrap sandbox
+# Emails through Brevo (optional): both, or neither. See below
+BREVO_API_KEY=
+EMAIL_FROM=
+
+# Without Brevo: a Mailtrap sandbox
 EMAIL_HOST=
 EMAIL_PORT=
 EMAIL_USERNAME=
@@ -395,7 +399,7 @@ npm run dev                          # http://localhost:8081
 ```env
 VITE_API_BASE_URL=http://localhost:8080/api
 VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend; public, never the secret
-VITE_SUPPORT_EMAIL=utthansupport@gmail.com         # shown as "Need help?" in the footer
+VITE_SUPPORT_EMAIL=supportutthan@gmail.com         # shown as "Need help?" in the footer
 ```
 
 > Without `VITE_SUPPORT_EMAIL` the site has no "Need help?" link. All three values become part of the website when it is built, so build it again after changing one.
@@ -428,6 +432,19 @@ Optional on your own computer, where photos otherwise go into `backend/uploads`.
 
 New photos go there from then on, and older ones stay where they are. Without the four settings, photos go into the folder again, but campaigns still show those in Cloudinary. Only a site that runs with `NODE_ENV=production` then refuses to show them.
 
+### Emails through Brevo
+
+Optional on your own computer, where a Mailtrap sandbox catches all emails. It sends real ones over HTTPS, which also works on hosts that block mail servers.
+
+1. Create a free account on [brevo.com](https://www.brevo.com), and confirm the address that emails come from under [Senders](https://app.brevo.com/senders).
+2. Create an [API key](https://app.brevo.com/settings/keys/api). Put it into `BREVO_API_KEY` in `backend/config.env`, and the confirmed address into `EMAIL_FROM`.
+3. Run `node scripts/sendTestEmail.js <email>` in `backend/`. It sends an email like the one for a forgotten password, and says whether Brevo accepted it. If not, it says what to check: the key, the sender, or a blocked internet address.
+4. Restart the backend.
+
+Brevo puts another sender in place of an address at Gmail, and leads links through its own server to count clicks. Without the key, emails go to the mail server in `EMAIL_HOST` again.
+
+Visitors are never told that an email failed, because that would show who has an account. The log says it: `A password reset email failed`, with Brevo's status and error code, but never the address, the text or the link.
+
 ### Running the tests
 
 ```bash
@@ -436,7 +453,7 @@ npm test                             # or one file: npm test -- lifecycle
 npm run lint
 ```
 
-The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they refuse every connection to another computer. Logins from Google are signed by a stand-in with its own key, and the real code checks them. Cloudinary has a stand-in, too. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
+The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they refuse every connection to another computer. Logins from Google are signed by a stand-in with its own key, and the real code checks them. Cloudinary and Brevo have stand-ins, too. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
 The website of the browser tests is built and delivered by the backend, like in production. Two tests use two ports and a folder for photos instead, like `npm run dev`.
 
@@ -451,13 +468,14 @@ npm run lint
 
 ### Running in production
 
-This isn't finished yet: emails still need a service that works on a host.
+This isn't finished yet: addresses are still searched directly from the browser.
 
 `npm start` runs the server with plain Node, without packages that are only for development. When `NODE_ENV=production` is set in the environment:
 
 - The settings only come from the environment. `config.env` isn't read, so trying this out on your own computer can't reach your real database by accident.
 - The server also delivers the website from `frontend/dist`, so build that first with `npm run build` in `frontend/`. Website and API then share one address, which `FRONTEND_URL` names.
 - The server first checks its settings ([config/settings.js](backend/config/settings.js)). It names everything that is missing or can't work, without the values, and ends. `JWT_SECRET_KEY` needs at least 32 characters, `FRONTEND_URL` needs https unless it is `localhost`, `DATABASE` needs the name of the database, `TRUST_PROXY` must be a whole number, and `RAZORPAY_KEY_ID` must be a test key.
+- Emails need `EMAIL_FROM`, and either `BREVO_API_KEY` or the four `EMAIL_` settings of a mail server.
 - Photos need the four settings of [Cloudinary](#photos-in-cloudinary), or an `UPLOAD_DIR` that you chose because it survives a restart.
 
 Everywhere, also on your own computer:

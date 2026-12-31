@@ -12,6 +12,7 @@ before(async () => {
     t.makeUser('user', {
       passwordResetToken: 'secret-reset-token',
       passwordResetTokenExpiry: new Date(),
+      passwordResetEmails: [new Date()],
       passwordChangedAt: new Date(0),
     }),
   ]);
@@ -33,7 +34,7 @@ describe('user list', () => {
   test('never returns password or reset fields', async () => {
     for (const q of [
       '',
-      '?fields=password,passwordResetToken',
+      '?fields=password,passwordResetToken,passwordResetEmails',
       '?fields=name,%2Bpassword',
     ]) {
       const res = await t.request('GET', `/admin/users${q}`, { as: admin });

@@ -2,6 +2,7 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   findProblems,
+  getBrevo,
   getCloudinary,
   getDatabase,
 } = require('../config/settings');
@@ -60,6 +61,11 @@ describe('settings for production', () => {
     JWT_EXPIRY: ['30', '0d', 'd', 'soon', '30 fish'],
     JWT_COOKIE_EXPIRY: ['30d', '0', '-1', 'soon'],
     RAZORPAY_KEY_ID: ['rzp_live_madeup', 'madeup'],
+    EMAIL_FROM: [
+      'utthan.example',
+      'Utthan <hello@utthan.example>',
+      'hello@utthan.example, other@utthan.example',
+    ],
     CLOUDINARY_CLOUD_NAME: [
       'cloudinary://123:secret@cloud',
       'cloud.example',
@@ -147,6 +153,49 @@ describe('where photos go', () => {
       problemsWith(none),
       NAMES.map((name) => `Missing setting: ${name}`),
     );
+  });
+});
+
+describe('how emails are sent', () => {
+  const SMTP = ['EMAIL_HOST', 'EMAIL_PORT', 'EMAIL_USERNAME', 'EMAIL_PASSWORD'];
+  const noSmtp = Object.fromEntries(SMTP.map((name) => [name, '']));
+  const brevo = {
+    BREVO_API_KEY: 'made-up-brevo-key',
+    EMAIL_FROM: 'made-up-sender@utthan.example',
+  };
+
+  test('with a key for Brevo, production needs nothing for SMTP', () => {
+    assert.deepEqual(problemsWith({ ...noSmtp, ...brevo }), []);
+    // Also when some of it is left from before
+    const some = { ...noSmtp, EMAIL_HOST: 'mail.example' };
+    assert.deepEqual(problemsWith({ ...some, ...brevo }), []);
+  });
+
+  test('with neither of them, both are named', () => {
+    assert.deepEqual(problemsWith(noSmtp), [
+      'Missing setting: BREVO_API_KEY, or all of EMAIL_HOST, EMAIL_PORT, EMAIL_USERNAME, EMAIL_PASSWORD',
+    ]);
+  });
+
+  test('Brevo needs a sender, also on your own computer', () => {
+    const missing = 'Missing setting: EMAIL_FROM';
+    const env = { ...brevo, EMAIL_FROM: ' ' };
+    assert.deepEqual(problemsWith({ ...noSmtp, ...env }), [missing]);
+    assert.deepEqual(findProblems(env), [missing]);
+    assert.throws(() => getBrevo(env), { message: missing });
+    // The sender alone is fine there, and so is nothing
+    assert.deepEqual(findProblems({ EMAIL_FROM: brevo.EMAIL_FROM }), []);
+    assert.deepEqual(findProblems({ ...noSmtp, BREVO_API_KEY: '' }), []);
+  });
+
+  test('without a key, emails go over SMTP', () => {
+    assert.equal(getBrevo({}), null);
+    assert.equal(getBrevo({ ...brevo, BREVO_API_KEY: ' ' }), null);
+    const spaces = { ...brevo, BREVO_API_KEY: ` ${brevo.BREVO_API_KEY}\n` };
+    assert.deepEqual(getBrevo(spaces), {
+      key: brevo.BREVO_API_KEY,
+      from: brevo.EMAIL_FROM,
+    });
   });
 });
 

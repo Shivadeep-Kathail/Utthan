@@ -473,6 +473,7 @@ test('a forgotten password: the answer, a new link and no connection', async ({ 
   }
   expect(answers[0]).toBe(answers[1]);
   expect(answers[0]).toContain('It works once, for 10 minutes.');
+  expect(answers[0]).toContain('Please look in your spam folder, too.');
 });
 
 test('a new password: a link that is too old, and one that works', async ({ openAs }) => {

@@ -11,6 +11,7 @@ module.exports = (changes = {}) => ({
   JWT_SECRET_KEY: 'made-up-secret-that-is-long-enough',
   JWT_EXPIRY: '30d',
   JWT_COOKIE_EXPIRY: '30',
+  EMAIL_FROM: 'made-up-sender@utthan.example',
   EMAIL_HOST: 'mail.example',
   EMAIL_PORT: '2525',
   EMAIL_USERNAME: 'made-up-mail-user',

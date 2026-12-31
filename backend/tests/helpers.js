@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const brevo = require('./fakeBrevo');
 const cloudinary = require('./fakeCloudinary');
 const fakeGoogle = require('./fakeGoogle');
 
@@ -44,6 +45,13 @@ Object.assign(process.env, {
   FRONTEND_URL: process.env.TEST_FRONTEND_URL || 'http://frontend.test',
   UPLOAD_DIR: uploadDir,
   ...Object.fromEntries(photoSettings),
+  // email.test.js sets its own. Empty for the same reason as those for photos
+  BREVO_API_KEY: '',
+  EMAIL_FROM: '',
+  EMAIL_HOST: '',
+  EMAIL_PORT: '',
+  EMAIL_USERNAME: '',
+  EMAIL_PASSWORD: '',
   // Also for the scripts that a test starts
   NODE_OPTIONS: `--require ${JSON.stringify(require.resolve('./offline'))}`,
   // Without it, there are no pages, like on your own computer
@@ -79,10 +87,15 @@ razorpay.orders.create = async (order) => ({
 });
 
 // Emails are collected here instead of being sent. A test can replace
-// `mail.deliver` to act like a mail server that is down.
+// `mail.deliver` to act like a mail server that is down, or with `mail.send`,
+// which is the real code.
 const emails = [];
-const mail = { deliver: async (message) => emails.push(message) };
-require('../utils/email').sendEmail = (message) => mail.deliver(message);
+const email = require('../utils/email');
+const mail = {
+  deliver: async (message) => emails.push(message),
+  send: email.sendEmail,
+};
+email.sendEmail = (message) => mail.deliver(message);
 
 // Questions to Google Gemini are collected here and never leave this computer.
 // A test can replace `gemini.respond` to answer in another way.
@@ -101,6 +114,7 @@ const { fetch: realFetch } = globalThis;
 globalThis.fetch = async (address, options) => {
   const { host } = new URL(address);
   if (host === cloudinary.HOST) return cloudinary.fetch(address, options);
+  if (host === brevo.HOST) return brevo.fetch(address, options);
   if (!host.endsWith('.googleapis.com')) return realFetch(address, options);
   const question = { address, ...options, body: JSON.parse(options.body) };
   gemini.questions.push(question);
@@ -441,6 +455,7 @@ module.exports = {
   sendWebhook,
   paymentEvent,
   razorpay,
+  brevo,
   cloudinary,
   gemini,
   google,

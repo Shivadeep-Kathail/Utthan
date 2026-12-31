@@ -188,6 +188,16 @@ describe('starting', () => {
     assert.equal(await server.end(), 1);
     // Whether there is a DATABASE_PWD only matters once there is a DATABASE
     const others = ['NODE_ENV', 'RAZORPAY_KEY_ID', 'DATABASE_PWD'];
+    // These are only needed without the first one, so they are all in one line
+    const smtp = [
+      'EMAIL_HOST',
+      'EMAIL_PORT',
+      'EMAIL_USERNAME',
+      'EMAIL_PASSWORD',
+    ];
+    const line = `Missing setting: BREVO_API_KEY, or all of ${smtp.join(', ')}`;
+    assert.ok(server.output.split('\n').includes(line), server.output);
+    others.push(...smtp);
     for (const name of Object.keys(productionSettings())) {
       if (others.includes(name)) continue;
       assert.match(server.output, new RegExp(`Missing setting: ${name}$`, 'm'));

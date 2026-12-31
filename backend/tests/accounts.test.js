@@ -2,6 +2,7 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
 const t = require('./helpers');
+const passwordReset = require('../services/passwordReset');
 
 const NEW_PASSWORD = 'NewPassword456';
 const newPassword = { password: NEW_PASSWORD, passwordConfirm: NEW_PASSWORD };
@@ -24,6 +25,22 @@ const askForLink = async (email) => {
   return link;
 };
 const tokenIn = (link) => link.split('/').at(-1);
+
+/** As if the reset emails to this account were sent so much earlier. */
+const letPass = async ({ id }, time) => {
+  const user = await t.User.findById(id).select('+passwordResetEmails');
+  await t.User.updateOne(
+    { _id: id },
+    {
+      passwordResetEmails: (user.passwordResetEmails ?? []).map(
+        (sentAt) => new Date(sentAt - time),
+      ),
+    },
+  );
+};
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
 
 /** No email was sent, and none is still on its way. */
 const expectNoEmail = async () => {
@@ -135,6 +152,7 @@ describe('resetting the password', () => {
         () => Promise.reject(new Error('The mail server is down')),
         () => noAnswer,
       ]) {
+        await letPass(user, MINUTE);
         const attempt = new Promise((resolve) => {
           t.mail.deliver = () => {
             resolve();
@@ -162,10 +180,126 @@ describe('resetting the password', () => {
     );
 
     // The person can simply ask again
+    await letPass(user, MINUTE);
     assert.equal(
       (await reset(tokenIn(await askForLink(user.email)))).status,
       200,
     );
+  });
+});
+
+describe('how many reset emails one account gets', () => {
+  /** What the website gets, apart from when it was sent. */
+  const answerOf = ({ status, text, headers }) => {
+    const { date, ...rest } = Object.fromEntries(headers);
+    assert.ok(date);
+    // Counts down for each visitor, and has nothing to do with the account
+    const isLimit = ([name]) => name.includes('ratelimit');
+    const others = Object.entries(rest).filter((one) => !isLimit(one));
+    return { status, text, headers: Object.fromEntries(others) };
+  };
+  /** The same as a request, but it is over when the email is sent. */
+  const sendLink = async ({ id }) =>
+    passwordReset.sendLink(await t.User.findById(id));
+  const emailsFor = async (work) => {
+    t.emails.length = 0;
+    await work();
+    return t.emails.length;
+  };
+
+  test('one a minute, with the same answer and a link that still works', async () => {
+    const user = await t.signUp('Gauri');
+    const link = await askForLink(user.email);
+    t.emails.length = 0;
+
+    const again = await forgot(user.email.toUpperCase());
+    assert.deepEqual(
+      answerOf(again),
+      answerOf(await forgot('nobody@example.com')),
+    );
+    await expectNoEmail();
+    await letPass(user, MINUTE - 5 * SECOND);
+    assert.equal(await emailsFor(() => sendLink(user)), 0);
+
+    // Otherwise anybody could make the link useless by asking again
+    assert.equal((await reset(tokenIn(link))).status, 200);
+    await letPass(user, 5 * SECOND);
+    assert.equal(await emailsFor(() => sendLink(user)), 1);
+  });
+
+  test('five a day, and the next one a day after the first', async () => {
+    const user = await t.signUp('Hansa');
+    const counts = [];
+    // At 0, 1, 2 … 7 hours
+    for (let hour = 0; hour < 8; hour += 1) {
+      counts.push(await emailsFor(() => sendLink(user)));
+      await letPass(user, HOUR);
+    }
+    assert.deepEqual(counts, [1, 1, 1, 1, 1, 0, 0, 0]);
+
+    await letPass(user, 16 * HOUR - MINUTE); // one minute less than a day
+    assert.equal(await emailsFor(() => sendLink(user)), 0);
+    await letPass(user, MINUTE);
+    assert.equal(await emailsFor(() => sendLink(user)), 1);
+    // The second one is only 23 hours old
+    await letPass(user, MINUTE);
+    assert.equal(await emailsFor(() => sendLink(user)), 0);
+  });
+
+  test('also when it is asked for many times at the same moment', async () => {
+    const user = await t.signUp('Indira');
+    const many = (work) => Promise.all(Array.from({ length: 20 }, work));
+    assert.equal(await emailsFor(() => many(() => sendLink(user))), 1);
+
+    // Four were sent, so there is one left today
+    for (let i = 0; i < 3; i += 1) {
+      await letPass(user, MINUTE);
+      await sendLink(user);
+    }
+    await letPass(user, MINUTE);
+    const answers = [];
+    const sent = await emailsFor(async () => {
+      answers.push(...(await many(() => forgot(user.email))));
+      await t.emailTo(user.email);
+    });
+    assert.equal(sent, 1);
+    const [first, ...others] = answers.map(answerOf);
+    for (const other of others) assert.deepEqual(other, first);
+    await letPass(user, MINUTE);
+    assert.equal(await emailsFor(() => many(() => sendLink(user))), 0);
+  });
+
+  test('every account has its own', async () => {
+    const [one, other] = [await t.signUp('Janaki'), await t.signUp('Kamala')];
+    await askForLink(one.email);
+    await askForLink(other.email);
+  });
+
+  test('one that was refused is not counted, one without an answer is', async (ctx) => {
+    ctx.mock.method(console, 'error', () => {});
+    const user = await t.signUp('Lopa');
+    const { deliver } = t.mail;
+    const failWith = async (err) => {
+      t.mail.deliver = () => Promise.reject(err);
+      await sendLink(user);
+      t.mail.deliver = deliver;
+    };
+    for (let i = 0; i < 6; i += 1) {
+      await failWith(Object.assign(new Error('Refused'), { status: 401 }));
+    }
+    assert.equal(await emailsFor(() => sendLink(user)), 1);
+
+    // It may be on its way
+    await letPass(user, MINUTE);
+    await failWith(new Error('No answer'));
+    assert.equal(await emailsFor(() => sendLink(user)), 0);
+  });
+
+  test('a closed account gets none', async () => {
+    const user = await t.signUp('Madhu');
+    const before = await t.User.findById(user.id);
+    await t.User.updateOne({ _id: user.id }, { isDeleted: true });
+    assert.equal(await emailsFor(() => passwordReset.sendLink(before)), 0);
   });
 });
 

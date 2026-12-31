@@ -1,7 +1,6 @@
 const mongoose = require('mongoose');
 const validator = require('validator');
 const bcrypt = require('bcryptjs');
-const crypto = require('crypto');
 const { isOurImage } = require('../utils/images');
 const { NAME, maxLength } = require('../utils/maxLength');
 const whenChanged = require('../utils/whenChanged');
@@ -15,6 +14,7 @@ const PRIVATE_FIELDS = [
   'passwordChangedAt',
   'passwordResetToken',
   'passwordResetTokenExpiry',
+  'passwordResetEmails',
   'googleId',
   'isGoogleMailbox',
   'adminLock',
@@ -102,6 +102,13 @@ const userSchema = new mongoose.Schema(
     },
     passwordResetTokenExpiry: {
       type: Date,
+      select: false,
+    },
+    // When the last ones were sent, the newest first (see
+    // services/passwordReset.js)
+    passwordResetEmails: {
+      type: [Date],
+      default: undefined,
       select: false,
     },
     // Google's own number for this person, once they have logged in with Google
@@ -200,17 +207,6 @@ userSchema.methods.correctPassword = async function (candidate, hash) {
 userSchema.methods.changedPasswordAfter = function (issuedAt) {
   if (!this.passwordChangedAt) return false;
   return Math.round(issuedAt * 1000) < this.passwordChangedAt.getTime();
-};
-
-userSchema.methods.createPasswordResetToken = function () {
-  const resetToken = crypto.randomBytes(32).toString('hex');
-  this.passwordResetToken = crypto
-    .createHash('sha256')
-    .update(resetToken)
-    .digest('hex');
-
-  this.passwordResetTokenExpiry = Date.now() + 10 * 60 * 1000;
-  return resetToken;
 };
 
 const User = mongoose.model('User', userSchema);

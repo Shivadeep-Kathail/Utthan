@@ -86,6 +86,7 @@ describe('list', () => {
     await t.makeUser('user', {
       passwordResetToken: 'secret',
       passwordResetTokenExpiry: new Date(),
+      passwordResetEmails: [new Date()],
       passwordChangedAt: new Date(0),
     });
     const { data } = await list();

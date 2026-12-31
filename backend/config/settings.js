@@ -5,6 +5,8 @@
  * Messages from here name a setting and say what is wrong with it. They never
  * contain its value, because they end up in the log of the hosting service.
  */
+const { isEmail } = require('validator');
+
 const REQUIRED = [
   'FRONTEND_URL',
   'TRUST_PROXY',
@@ -12,10 +14,7 @@ const REQUIRED = [
   'JWT_SECRET_KEY',
   'JWT_EXPIRY',
   'JWT_COOKIE_EXPIRY',
-  'EMAIL_HOST',
-  'EMAIL_PORT',
-  'EMAIL_USERNAME',
-  'EMAIL_PASSWORD',
+  'EMAIL_FROM',
   'RAZORPAY_KEY_ID',
   'RAZORPAY_KEY_SECRET',
   'RAZORPAY_WEBHOOK_SECRET',
@@ -28,6 +27,9 @@ const CLOUDINARY = [
   'CLOUDINARY_API_SECRET',
   'CLOUDINARY_FOLDER',
 ];
+// Emails go through Brevo, or else to a mail server
+const BREVO = ['BREVO_API_KEY', 'EMAIL_FROM'];
+const SMTP = ['EMAIL_HOST', 'EMAIL_PORT', 'EMAIL_USERNAME', 'EMAIL_PASSWORD'];
 
 const PASSWORD = '<PASSWORD>'; // in DATABASE, stands for DATABASE_PWD
 const MIN_SECRET = 32;
@@ -71,6 +73,10 @@ const RULES = {
     'must be a number with a unit, such as 12h or 30d',
   ],
   JWT_COOKIE_EXPIRY: [(value) => Number(value) > 0, 'must be a number of days'],
+  EMAIL_FROM: [
+    (value) => isEmail(value.trim()),
+    'must be one email address, without a name',
+  ],
   RAZORPAY_KEY_ID: [
     (value) => value.startsWith('rzp_test_'),
     'must be a test key, because this site takes no real money',
@@ -89,12 +95,24 @@ const check = (names, env) =>
     return isValid && !isValid(env[name]) ? `${name} ${problem}` : [];
   });
 
-const hasCloudinary = (env) => CLOUDINARY.some((name) => !isMissing(env[name]));
+const hasAny = (names, env) => names.some((name) => !isMissing(env[name]));
+const hasCloudinary = (env) => hasAny(CLOUDINARY, env);
+const hasBrevo = (env) => !isMissing(env.BREVO_API_KEY);
+
+/** These settings without spaces around them, or an error when one is wrong. */
+const read = (names, env) => {
+  const problems = check(names, env);
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+  return names.map((name) => env[name].trim());
+};
 
 /** Everything that is wrong, one sentence each. */
 exports.findProblems = (env) => {
   if (env.NODE_ENV !== 'production') {
-    return hasCloudinary(env) ? check(CLOUDINARY, env) : [];
+    return [
+      ...(hasCloudinary(env) ? check(CLOUDINARY, env) : []),
+      ...(hasBrevo(env) ? check(BREVO, env) : []),
+    ];
   }
   const required = [...REQUIRED];
   if (env.DATABASE?.includes(PASSWORD)) required.push('DATABASE_PWD');
@@ -103,18 +121,26 @@ exports.findProblems = (env) => {
   if (hasCloudinary(env) || isMissing(env.UPLOAD_DIR)) {
     required.push(...CLOUDINARY);
   }
-  return check(required, env);
+  if (hasBrevo(env)) return check(required, env);
+  if (hasAny(SMTP, env)) return check([...required, ...SMTP], env);
+  return [
+    ...check(required, env),
+    `Missing setting: BREVO_API_KEY, or all of ${SMTP.join(', ')}`,
+  ];
 };
 
 /** How to reach Cloudinary, or null when photos go into a folder. */
 exports.getCloudinary = (env = process.env) => {
   if (!hasCloudinary(env)) return null;
-  const problems = check(CLOUDINARY, env);
-  if (problems.length > 0) throw new Error(problems.join('\n'));
-  const [cloud, key, secret, folder] = CLOUDINARY.map((name) =>
-    env[name].trim(),
-  );
+  const [cloud, key, secret, folder] = read(CLOUDINARY, env);
   return { cloud, key, secret, folder };
+};
+
+/** How to reach Brevo, or null when emails go to a mail server. */
+exports.getBrevo = (env = process.env) => {
+  if (!hasBrevo(env)) return null;
+  const [key, from] = read(BREVO, env);
+  return { key, from };
 };
 
 /** The address of the database, with its password. */
