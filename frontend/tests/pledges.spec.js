@@ -1,6 +1,6 @@
 import {
   API, chooseInMenu, createCampaign, expect, fillPledge, findDay, inDays, moderate, openApproved,
-  openNewcomer, pledgeRice, quantityOf, test,
+  openNewcomer, pledgeRice, quantityOf, test, toDay,
 } from './helpers.js';
 
 const pageOf = ({ slug }) => `/campaigns/${slug}`;
@@ -119,9 +119,7 @@ test('the collection date is a day from tomorrow to 90 days ahead', async ({ ope
   await expect(donor.getByText('Pledged 2 × Rice')).toBeVisible();
   const mine = await donor.request.get(`${API}/goods-donations/my`);
   const [saved] = (await mine.json()).data.donations;
-  const inIndia = new Date(saved.preferredCollectionDate)
-    .toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-  expect(inIndia).toBe(after(1));
+  expect(toDay(saved.preferredCollectionDate)).toBe(after(1));
 });
 
 test('a creator releases a pledge, and the donor cancels another', async ({ openAs }) => {

@@ -86,6 +86,14 @@ export const settle = (page) =>
   });
 
 /**
+ * Make every letter on the page a little wider, until it is loaded again. Not all
+ * computers draw a text equally wide: on Linux, each letter gets whole pixels, and
+ * a line that just fits on a Mac is too long. This is about as much.
+ */
+export const widenLetters = (page) =>
+  page.evaluate(() => { document.documentElement.style.letterSpacing = '0.2px'; });
+
+/**
  * Wait until the animation from one page to the next is over. The browser
  * reports an error when somebody goes back while it still runs.
  */
@@ -211,11 +219,25 @@ const TYPES = {
 };
 
 /**
- * `days` from now, as findDay needs it. The day in India, like in the browser
- * (playwright.config.js): until 5:30 am there, the UTC date is still yesterday.
+ * Writes a moment as a date or time in India: inIndia({ month: 'short' })(moment).
+ *
+ * The browser is in India (playwright.config.js), but the computer that runs the
+ * tests can be anywhere. Until 5:30 am in India it is still yesterday in UTC, as
+ * on GitHub, and on 1 January even last year. So a test never asks the computer's
+ * own clock for the day or the year, but uses these.
  */
-export const inDays = (days) =>
-  new Date(Date.now() + days * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+export const inIndia = (options, locale = 'en-GB') => (moment) =>
+  new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Kolkata', ...options }).format(new Date(moment));
+/** 1 Jan 2027 */
+export const writeDate = inIndia({ day: 'numeric', month: 'short', year: 'numeric' });
+/** 1 January 2027 */
+export const writeLongDate = inIndia({ day: 'numeric', month: 'long', year: 'numeric' });
+/** Fri, 1 Jan 2027 */
+export const writeDay = inIndia({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+/** 2027-01-01, as findDay needs it */
+export const toDay = inIndia({}, 'en-CA');
+/** The same, so many days from now. */
+export const inDays = (days) => toDay(Date.now() + days * 864e5);
 
 /**
  * The dates of an event that starts in so many days, and how many days it

@@ -138,6 +138,20 @@ function SkeletonLine({ className, width }) {
   );
 }
 
+/**
+ * A bar as long as a text, which nobody sees. It needs a second line where the text
+ * does. That depends on the window, but also on the computer: not all draw letters
+ * equally wide.
+ */
+function SkeletonText({ className, children }) {
+  return (
+    <div className={cn('relative min-w-0', className)}>
+      <span className="invisible">{children}</span>
+      <Skeleton className="absolute inset-x-0 inset-y-[calc((1lh-1em)/2)]" />
+    </div>
+  );
+}
+
 /** "When" or "Where to come". On phones the answer is below it. */
 function SkeletonFact({ children }) {
   return (
@@ -163,10 +177,12 @@ function HeaderSkeleton() {
         {/* As high as the tag with the status */}
         <SkeletonLine className="h-6 text-sm" width="w-56" />
         <SkeletonLine className="mt-2 text-3xl md:text-4xl" width="w-4/5" />
-        <div className="mt-2 text-sm">
-          <SkeletonLine width="w-3/5" />
-          {/* On phones, "Posted" has a line of its own */}
-          <SkeletonLine className="min-[27.5rem]:hidden" width="w-1/2" />
+        {/* Next to each other, or below each other where they don't fit */}
+        <div className="mt-2 overflow-x-clip text-sm">
+          <div className="-ml-3 flex flex-wrap">
+            <SkeletonText className="ml-3">Organised by Firstname Lastname</SkeletonText>
+            <SkeletonText className="ml-3">Posted about 1 month ago</SkeletonText>
+          </div>
         </div>
         <div className="mt-6 space-y-2">
           <SkeletonFact>

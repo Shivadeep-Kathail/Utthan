@@ -344,7 +344,7 @@ for (const theme of ['light', 'dark']) {
       const json = await response.json();
       const { donations } = json.data;
       ['refunded', 'failed', 'created', 'created'].forEach((status, i) => { donations[i + 1].status = status; });
-      donations[4].createdAt = new Date(2026, 0, 1);
+      donations[4].createdAt = new Date(Date.UTC(2026, 0, 1));
       // Enough for a list that can be opened
       donations.push(...['one', 'more'].map((_id) => ({ ...donations[0], _id })));
       await route.fulfill({ response, json });

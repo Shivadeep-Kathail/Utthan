@@ -1,7 +1,7 @@
 import {
   API, chooseInMenu, createCampaign, DRIVE, expect, fillEvent, fillMoney, fillNewCampaign, fillStory,
   findDay, goNext, inDays, itemRow, makeEvent, moderate, needBox, openApproved, openCampaign,
-  openCreator, openNewcomer, openReview, sendCampaign, setEvent, test,
+  openCreator, openNewcomer, openReview, sendCampaign, setEvent, test, writeDay, writeLongDate,
 } from './helpers.js';
 
 // When a campaign that asks for people takes place. Its campaigns await review.
@@ -24,9 +24,6 @@ const readFacts = (page) => page.getByRole('main').locator('header dl').evaluate
     return [term.textContent, fact.textContent];
   })));
 
-const write = (options) => (moment) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', ...options }).format(new Date(moment));
-const writeDay = write({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Everything that is saved with "Save changes" from now on. */
 function watchChanges(page) {
@@ -573,7 +570,7 @@ test('times are those in India, wherever somebody is', async ({ openAs }) => {
   );
   await expect(page.getByLabel('Starts at')).toHaveValue('06:30');
   await expect(page.getByRole('button', { name: /^Date/ }))
-    .toContainText(write({ day: 'numeric', month: 'long', year: 'numeric' })(day));
+    .toContainText(writeLongDate(day));
   const sent = watchChanges(page);
   await fillEvent(page, { day: inDays(8), from: '00:30', to: '02:00' });
   await button(page, 'Save changes').click();

@@ -1,5 +1,5 @@
 import {
-  donate, DRIVE, expect, moderate, openApproved, openNewcomer, pledgeRice, test,
+  donate, DRIVE, expect, moderate, openApproved, openNewcomer, pledgeRice, test, writeDate,
 } from './helpers.js';
 
 // The card "Your donations" on the campaign page. What the server answers is
@@ -185,7 +185,7 @@ test('a refund is shown, but not counted', async ({ openAs }) => {
 test('a new donation gets its point when it is confirmed, up to the goal', async ({ openAs }) => {
   const { campaign } = await openApproved(openAs, 'Finisher', 'The last row of tiles', 'community-drive', DRIVE);
   const page = await openNewcomer(openAs, 'Closer');
-  const today = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format();
+  const today = writeDate(Date.now());
   await open(page, campaign);
   await expect(track(page)).toHaveCount(0);
 

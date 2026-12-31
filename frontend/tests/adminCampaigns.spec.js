@@ -1,5 +1,5 @@
 import {
-  expect, moderate, openCreator, readLook, settle, submitLogin, test,
+  expect, inIndia, moderate, openCreator, readLook, settle, submitLogin, test,
 } from './helpers.js';
 
 // The review queue. Its campaigns come from this file and not from the database,
@@ -252,7 +252,7 @@ for (const colorScheme of ['light', 'dark']) {
 }
 
 test('the list is calm, and what is chosen is clear', async ({ openAs }) => {
-  const year = new Date().getFullYear();
+  const year = Number(inIndia({ year: 'numeric' })(Date.now()));
   const { page } = await openQueue(openAs, {
     campaigns: [
       toCampaign(TWO_LINES, 0, { type: 'goods-donation', createdAt: `${year}-11-14T10:00:00.000Z` }),

@@ -20,6 +20,11 @@ const LOCAL_WEBSITE = 'http://localhost:8093';
 const OUT_DIR = 'node_modules/.browser-tests';
 const LOCAL_TESTS = /localDevelopment\.spec\.js/;
 
+// In UTC like Render and GitHub, whatever the clock of your computer says. Then a
+// test that forgets about India's time also fails on a computer in India. Every
+// worker runs this file again too. For another zone: `TZ=Pacific/Kiritimati npm test`
+process.env.TZ ??= 'UTC';
+
 // The tests sign logins like Google does, and the backend checks them. Both get
 // this key, and so does every worker, which runs this file again.
 process.env.TEST_GOOGLE_KEY ??= generateKeyPairSync('rsa', {
@@ -62,6 +67,7 @@ export default defineConfig({
       url: WEBSITE,
       env: {
         ...SETTINGS,
+        TZ: 'UTC',
         TEST_FRONTEND_URL: WEBSITE,
         TEST_CLOUDINARY: 'yes',
         TEST_WEBSITE_DIR: path.resolve(import.meta.dirname, OUT_DIR, 'site'),
@@ -72,7 +78,7 @@ export default defineConfig({
       name: 'local backend',
       command: startBackend(8092),
       url: LOCAL_API,
-      env: { TEST_FRONTEND_URL: LOCAL_WEBSITE },
+      env: { TZ: 'UTC', TEST_FRONTEND_URL: LOCAL_WEBSITE },
       gracefulShutdown,
     },
     {

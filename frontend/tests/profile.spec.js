@@ -1,4 +1,4 @@
-import { API, expect, openNewcomer, PASSWORD, test } from './helpers.js';
+import { API, expect, openNewcomer, PASSWORD, test, widenLetters } from './helpers.js';
 
 // Next to the menu it is a tab panel, below the picker a part of the page
 const section = (page, name) =>
@@ -16,7 +16,7 @@ const hold = async (page, url) => {
 };
 
 const SECTIONS = [
-  ['details', 'Your details', 'Your name is shown on the campaigns'],
+  ['details', 'Your details', 'Your name is shown on your campaigns'],
   ['password', 'Password', 'Changing it logs you out'],
   ['delete', 'Delete account', 'You will be logged out'],
 ];
@@ -65,12 +65,10 @@ test('a menu beside one section from 960px, and a picker above it below that', a
         const title = await main.getByRole('heading', { level: 1 }).boundingBox();
         expect(menu.y - (title.y + title.height), at).toBe(48);
 
-        // The line between the two, as long in every section. Only at 960px, the
-        // text below "Your details" needs a second line
+        // The line between the two, as long in every section
         const gap = width >= 1200 ? 56 : 48;
-        const length = width === 960 && value === 'details' ? 496 : 480;
         expect(await divider(page).boundingBox(), at).toEqual({
-          x: menu.x + 256 + gap, y: menu.y, width: 1, height: length,
+          x: menu.x + 256 + gap, y: menu.y, width: 1, height: 480,
         });
         expect(panel.x, at).toBe(menu.x + 256 + gap + 1 + gap);
         expect(panel.y, at).toBe(menu.y);
@@ -156,13 +154,19 @@ test('the divider grows with the errors of a section, and the page scrolls only 
     }) - note.height);
   };
 
-  // A usual laptop shows each section whole, and a smaller window scrolls
-  for (const [windowHeight, isWhole] of [[820, true], [700, false]]) {
-    await page.setViewportSize({ width: 1440, height: windowHeight });
-    for (const [value, name] of SECTIONS) {
-      await page.goto(`/profile?section=${value}`);
-      await expect(section(page, name)).toBeVisible();
-      expect(await scroll() === 0, `${name} in ${windowHeight}px`).toBe(isWhole);
+  // A usual laptop shows each section whole, and a smaller window scrolls. Also
+  // where letters are wider: no text needs one more line then
+  for (const [value, name] of SECTIONS) {
+    await page.goto(`/profile?section=${value}`);
+    await expect(section(page, name)).toBeVisible();
+    for (const letters of ['usual', 'wider']) {
+      if (letters === 'wider') await widenLetters(page);
+      for (const [width, windowHeight, isWhole] of [[960, 820, true], [1440, 820, true], [1440, 700, false]]) {
+        await page.setViewportSize({ width, height: windowHeight });
+        const at = `${name} in ${width} x ${windowHeight}px, ${letters} letters`;
+        expect(await height(), at).toBe(480);
+        expect(await scroll() === 0, at).toBe(isWhole);
+      }
     }
   }
 

@@ -1,7 +1,7 @@
 import {
   API, createCampaign, donate, DRIVE, expect, expectOnlyDigits, fillPledge, findDay, findStray,
-  inDays, itemRow, moderate, NOTHING_STRAY, openApproved, openCreator, openNewcomer, pledgeRice,
-  quantityOf, settle, submitLogin, test,
+  inDays, inIndia, itemRow, moderate, NOTHING_STRAY, openApproved, openCreator, openNewcomer, pledgeRice,
+  quantityOf, settle, submitLogin, test, widenLetters, writeLongDate,
 } from './helpers.js';
 
 // The campaign page. No campaign may await review for longer than a moment,
@@ -468,9 +468,7 @@ test('the pickup day can be chosen with the keyboard, on a small phone', async (
   await page.keyboard.press('Enter');
   await expect(calendar).toHaveCount(0);
   await expect(field).toContainText(
-    new Date(`${inDays(2)}T12:00`).toLocaleDateString('en-GB', {
-      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-    }).replace(/^(\w+) /, '$1, '),
+    inIndia({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })(inDays(2)).replace(/^(\w+) /, '$1, '),
   );
   await button(page, 'Confirm pledge').press('Enter');
   await expect(page.getByText('Pledged 1 × Rice — thank you!')).toBeVisible();
@@ -885,9 +883,7 @@ test('who organises it and since when, in one line that never starts with the do
   const time = line.locator('time');
   await expect(time).toHaveText('about 1 month ago');
   await expect(time).toHaveAttribute('datetime', campaign.createdAt);
-  await expect(time).toHaveAttribute('title', new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata',
-  }).format(new Date(campaign.createdAt)));
+  await expect(time).toHaveAttribute('title', writeLongDate(campaign.createdAt));
 
   // The account of the creator was erased
   creator = null;
@@ -922,8 +918,15 @@ for (const [who, type, rows] of [
 }
 
 test('nothing in the header moves when the campaign has loaded', async ({ openAs }) => {
-  const { campaign } = await openApproved(openAs, 'Shivadeep Kathail', 'Reed boats', 'participation', {
-    description: 'A description that is long enough. '.repeat(9),
+  // The campaign that the bars stand for, with this name. Its text has four lines on
+  // a desktop, six on a tablet and more on a phone. That is so on every computer,
+  // because no line of it only just fits
+  const [long, short] = [
+    'This line is too long for a tablet, where it needs two, but it fits on a desktop.',
+    'This fits on a tablet, but it needs two on a phone.',
+  ];
+  const { campaign } = await openApproved(openAs, 'Firstname Lastname', 'Reed boats', 'participation', {
+    description: [long, short, long, short].join('\n'),
   });
   const page = await openAs();
   await page.clock.setFixedTime(new Date(Date.parse(campaign.createdAt) + 31 * 864e5));
@@ -938,12 +941,14 @@ test('nothing in the header moves when the campaign has loaded', async ({ openAs
     return [Math.round(top + window.scrollY), Math.round(height)];
   }));
   const main = page.getByRole('main');
-  for (const width of [1280, 820, 360]) {
-    await test.step(`${width}px`, async () => {
+  // Where letters are wider, a wider window needs a second line for who and when too
+  for (const [width, isWide] of [[1280], [820], [820, true], [768], [768, true], [360]]) {
+    await test.step(`${width}px${isWide ? ', wider letters' : ''}`, async () => {
       await page.setViewportSize({ width, height: 800 });
       await page.goto(pageOf(campaign));
       const loading = main.locator('.appears-late').first();
       await expect(loading.locator('[data-slot=skeleton]').first()).toBeVisible();
+      if (isWide) await widenLetters(page);
       await settle(page);
       const before = await measure(loading.locator('> div:first-child > *, > :last-child'));
       answer();
@@ -959,7 +964,7 @@ test('nothing in the header moves when the campaign has loaded', async ({ openAs
     });
   }
 
-  // The bars have no text that could wrap, but fit on a phone with large text too
+  // The bars fit on a phone with large text too
   const browser = await page.context().newCDPSession(page);
   await browser.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 13 } });
   await page.setViewportSize({ width: 320, height: 800 });

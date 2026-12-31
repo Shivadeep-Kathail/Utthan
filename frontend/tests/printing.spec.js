@@ -1,6 +1,6 @@
 import {
-  API, donate, expect, findStray, inDays, makeEvent, moderate, NOTHING_STRAY, openApproved,
-  openNewcomer, PASSWORD, pledgeRice, setEvent, settle, test,
+  API, donate, expect, findStray, inDays, inIndia, makeEvent, moderate, NOTHING_STRAY, openApproved,
+  openNewcomer, PASSWORD, pledgeRice, setEvent, settle, test, writeDate, writeDay, writeLongDate,
 } from './helpers.js';
 
 // What somebody can print: an acknowledgement for what they gave, and the pass
@@ -28,15 +28,10 @@ const NO_TAX = "This is not a tax receipt and can't be used to claim a tax deduc
 const QUESTIONS = 'Questions? support@utthan.example'; // from playwright.config.js
 const ON_LIST = "Only valid while your name is on the organiser's list. Check Utthan for changes before you go.";
 
-const write = (options) => (moment) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', ...options }).format(new Date(moment));
-const writeDate = write({ day: 'numeric', month: 'short', year: 'numeric' });
-const writeLongDate = write({ day: 'numeric', month: 'long', year: 'numeric' });
-const writeDay = write({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 /** The box with the first day. The whole date is for screen readers. */
 const boxOf = (moment) => [
-  writeDay(moment), write({ month: 'short' })(moment), write({ day: 'numeric' })(moment),
-  write({ weekday: 'short' })(moment),
+  writeDay(moment), inIndia({ month: 'short' })(moment), inIndia({ day: 'numeric' })(moment),
+  inIndia({ weekday: 'short' })(moment),
 ];
 
 const send = async (page, method, path, status = 200) => {
@@ -483,7 +478,7 @@ test('for several days, a pass has the first one in its box and says how long', 
     await setEvent(creator, campaign, { eventStart, eventEnd });
     await helper.goto(passOf(campaign));
     await expect(heading(helper, 'Event pass')).toBeVisible();
-    const time = write({ hour: 'numeric', minute: '2-digit', hour12: true });
+    const time = inIndia({ hour: 'numeric', minute: '2-digit', hour12: true });
     expect((await readSheet(helper)).slice(2, 10)).toEqual([
       ...boxOf(eventStart), 'Teach the night class', days,
       `First day from ${time(eventStart)}, last day until ${time(eventEnd)}`, 'Delhi',

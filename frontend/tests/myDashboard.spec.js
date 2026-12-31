@@ -1,6 +1,6 @@
 import {
   API, chooseInMenu, createCampaign, donate, DRIVE, expect, moderate, openApproved, openNewcomer,
-  pledgeRice, readLook, settle, test,
+  pledgeRice, readLook, settle, test, writeDate, writeLongDate,
 } from './helpers.js';
 
 // The dashboard: what needs somebody, their own lists, and the panel to manage
@@ -386,8 +386,8 @@ test('the pledges in the panel keep the place of the keyboard', async ({ openAs 
     items: [{ name: 'Blankets', quantity: 1 }],
     address: '1 Main Street',
     status: 'pledged',
-    createdAt: new Date(2026, 1, 20 - i),
-    preferredCollectionDate: new Date(2027, 1, 1),
+    createdAt: new Date(Date.UTC(2026, 1, 20 - i)),
+    preferredCollectionDate: new Date(Date.UTC(2027, 1, 1)),
   }));
   let isBroken = true;
   await page.route('**/goods-donations/campaigns/**', (route) =>
@@ -484,7 +484,7 @@ test('the track says when goods were collected, also right after the click', asy
   );
   const donor = await openNewcomer(openAs, 'Ravi');
   await pledgeRice(donor, campaign, 1);
-  const today = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date());
+  const today = writeDate(Date.now());
   const pointsOf = (place) => place.getByRole('list', { name: 'Where this pledge is' }).getByRole('listitem');
 
   const manage = panel(creator, campaign.title);
@@ -553,9 +553,6 @@ test('a collected pledge moves to its last point, and at once with less motion',
 });
 
 const donationsOf = (page) => page.getByRole('list', { name: 'Your donations' }).getByRole('listitem');
-/** 26 December 2026 */
-const longDate = (moment) =>
-  new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(moment));
 
 test('money is a list that starts with five', async ({ openAs }) => {
   const { campaign } = await openApproved(
@@ -571,7 +568,7 @@ test('money is a list that starts with five', async ({ openAs }) => {
     await page.setViewportSize({ width, height: 800 });
     // "Paid" and what the receipt is for are only read out
     await expect(rows.first()).toHaveText(
-      `${campaign.title}${longDate(Date.now())}₹600PaidGet receipt for ${campaign.title}, ₹600`);
+      `${campaign.title}${writeLongDate(Date.now())}₹600PaidGet receipt for ${campaign.title}, ₹600`);
     await expect(rows.first().getByText('Paid')).toHaveClass(/sr-only/);
   }
   await expect(rows).toHaveCount(5);
@@ -628,9 +625,9 @@ test('payments that were not completed are only there on request', async ({ open
   await open(page, 'donations');
   await expect(page.getByText('₹500 donated in total')).toBeVisible();
   const rows = donationsOf(page);
-  const day = longDate(LONG_AGO);
+  const day = writeLongDate(LONG_AGO);
   await expect(rows).toHaveText([
-    `Books for a${longDate(Date.now())}₹500Pending`,
+    `Books for a${writeLongDate(Date.now())}₹500Pending`,
     `Books for b${day}₹500PaidGet receipt for Books for b, ₹500`,
     `Books for c${day}₹500Failed`,
     `Books for d${day}₹500Refunded`,
@@ -734,7 +731,7 @@ test('goods wait with their track, and then are in a list', async ({ openAs }) =
   await expect(show).toBeFocused();
 
   // The newest first. Only a released one says why, and only a collected one has a receipt
-  const today = longDate(Date.now());
+  const today = writeLongDate(Date.now());
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(rows).toHaveText([
@@ -912,7 +909,7 @@ test('five collected pledges at first, but all that wait', async ({ openAs }) =>
     items: [{ item: 'Rice', quantity: i + 1, unit: 'kg' }],
     status,
     campaign: { title: 'Rice for the winter', slug: 'rice-for-the-winter', isPublic: true },
-    createdAt: new Date(2026, day, 28 - i),
+    createdAt: new Date(Date.UTC(2026, day, 28 - i)),
   }));
   // Those that wait are older, so one that is collected late is not among the first five
   const donations = [...make(12, 'collected', 5), ...make(12, 'pledged', 3)];
@@ -1197,7 +1194,7 @@ test('the amounts and headings stand out, and every status can be read', async (
     [goodsPanel.getByRole('heading', { level: 5 }).getByRole('link'), LINK],
     [goodsPanel.locator('h5 + p'), '16px 23px bold --foreground'],
     // The details
-    [donationsOf(page).first().getByText(longDate(LONG_AGO)), '16px 23px normal --muted-foreground'],
+    [donationsOf(page).first().getByText(writeLongDate(LONG_AGO)), '16px 23px normal --muted-foreground'],
     [rowOf('Collected').getByRole('link').first(), '16px 23px normal --muted-foreground'],
     // The statuses
     [moneyPanel.getByText('Refunded', { exact: true }), '16px 23px normal --muted-foreground'],

@@ -13,7 +13,7 @@ function UpdateProfileForm({ form }) {
   return (
     <SettingsSection
       title="Your details"
-      description="Your name is shown on the campaigns you start, and to the organisers you give to."
+      description="Your name is shown on your campaigns, and to the organisers you give to."
     >
       <form onSubmit={save} noValidate className="space-y-5">
         <Field id="profile-name" label="Full name" error={errors.name?.message}>

@@ -358,19 +358,32 @@ test('a finger does not scroll the page while the menu is open', async ({ openAs
   await page.setViewportSize({ width: 1024, height: 500 }); // a tablet
   await page.goto(OLDEST_FIRST);
   await expect(page.getByRole('link', { name: 'Books for the village' })).toBeVisible();
-  const touch = await page.context().newCDPSession(page);
-  await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await page.evaluate(() => {
+    window.fingerMoves = 0;
+    document.addEventListener('touchmove', () => { window.fingerMoves += 1; }, { capture: true, passive: true });
+  });
+  const browser = await page.context().newCDPSession(page);
+  await browser.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const touch = (type, ...touchPoints) => browser.send('Input.dispatchTouchEvent', { type, touchPoints });
   const tapName = async () => {
     const [x, y] = await middleOf(accountButton(page));
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touch('touchStart', { x, y });
+    await touch('touchEnd');
     await expect(menuOf(page)).toBeVisible();
     await settle(page);
   };
-  /** Swipe up at a place. Returns how far down the page is then. */
+  /**
+   * Swipe up at a place. Returns how far down the page is then. The browser has a
+   * command for a whole swipe too, but that works in another way on Linux.
+   */
   const swipe = async ([x, y]) => {
-    await touch.send('Input.synthesizeScrollGesture', { x, y, yDistance: -150, gestureSourceType: 'touch', speed: 1500 });
+    await page.evaluate(() => { window.fingerMoves = 0; });
+    await touch('touchStart', { x, y });
+    for (let way = 25; way <= 150; way += 25) await touch('touchMove', { x, y: y - way });
+    await touch('touchEnd');
     await settle(page);
+    // The page has felt the finger. Otherwise it says nothing that it didn't scroll
+    expect(await page.evaluate(() => window.fingerMoves)).toBeGreaterThan(0);
     return page.evaluate(() => window.scrollY);
   };
 
