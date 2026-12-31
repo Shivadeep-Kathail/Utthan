@@ -57,6 +57,7 @@ website.use((req, res, next) => {
   // Something like /favicon.png, that isn't there
   if (path.posix.basename(req.path).includes('.')) return next();
   res.set('Cache-Control', 'no-cache');
+  res.locals.isPage = true; // for the log, which doesn't know their addresses
   res.sendFile(PAGE, { root: DIRECTORY, cacheControl: false });
 });
 

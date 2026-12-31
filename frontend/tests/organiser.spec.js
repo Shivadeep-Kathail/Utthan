@@ -84,6 +84,7 @@ test('a visitor logs in, comes back, and opens the contact details', async ({ op
   await expect(contactButton(page)).toBeFocused();
   await page.keyboard.press('Enter');
   await contactButton(page).click({ force: true });
+  await expect.poll(() => typeof answer).toBe('function'); // the request is there
   answer();
 
   await expect(panel(page)).toBeFocused();

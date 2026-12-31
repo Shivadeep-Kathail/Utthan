@@ -5,11 +5,11 @@ const WARDHA = { latitude: 20.745321, longitude: 78.602234 };
 
 /** The requests to an address that contains `part`, from now on. */
 function watchRequests(page, part) {
-  const urls = [];
+  const requests = [];
   page.on('request', (request) => {
-    if (request.url().includes(part)) urls.push(new URL(request.url()));
+    if (request.url().includes(part)) requests.push(request);
   });
-  return urls;
+  return requests;
 }
 
 test('find campaigns near me, in a list next to a map', async ({ openAs }) => {
@@ -17,6 +17,7 @@ test('find campaigns near me, in a list next to a map', async ({ openAs }) => {
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation(WARDHA);
   const searches = watchRequests(page, '/campaign/nearby');
+  const all = watchRequests(page, '');
   const books = page.getByRole('link', { name: 'Books for the village' });
 
   // Nothing is asked before the button is pressed
@@ -47,9 +48,10 @@ test('find campaigns near me, in a list next to a map', async ({ openAs }) => {
   await page.goBack();
   await expect(page.getByRole('button', { name: /campaigns here/ })).toBeVisible();
 
-  // The place is only known roughly, and never part of the page's address
-  expect(searches.at(-1).searchParams.get('lng')).toBe('78.602');
-  expect(searches.at(-1).searchParams.get('lat')).toBe('20.745');
+  // The place is only known roughly, and never part of an address
+  expect(searches.at(-1).postDataJSON()).toMatchObject({ lng: 78.602, lat: 20.745 });
+  expect(all.length).toBeGreaterThan(searches.length);
+  expect(all.map((request) => request.url()).join('\n')).not.toMatch(/78\.6|20\.7/);
   expect(new URL(page.url()).search).toBe('?near=1&radius=200');
   const stored = await page.evaluate(() =>
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, history.state]),
@@ -97,7 +99,7 @@ test('the markers on the map have the icons of the campaign types', async ({ ope
 
 test('search for a place when the location is refused', async ({ openAs }) => {
   const page = await openAs(); // refuses everything that wasn't granted
-  const addressSearches = watchRequests(page, 'nominatim');
+  const addressSearches = watchRequests(page, '/api/places/search');
   await page.route('**/NearbyMap*', (route) => route.abort());
 
   await page.goto('/campaigns');
@@ -110,8 +112,19 @@ test('search for a place when the location is refused', async ({ openAs }) => {
   await page.waitForTimeout(800);
   expect(addressSearches).toHaveLength(0);
   await page.getByRole('button', { name: 'Search', exact: true }).click();
-  await page.getByRole('button', { name: 'Nagpur, India' }).click();
+  const found = page.getByRole('button', { name: 'Nagpur, India' });
+  await expect(found).toBeVisible();
+
+  // OpenStreetMap asks for this wherever its data is shown
+  const source = page.getByRole('link', { name: '© OpenStreetMap (opens in a new tab)' });
+  await expect(source).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+  await expect(source).toHaveAttribute('target', '_blank');
+  await expect(source).toBeInViewport({ ratio: 1 });
+  await found.click();
+  await expect(source).toHaveCount(0);
   expect(addressSearches).toHaveLength(1);
+  expect(new URL(addressSearches[0].url()).search).toBe('');
+  expect(addressSearches[0].postDataJSON()).toEqual({ text: 'Nagpur' });
 
   const books = page.getByRole('article').filter({ hasText: 'Books for the village' });
   await expect(books).toContainText('1.1 km away');

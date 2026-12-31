@@ -325,7 +325,7 @@ test('finding campaigns by a tag', async ({ openAs }) => {
   await visitor.getByLabel('Search for a place').press('Enter');
   const asked = visitor.waitForRequest(/nearby/);
   await visitor.getByRole('button', { name: 'Nagpur, India' }).click();
-  expect(new URL((await asked).url()).searchParams.get('tags')).toBe('kite-flying');
+  expect((await asked).postDataJSON().tags).toBe('kite-flying');
 
   // Changing the tags of a live campaign needs a new review
   await creator.goto(`/campaigns/${campaign.slug}/edit`);

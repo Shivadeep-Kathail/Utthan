@@ -16,6 +16,7 @@ module.exports = (changes = {}) => ({
   EMAIL_PORT: '2525',
   EMAIL_USERNAME: 'made-up-mail-user',
   EMAIL_PASSWORD: 'made-up-mail-password',
+  ADDRESS_SEARCH_CONTACT: 'made-up-contact@utthan.example',
   RAZORPAY_KEY_ID: 'rzp_test_madeup',
   RAZORPAY_KEY_SECRET: 'made-up-razorpay-secret',
   RAZORPAY_WEBHOOK_SECRET: 'made-up-webhook-secret',

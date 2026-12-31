@@ -58,10 +58,16 @@ export function chooseGoogleAccount(page, email, fields = {}) {
   page.context().googleAccount = { sub: email, email, name: 'Gita', ...fields };
 }
 
-/** The address search of OpenStreetMap always finds Nagpur. */
-const ADDRESSES = [
-  { place_id: 1, display_name: 'Nagpur, India', lat: '21.14', lon: '79.08' },
-];
+/**
+ * What the address search finds, as [address, lng, lat, city]. Otherwise it is
+ * "Nagpur, India", from backend/tests/fakeAddressSearch.js.
+ */
+export const findPlaces = (page, getPlaces) =>
+  page.route('**/api/places/search', (route) => {
+    const places = getPlaces(route.request().postDataJSON().text)
+      .map(([address, lng, lat, city = address], id) => ({ id: `${id}`, address, city, lng, lat }));
+    return route.fulfill({ json: { status: 'success', results: places.length, data: { places } } });
+  });
 
 /**
  * Wait until the page is drawn with its new sizes. With less motion everything
@@ -139,9 +145,6 @@ export const test = base.extend({
           // address can be opened, always as the same picture
           if (url.startsWith('https://res.cloudinary.com/test-cloud/')) {
             return route.fulfill({ contentType: PHOTO.mimeType, body: PHOTO.buffer });
-          }
-          if (url.includes('nominatim')) {
-            return route.fulfill({ json: ADDRESSES });
           }
           return route.abort();
         },

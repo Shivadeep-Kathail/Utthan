@@ -15,18 +15,15 @@ const MAX_RESULTS = 100;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
-/**
- * A number from the address, where it is text, or from the body. Otherwise
- * NaN: Number('') would be 0, a real place.
- */
+/** A number, also when it comes as text. Number('') would be 0, a real place. */
 const readNumber = (value) =>
   isText(value) || typeof value === 'number' ? Number(value) : NaN;
 const isBetween = (number, min, max) => number >= min && number <= max;
 
 /** Check { lng, lat, radius }. The radius is in km and can be left out. */
-exports.readPlace = (query) => {
-  const lng = readNumber(query.lng);
-  const lat = readNumber(query.lat);
+exports.readPlace = (body) => {
+  const lng = readNumber(body.lng);
+  const lat = readNumber(body.lat);
   if (!isBetween(lng, -180, 180) || !isBetween(lat, -90, 90)) {
     throw new AppError(
       'Please give a valid location: lng from -180 to 180 and lat from -90 to 90.',
@@ -34,8 +31,8 @@ exports.readPlace = (query) => {
     );
   }
 
-  const hasRadius = query.radius !== undefined && query.radius !== '';
-  const radius = hasRadius ? readNumber(query.radius) : DEFAULT_RADIUS;
+  const hasRadius = body.radius !== undefined && body.radius !== '';
+  const radius = hasRadius ? readNumber(body.radius) : DEFAULT_RADIUS;
   if (!isBetween(radius, MIN_RADIUS, MAX_RADIUS)) {
     throw new AppError(
       `The radius must be between ${MIN_RADIUS} and ${MAX_RADIUS} km.`,

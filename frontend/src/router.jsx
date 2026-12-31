@@ -34,7 +34,7 @@ const adminPages = (allowedRoles, children) => ({
  * Route groups:
  * - Public:    /, /campaigns, /campaigns/:slug, /give
  * - Guest:     /login, /signup, /forgot-password (redirect if logged in)
- * - Public:    /reset-password/:token (user may not have a session)
+ * - Public:    /reset-password#<code> (user may not have a session)
  * - Protected: /dashboard, /profile, /create-campaign (must be logged in), and
  *              what somebody can print, which is only for whom it belongs to
  * - Admin:     /admin/* (must be admin or moderator; /admin/users is admin only)
@@ -69,7 +69,7 @@ const router = createBrowserRouter([
           },
 
           // Reset password — public (user might not have a session yet)
-          titled('Set a new password', 'reset-password/:token', () => import('@/pages/ResetPasswordPage')),
+          titled('Set a new password', 'reset-password', () => import('@/pages/ResetPasswordPage')),
 
           // Protected routes (must be logged in)
           {

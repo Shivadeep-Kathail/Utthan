@@ -15,6 +15,7 @@ const REQUIRED = [
   'JWT_EXPIRY',
   'JWT_COOKIE_EXPIRY',
   'EMAIL_FROM',
+  'ADDRESS_SEARCH_CONTACT',
   'RAZORPAY_KEY_ID',
   'RAZORPAY_KEY_SECRET',
   'RAZORPAY_WEBHOOK_SECRET',
@@ -27,6 +28,8 @@ const CLOUDINARY = [
   'CLOUDINARY_API_SECRET',
   'CLOUDINARY_FOLDER',
 ];
+// OpenStreetMap wants to know who we are, and may refuse everybody else
+const ADDRESS_SEARCH = ['ADDRESS_SEARCH_CONTACT', 'ADDRESS_SEARCH_URL'];
 // Emails go through Brevo, or else to a mail server
 const BREVO = ['BREVO_API_KEY', 'EMAIL_FROM'];
 const SMTP = ['EMAIL_HOST', 'EMAIL_PORT', 'EMAIL_USERNAME', 'EMAIL_PASSWORD'];
@@ -35,17 +38,25 @@ const PASSWORD = '<PASSWORD>'; // in DATABASE, stands for DATABASE_PWD
 const MIN_SECRET = 32;
 const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
 
+const isEncrypted = ({ protocol, hostname }) =>
+  protocol === 'https:' ||
+  (protocol === 'http:' && LOCAL_HOSTS.includes(hostname));
+
 /** Only the address of a website, such as https://utthan.example */
 const isWebsite = (value) => {
   const url = URL.parse(value);
   // The browser sends exactly this, and it is compared letter by letter
-  if (url?.origin !== value.replace(/\/+$/, '')) return false;
-  if (url.protocol === 'https:') return true;
-  return url.protocol === 'http:' && LOCAL_HOSTS.includes(url.hostname);
+  return url?.origin === value.replace(/\/+$/, '') && isEncrypted(url);
+};
+const isAddress = (value) => {
+  const url = URL.parse(value.trim());
+  return url !== null && isEncrypted(url);
 };
 
 const isName = (value) => /^[\w-]+$/.test(value.trim());
 const NAME = 'must only have the letters a to z, digits, "-" and "_"';
+const isContact = (value) => isEmail(value.trim());
+const CONTACT = 'must be one email address, without a name';
 
 /** What is wrong with a value that would only show later, or never. */
 const RULES = {
@@ -73,9 +84,11 @@ const RULES = {
     'must be a number with a unit, such as 12h or 30d',
   ],
   JWT_COOKIE_EXPIRY: [(value) => Number(value) > 0, 'must be a number of days'],
-  EMAIL_FROM: [
-    (value) => isEmail(value.trim()),
-    'must be one email address, without a name',
+  EMAIL_FROM: [isContact, CONTACT],
+  ADDRESS_SEARCH_CONTACT: [isContact, CONTACT],
+  ADDRESS_SEARCH_URL: [
+    isAddress,
+    'must be the address of a search, starting with https://',
   ],
   RAZORPAY_KEY_ID: [
     (value) => value.startsWith('rzp_test_'),
@@ -112,9 +125,14 @@ exports.findProblems = (env) => {
     return [
       ...(hasCloudinary(env) ? check(CLOUDINARY, env) : []),
       ...(hasBrevo(env) ? check(BREVO, env) : []),
+      ...check(
+        ADDRESS_SEARCH.filter((name) => !isMissing(env[name])),
+        env,
+      ),
     ];
   }
   const required = [...REQUIRED];
+  if (!isMissing(env.ADDRESS_SEARCH_URL)) required.push('ADDRESS_SEARCH_URL');
   if (env.DATABASE?.includes(PASSWORD)) required.push('DATABASE_PWD');
   // Many hosts empty their folders at every restart, so nobody should end up
   // with one there without knowing

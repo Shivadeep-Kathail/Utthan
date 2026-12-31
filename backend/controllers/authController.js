@@ -131,12 +131,17 @@ exports.forgotPassword = async (req, res, next) => {
 };
 
 exports.resetPassword = async (req, res, next) => {
-  const { password, passwordConfirm } = req.body ?? {};
+  // The code comes in the body, because logs contain the addresses of requests
+  const { code, password, passwordConfirm } = req.body ?? {};
   if (!isText(password)) {
     return next(new AppError('Please provide a new password.', 400));
   }
 
-  const hashedToken = passwordReset.hashCode(req.params.token);
+  const invalidLink = () =>
+    new AppError('This reset link is invalid or has expired.', 400);
+  if (!isText(code)) return next(invalidLink());
+
+  const hashedToken = passwordReset.hashCode(code);
   const user = await User.findOne({
     passwordResetToken: hashedToken,
     passwordResetTokenExpiry: { $gt: Date.now() },
@@ -145,8 +150,6 @@ exports.resetPassword = async (req, res, next) => {
     '+passwordResetToken +passwordResetTokenExpiry +googleId +isGoogleMailbox',
   );
 
-  const invalidLink = () =>
-    new AppError('This reset link is invalid or has expired.', 400);
   if (!user) return next(invalidLink());
 
   user.password = password;

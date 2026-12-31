@@ -1,15 +1,16 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MapPin, Search } from 'lucide-react';
 import { searchAddresses } from '@/api/addresses.api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { ERROR_CODES } from '@/utils/apiError';
 
 const MIN_LENGTH = 3;
 
 /**
  * Find a place by its name. It searches when asked to, with the button or the
- * Enter key, because the search service doesn't allow it on every letter.
+ * Enter key, because OpenStreetMap doesn't allow it on every letter.
  *
  * Props:
  *   id, label    — of the text field
@@ -31,6 +32,7 @@ function AddressSearch({
   const [message, setMessage] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const lastSearch = useRef(0);
+  const box = useRef(null);
 
   /** Forget the results, and also those that are still on their way. */
   const reset = () => {
@@ -39,6 +41,23 @@ function AddressSearch({
     setMessage('');
     setIsSearching(false);
   };
+
+  // The list covers what is below it, so it closes when somebody goes on there
+  const isOpen = places.length > 0;
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const close = (event) => {
+      if (box.current?.contains(event.target)) return;
+      setPlaces([]);
+      setMessage('');
+    };
+    document.addEventListener('focusin', close);
+    document.addEventListener('click', close);
+    return () => {
+      document.removeEventListener('focusin', close);
+      document.removeEventListener('click', close);
+    };
+  }, [isOpen]);
 
   const search = async () => {
     reset();
@@ -52,12 +71,16 @@ function AddressSearch({
     let found = [];
     let result;
     try {
-      found = await searchAddresses(text);
+      const { data } = await searchAddresses(text);
+      found = data.places;
       result = found.length > 0
         ? `${found.length} ${found.length === 1 ? 'place' : 'places'} found.`
         : 'No place found. Check the spelling, or try a larger town nearby.';
-    } catch {
-      result = `The address search is not available right now. ${fallback}`;
+    } catch (err) {
+      const reason = err.code === ERROR_CODES.RATE_LIMITED
+        ? 'You have searched many times in a row.'
+        : 'The address search is not available right now.';
+      result = `${reason} ${fallback}`;
     }
     if (lastSearch.current !== thisSearch) return;
     setPlaces(found);
@@ -86,7 +109,7 @@ function AddressSearch({
   };
 
   return (
-    <div className="location-picker-search">
+    <div ref={box} className="location-picker-search">
       <label htmlFor={id} className={isCompact ? 'sr-only' : 'form-label'}>
         {!isCompact && <MapPin className="inline size-4 mr-1" aria-hidden="true" />}
         {label}
@@ -146,20 +169,33 @@ function AddressSearch({
       </p>
 
       {places.length > 0 && (
-        <ul className="location-picker-suggestions" aria-label="Matching addresses">
-          {places.map((place) => (
-            <li key={place.id}>
-              <button
-                type="button"
-                className="location-picker-suggestion"
-                onClick={() => select(place)}
-              >
-                <MapPin className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span>{place.address}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="location-picker-suggestions">
+          <ul aria-label="Matching addresses">
+            {places.map((place) => (
+              <li key={place.id}>
+                <button
+                  type="button"
+                  className="location-picker-suggestion"
+                  onClick={() => select(place)}
+                >
+                  <MapPin className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span>{place.address}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {/* They ask for this wherever their data is shown */}
+          <p className="px-2.5 text-right text-xs">
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank" // what was typed into the form stays
+              rel="noreferrer"
+              className="inline-block py-2 text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            >
+              © OpenStreetMap<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </p>
+        </div>
       )}
     </div>
   );

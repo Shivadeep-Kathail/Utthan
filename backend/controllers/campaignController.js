@@ -296,12 +296,13 @@ exports.getAllCampaigns = async (req, res, next) => {
   });
 };
 
-/** Active campaigns around ?lng=&lat=, within ?radius= km. */
+/** Active campaigns around { lng, lat }, within `radius` km. */
 exports.getNearbyCampaigns = async (req, res) => {
-  const place = nearby.readPlace(req.query);
+  const body = req.body ?? {};
+  const place = nearby.readPlace(body);
   const match = {};
   for (const field of ['type', 'category', 'tags']) {
-    const value = req.query[field];
+    const value = body[field];
     if (typeof value !== 'string' || value === '') continue;
     Object.assign(
       match,
@@ -315,7 +316,6 @@ exports.getNearbyCampaigns = async (req, res) => {
     match,
   );
 
-  // The address holds the visitor's location, so browsers must not keep it
   res.set('Cache-Control', 'no-store');
   res.status(200).json({
     status: 'success',

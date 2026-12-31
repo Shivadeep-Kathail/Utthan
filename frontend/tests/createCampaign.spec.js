@@ -581,7 +581,7 @@ test('nothing is asked after sending, or when the session has ended', async ({ o
 test('buttons that wait for an answer keep their size and the focus', async ({ openAs }) => {
   const page = await openNewcomer(openAs, 'Patient');
   let answer;
-  for (const address of [/nominatim/, '**/ai/suggest-tags']) {
+  for (const address of ['**/api/places/search', '**/ai/suggest-tags']) {
     await page.route(address, async (route) => {
       await new Promise((done) => { answer = done; });
       await route.fallback();

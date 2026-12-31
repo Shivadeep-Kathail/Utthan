@@ -35,11 +35,12 @@ export function getCampaigns(params = {}) {
  * Active campaigns around a place (public), nearest first, each with its
  * `distance` in km. At most 100; `total` counts all of them.
  *
- * params: lng, lat, radius (1 to 200 km, default 25), type, category, tags
+ * search: lng, lat, radius (1 to 200 km, default 25), type, category, tags.
+ * It is sent in the body, so that the place is never part of an address.
  */
-export function getNearbyCampaigns(params) {
+export function getNearbyCampaigns(search) {
   return axiosClient
-    .get('/campaign/nearby', { params })
+    .post('/campaign/nearby', search)
     .then((res) => res.data);
 }
 

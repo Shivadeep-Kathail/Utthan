@@ -47,7 +47,7 @@ const PAGES = {
   '/login': 'Log in',
   '/signup': 'Create an account',
   '/forgot-password': 'Reset your password',
-  '/reset-password/wrong': 'Set a new password',
+  '/reset-password#wrong': 'Set a new password',
 };
 
 for (const colorScheme of ['light', 'dark']) {
@@ -119,12 +119,12 @@ const WITH_ERRORS = [
     await inMain(page, 'button', 'Create account').click();
   }, 4],
   ['/forgot-password', async (page) => { await inMain(page, 'button', 'Send reset link').click(); }, 1],
-  ['/reset-password/too-old', async (page) => {
+  ['/reset-password#too-old', async (page) => {
     await newPassword(page).fill('short');
     await newPassword(page, 'Confirm new password').fill('different');
     await inMain(page, 'button', 'Reset password').click();
   }, 2],
-  ['/reset-password/too-old', async (page) => {
+  ['/reset-password#too-old', async (page) => {
     await newPassword(page).fill(PASSWORD);
     await newPassword(page, 'Confirm new password').fill(PASSWORD);
     await inMain(page, 'button', 'Reset password').click();
@@ -479,7 +479,7 @@ test('a forgotten password: the answer, a new link and no connection', async ({ 
 test('a new password: a link that is too old, and one that works', async ({ openAs }) => {
   const page = await openNewcomer(openAs, 'Forgetful');
   const { data } = await (await page.request.get(`${API}/users/me`)).json();
-  await page.goto('/reset-password/too-old');
+  await page.goto('/reset-password#too-old');
   const [password, confirm] = [newPassword(page), newPassword(page, 'Confirm new password')];
   const button = page.getByRole('main').getByRole('button', { name: /^Reset password/ });
 
@@ -513,11 +513,86 @@ test('a new password: a link that is too old, and one that works', async ({ open
   await expect(problem.getByRole('link', { name: 'Request a new reset link' }))
     .toHaveAttribute('href', '/forgot-password');
 
-  await answerWith(page, '**/users/resetPassword/**', 200, { status: 'success', data });
+  await answerWith(page, '**/users/resetPassword', 200, { status: 'success', data });
   await button.click();
   await expect(page).toHaveURL('/dashboard');
   await expect(heading(page)).toBeFocused();
   await expect(toast(page)).toHaveText(/Password reset successfully!/);
+});
+
+test('the code of a reset link is only in the open page', async ({ openAs }) => {
+  const page = await openAs();
+  const addresses = [];
+  page.on('request', (request) => addresses.push(request.url()));
+  const sent = [];
+  await page.route('**/users/resetPassword', (route) => {
+    sent.push(route.request().postDataJSON().code);
+    return route.fallback();
+  });
+  const send = async () => {
+    await newPassword(page).fill(PASSWORD);
+    await newPassword(page, 'Confirm new password').fill(PASSWORD);
+    await inMain(page, 'button', 'Reset password').click();
+    await expect(errorsOf(page)).toContainText('This reset link is invalid or has expired.');
+  };
+  const expectNoCode = async () => {
+    await expect(page.getByText('This page no longer has your reset link. Ask for a new one.')).toBeVisible();
+    await expect(page.getByRole('main').locator('form')).toHaveCount(0);
+  };
+  const expectGone = async () => {
+    await expect(page).toHaveURL('/reset-password');
+    const kept = await page.evaluate(() => JSON.stringify([
+      window.navigation.entries().map(({ url }) => url),
+      history.state, { ...localStorage }, { ...sessionStorage }, document.cookie, document.referrer,
+    ]));
+    expect(kept).not.toMatch(/secret/);
+  };
+
+  await page.goto('/');
+  await page.goto('/reset-password#first-secret');
+  await expectGone();
+  await send();
+  expect(sent).toEqual(['first-secret']);
+
+  // Another link in the same tab only changes the part after "#"
+  await page.goto('/reset-password#second-secret');
+  await expectGone();
+  await expect(newPassword(page)).toHaveValue('');
+  await send();
+  expect(sent).toEqual(['first-secret', 'second-secret']);
+
+  // Neither Back nor Forward has it
+  await inMain(page, 'link', 'Log in').click();
+  await expect(heading(page)).toHaveText('Log in');
+  await page.goBack();
+  await expectNoCode();
+  await expectGone();
+  await page.goBack();
+  await expectNoCode();
+  await expectGone();
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await page.goForward();
+  await expectNoCode();
+  await expectGone();
+
+  // Nor a page that is loaded again
+  await page.goto('/reset-password#third-secret');
+  await expect(newPassword(page)).toBeVisible();
+  await page.reload();
+  await expectNoCode();
+
+  // Nor one that the browser kept when it was left. The browser of the tests
+  // never does that, so this only says that it is left
+  await page.goto('/reset-password#fourth-secret');
+  await expect(newPassword(page)).toBeVisible();
+  await page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); });
+  await expectNoCode();
+
+  await inMain(page, 'link', 'Ask for a new link').click();
+  await expect(page).toHaveURL('/forgot-password');
+  await expect(page.getByLabel('Email')).toBeVisible();
+  expect(addresses.join('\n')).not.toMatch(/secret/);
 });
 
 test('an address that does not exist, or that this account cannot open', async ({ openAs }) => {

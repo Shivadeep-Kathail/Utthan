@@ -683,7 +683,7 @@ test('category and place are in one line, and the right end is never cut off', a
     location: { type: 'Point', coordinates: [83.37, 26.76], address }, ...fields,
   }));
   const page = await openAs();
-  await page.route(/\/api\/campaign(\/nearby)?\?/, (route) =>
+  await page.route(/\/api\/campaign(\/nearby$|\?)/, (route) =>
     route.fulfill({
       headers: {
         'Access-Control-Allow-Origin': new URL(page.url()).origin,

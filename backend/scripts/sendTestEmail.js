@@ -65,7 +65,7 @@ const sendTestEmail = async (email, say) => {
     );
   }
   try {
-    await sendEmail({ email, ...writeEmail('there', makeCode()) });
+    await sendEmail({ email, ...writeEmail(makeCode()) });
   } catch (err) {
     say(
       err.status

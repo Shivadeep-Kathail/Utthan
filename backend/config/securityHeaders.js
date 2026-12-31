@@ -52,7 +52,6 @@ module.exports = helmet({
         RAZORPAY_SCRIPT,
         RAZORPAY_REPORTS,
         GOOGLE,
-        'https://nominatim.openstreetmap.org',
       ],
       frameSrc: [RAZORPAY, GOOGLE],
       formAction: [SELF, RAZORPAY],

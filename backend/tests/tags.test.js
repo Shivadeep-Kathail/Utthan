@@ -191,13 +191,15 @@ describe('finding campaigns by a tag', () => {
   });
 
   test('near a place', async () => {
-    const near = (query) =>
-      t.request('GET', `/campaign/nearby?lng=79.0882&lat=21.1458&${query}`);
-    const books = await near('tags=books');
+    const near = (tags) =>
+      t.request('POST', '/campaign/nearby', {
+        body: { lng: 79.0882, lat: 21.1458, tags },
+      });
+    const books = await near('books');
     assert.deepEqual(titles(books), ['Books and pens', 'Only the books']);
     assert.equal(books.json.total, 2);
-    assert.deepEqual(titles(await near('tags=hidden')), []);
-    assert.equal((await near('tags=')).json.total, 3);
+    assert.deepEqual(titles(await near('hidden')), []);
+    assert.equal((await near('')).json.total, 3);
   });
 
   test('in the list of a moderator', async () => {

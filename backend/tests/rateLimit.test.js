@@ -1,6 +1,7 @@
 process.env.AUTH_RATE_LIMIT_MAX = '3';
 process.env.AI_RATE_LIMIT_MAX = '2';
 process.env.CONTACT_RATE_LIMIT_MAX = '3';
+process.env.ADDRESS_RATE_LIMIT_MAX = '3';
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -120,4 +121,16 @@ test('contact details: each person has a limit of their own', async () => {
   // The page of the campaign still opens
   const page = await t.request('GET', `/campaign/${slug}`, { as: one });
   assert.equal(page.status, 200);
+});
+
+test('address searches: also the ones that were answered before', async () => {
+  const search = () =>
+    t.request('POST', '/places/search', { body: { text: 'Nagpur' } });
+  assert.deepEqual(await statuses(4, search), [200, 200, 200, 429]);
+  assert.match((await search()).json.message, /wait 15 minutes/);
+  // Campaigns near a place that is known already can still be found
+  const near = await t.request('POST', '/campaign/nearby', {
+    body: { lng: 79, lat: 21 },
+  });
+  assert.equal(near.status, 200, near.text);
 });

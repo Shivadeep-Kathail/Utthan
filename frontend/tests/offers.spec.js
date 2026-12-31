@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { findWords } from '../src/utils/offers.js';
 import {
-  API, createCampaign, expect, findDay, inDays, moderate, openNewcomer, pageAnimationEnds,
+  API, createCampaign, expect, findDay, findPlaces, inDays, moderate, openNewcomer, pageAnimationEnds,
   PASSWORD, quantityOf, settle, submitLogin, test,
 } from './helpers.js';
 
@@ -876,16 +876,11 @@ test('money can be given from the results, also after a login', async ({ openAs 
 test('a place that was searched for is shown with its city and state', async ({ openAs }) => {
   const FULL = 'Hazratganj, Lucknow, Uttar Pradesh, 226001, India';
   const page = await openAs();
-  await page.route(/nominatim/, (route) => {
-    expect(new URL(route.request().url()).searchParams.get('addressdetails')).toBe('1');
-    return route.fulfill({
-      json: [
-        { place_id: 1, display_name: FULL, lat: '26.85', lon: '80.94', address: { suburb: 'Hazratganj', city: 'Lucknow', state: 'Uttar Pradesh', postcode: '226001', country: 'India' } },
-        { place_id: 3, display_name: 'New Delhi, Delhi, 110001, India', lat: '28.61', lon: '77.2', address: { city: 'New Delhi', state: 'Delhi', postcode: '110001' } },
-        { place_id: 2, display_name: '226010, Uttar Pradesh, India', lat: '26.86', lon: '80.99', address: { postcode: '226010', state_district: 'Lucknow', state: 'Uttar Pradesh' } },
-      ],
-    });
-  });
+  // How the city is found is in backend/tests/addressSearch.test.js
+  await findPlaces(page, () => [
+    [FULL, 80.94, 26.85, 'Lucknow, Uttar Pradesh'],
+    ['New Delhi, Delhi, 110001, India', 77.2, 28.61, 'New Delhi'],
+  ]);
   await page.goto('/give');
   const choose = async (address) => {
     await page.getByLabel('Search for a place').fill('Hazratganj');
@@ -901,12 +896,6 @@ test('a place that was searched for is shown with its city and state', async ({ 
   expect((await chosen.locator('.sr-only').boundingBox()).width).toBe(1);
   await expect(chosen.locator('.sr-only')).toHaveText(FULL);
 
-  // Without a city, its district
-  await page.getByRole('button', { name: 'Change place' }).click();
-  await choose('226010, Uttar Pradesh, India');
-  await expect(chosen.locator('[aria-hidden]')).toHaveText('Lucknow, Uttar Pradesh');
-
-  // The state isn't said twice
   await page.getByRole('button', { name: 'Change place' }).click();
   await choose('New Delhi, Delhi, 110001, India');
   await expect(page.getByRole('main').locator('strong[aria-hidden]')).toHaveText('New Delhi');
@@ -919,8 +908,8 @@ test('the place is one field with the search in it, and one line afterwards', as
   const searches = [];
   let release;
   const held = new Promise((resolve) => { release = resolve; });
-  await page.route(/nominatim/, async (route) => {
-    searches.push(route.request().url());
+  await page.route('**/api/places/search', async (route) => {
+    searches.push(route.request().postDataJSON());
     if (searches.length === 1) await held;
     await route.fallback();
   });
@@ -978,6 +967,16 @@ test('the place is one field with the search in it, and one line afterwards', as
   await place(page).press('Enter');
   await expect(page.getByText('Write what you have first')).toHaveCount(0);
 
+  // The places cover what is below them, until somebody goes on there
+  const places = page.getByRole('list', { name: 'Matching addresses' });
+  await expect(places).toBeVisible();
+  await sentence(page).focus();
+  await expect(places).toHaveCount(0);
+  await search.click();
+  await expect(places).toBeVisible();
+  await page.getByRole('heading', { level: 1 }).click();
+  await expect(places).toHaveCount(0);
+
   // What the browser says is below, and the field is marked when it is missing
   await sentence(page).fill('hello there');
   await find(page).click();
@@ -1022,14 +1021,10 @@ const ROWS = ['Woollen caps', 'Blankets', 'Rice', 'Soap', 'Tents', 'Books'];
 const [TIME_ROW, MONEY_ROW] = ['A few hours of your time', 'Money, any amount'];
 
 /** The address search finds these two, which are where a test has its campaigns. */
-const knowTowns = (page, towns) => page.route(/nominatim/, (route) => {
-  const states = { Lucknow: 'Uttar Pradesh', 'New Delhi': 'Delhi' };
-  const city = new URL(route.request().url()).searchParams.get('q');
-  const [lon, lat] = towns[city].map(String);
-  return route.fulfill({
-    json: [{ place_id: 1, display_name: `${city}, ${states[city]}, India`, lon, lat, address: { city, state: states[city] } }],
-  });
-});
+const knowTowns = (page, towns) => {
+  const cities = { Lucknow: 'Lucknow, Uttar Pradesh', 'New Delhi': 'New Delhi' };
+  return findPlaces(page, (text) => [[`${text}, India`, ...towns[text], cities[text]]]);
+};
 const chooseTown = async (page, city) => {
   await place(page).fill(city);
   await place(page).press('Enter');

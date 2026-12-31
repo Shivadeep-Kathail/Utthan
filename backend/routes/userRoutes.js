@@ -12,7 +12,7 @@ router.get('/google', authController.getGoogle);
 router.post('/google', authController.loginWithGoogle);
 router.post('/logout', authController.logout);
 router.post('/forgotPassword', authController.forgotPassword);
-router.patch('/resetPassword/:token', authController.resetPassword);
+router.patch('/resetPassword', authController.resetPassword);
 
 // Protected Routes
 router.use(auth.protect);

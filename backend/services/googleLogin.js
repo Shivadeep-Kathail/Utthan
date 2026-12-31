@@ -16,6 +16,7 @@
 const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/userModel');
 const AppError = require('../utils/appError');
+const log = require('../utils/log');
 const { NAME } = require('../utils/maxLength');
 
 const DUPLICATE = 11000; // MongoDB's code for a value that must be unique
@@ -52,7 +53,7 @@ exports.readPerson = async (credential) => {
   try {
     await google.getFederatedSignonCertsAsync();
   } catch (err) {
-    console.error('Google login:', err.message);
+    log.error(`Google login: ${err.message}`);
     throw unavailable();
   }
 
@@ -66,7 +67,7 @@ exports.readPerson = async (credential) => {
     login = ticket.getPayload();
   } catch (err) {
     // The rest of the message can contain the login itself
-    console.error('Google login refused:', err.message.split(':')[0]);
+    log.error(`Google login refused: ${err.message.split(':')[0]}`);
     throw notAccepted();
   }
 

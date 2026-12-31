@@ -15,7 +15,9 @@ router
   .get(campaignController.getAllCampaigns);
 
 // These come before /:slug, which would take them for a campaign
-router.get('/nearby', campaignController.getNearbyCampaigns);
+// Asked with a POST, so that where somebody is comes in the body. An address
+// ends up in logs and in the history of a browser
+router.post('/nearby', campaignController.getNearbyCampaigns);
 router.get('/tags', campaignController.getTags);
 router.get('/my-campaigns', auth.protect, campaignController.getMyCampaigns);
 router.get(

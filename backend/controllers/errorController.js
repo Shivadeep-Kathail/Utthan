@@ -1,4 +1,5 @@
 const AppError = require('../utils/appError');
+const log = require('../utils/log');
 
 const handleCastErrorDB = (err) => new AppError(`Invalid ${err.path}.`, 400);
 
@@ -38,12 +39,15 @@ const translate = (err) => {
 };
 
 module.exports = (err, req, res, next) => {
-  // Half of the response is already sent, so Express can only cut it off
-  if (res.headersSent) return next(err);
-
   const error = translate(err);
+  if (!error.isOperational) log.error('Unexpected error', err);
 
-  if (!error.isOperational) console.error('ERROR: ', err);
+  // Half of the response is already sent. Express would cut it off too, but
+  // also write the whole error into the log
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
 
   // Errors nobody expected may contain internal details, so visitors only get
   // a general message. Development also gets the stack of the original error.

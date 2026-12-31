@@ -681,7 +681,7 @@ test('a card says when it takes place, also on a small phone', async ({ openAs }
   await page.clock.setFixedTime(new Date('2027-01-12T12:00:00+05:30'));
   await page.goto('/login');
   await answerLists(page, () => ({ campaigns }));
-  await page.route('**/api/campaign/nearby?*', (route) => route.fulfill({
+  await page.route('**/api/campaign/nearby', (route) => route.fulfill({
     headers: {
       'Access-Control-Allow-Origin': new URL(page.url()).origin,
       'Access-Control-Allow-Credentials': 'true',

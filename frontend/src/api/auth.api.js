@@ -53,9 +53,10 @@ export function forgotPassword({ email }) {
     .then((res) => res.data);
 }
 
-export function resetPassword(token, { password, passwordConfirm }) {
+/** `code` is from the link in the email. It must never be part of an address. */
+export function resetPassword(code, { password, passwordConfirm }) {
   return axiosClient
-    .patch(`/users/resetPassword/${token}`, { password, passwordConfirm })
+    .patch('/users/resetPassword', { code, password, passwordConfirm })
     .then((res) => res.data);
 }
 

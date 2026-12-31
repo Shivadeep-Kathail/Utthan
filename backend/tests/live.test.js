@@ -595,10 +595,14 @@ describe('logins', () => {
       }),
     );
     const { message } = await t.emailTo(user.email);
-    const [, token] = message.match(/reset-password\/(\w+)/);
+    const [, code] = message.match(/reset-password#(\w+)/);
     ok(
-      await t.request('PATCH', `/users/resetPassword/${token}`, {
-        body: { password: 'NewPassword1', passwordConfirm: 'NewPassword1' },
+      await t.request('PATCH', '/users/resetPassword', {
+        body: {
+          code,
+          password: 'NewPassword1',
+          passwordConfirm: 'NewPassword1',
+        },
       }),
     );
     await isCutOff(client);

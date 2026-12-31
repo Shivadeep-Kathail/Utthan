@@ -323,10 +323,9 @@ describe('who gets the original place', () => {
     const [lng, lat] = START;
     const answers = [
       await t.request('GET', '/campaign?limit=50'),
-      await t.request(
-        'GET',
-        `/campaign/nearby?lng=${lng}&lat=${lat}&radius=25`,
-      ),
+      await t.request('POST', '/campaign/nearby', {
+        body: { lng, lat, radius: 25 },
+      }),
       await t.request('GET', '/campaign/my-campaigns', { as: creator }),
       await t.request('GET', '/admin/campaigns', { as: moderator }),
       await t.request('GET', `/admin/campaigns/${campaign._id}`, {

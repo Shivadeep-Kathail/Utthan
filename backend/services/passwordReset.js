@@ -23,12 +23,21 @@ const makeCode = () => crypto.randomBytes(32).toString('hex');
 const hashCode = (code) =>
   crypto.createHash('sha256').update(code).digest('hex');
 
-const writeEmail = (name, code) => ({
+/**
+ * Without the name of the account, or anything else that somebody typed. People
+ * can sign up with the address of somebody else, and we would then send them
+ * whatever is in the name.
+ *
+ * It stays plain text. Brevo leaves that alone, but may change the links in an
+ * email with HTML.
+ */
+const writeEmail = (code) => ({
   subject: 'Reset your Utthan password',
   message: [
-    `Hello ${name},`,
+    'Hello,',
     'Open this link to choose a new Utthan password. It works once and expires in 10 minutes.',
-    `${FRONTEND_URL}/reset-password/${code}`,
+    // Browsers keep what comes after "#" to themselves, so no log can have it
+    `${FRONTEND_URL}/reset-password#${code}`,
     "If you didn't ask for this, ignore this email. Nothing changes then.",
   ].join('\n\n'),
 });
@@ -74,7 +83,7 @@ const sendLink = safely('A password reset email failed', async (user) => {
   if (!(await saveCode(user._id, code, now))) return;
 
   try {
-    await sendEmail({ email: user.email, ...writeEmail(user.name, code) });
+    await sendEmail({ email: user.email, ...writeEmail(code) });
   } catch (err) {
     // It was refused, so it doesn't count. Without an answer it does, because
     // it may still arrive

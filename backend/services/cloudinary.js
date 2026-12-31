@@ -11,6 +11,7 @@
 const { getCloudinary } = require('../config/settings');
 const AppError = require('../utils/appError');
 const { findPublicId } = require('../utils/images');
+const log = require('../utils/log');
 
 const ADDRESS = 'https://api.cloudinary.com/v1_1';
 const TIMEOUT = 30 * 1000;
@@ -84,7 +85,7 @@ exports.save = async (buffer, name) => {
   try {
     return await upload(buffer, name);
   } catch (err) {
-    console.error(err.message);
+    log.error(err.message);
     if (err.status === 400) {
       throw new AppError(
         "This photo can't be used. It may be damaged, or have more than 25 megapixels. Please choose another one.",

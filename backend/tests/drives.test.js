@@ -486,7 +486,7 @@ describe('ending your own campaign', () => {
 });
 
 describe('finding drives', () => {
-  const PLACE = 'lng=79.0882&lat=21.1458';
+  const PLACE = { lng: 79.0882, lat: 21.1458 };
   const DRIVES = {
     'community-drive': ['all', 'mg', 'mp', 'gp'],
     fundraising: ['all', 'mg', 'mp', 'money'],
@@ -509,21 +509,27 @@ describe('finding drives', () => {
 
   test('a type finds the drives that ask for the same, in every list', async () => {
     const names = await setUp();
-    for (const [path, as] of [
-      ['/campaign?', null],
-      [`/campaign/nearby?${PLACE}&`, null],
-      ['/admin/campaigns?', moderator],
-      ['/admin/campaigns/active?', moderator],
+    const list = (path, as) => (type) =>
+      t.request('GET', type ? `${path}?type=${type}` : path, { as });
+    for (const [path, open] of [
+      ['/campaign', list('/campaign')],
+      [
+        '/campaign/nearby',
+        (type) =>
+          t.request('POST', '/campaign/nearby', { body: { ...PLACE, type } }),
+      ],
+      ['/admin/campaigns', list('/admin/campaigns', moderator)],
+      ['/admin/campaigns/active', list('/admin/campaigns/active', moderator)],
     ]) {
       for (const [type, expected] of Object.entries(DRIVES)) {
-        const res = await t.request('GET', `${path}type=${type}`, { as });
+        const res = await open(type);
         const found = names(res.data.campaigns);
         assert.deepEqual(found, [...expected].sort(), `${path} ${type}`);
         assert.equal(res.json.total, expected.length);
       }
-      const nonsense = await t.request('GET', `${path}type=nonsense`, { as });
+      const nonsense = await open('nonsense');
       assert.equal(nonsense.json.total, 0);
-      const all = await t.request('GET', path.slice(0, -1), { as });
+      const all = await open();
       assert.equal(all.json.total, 7);
     }
   });

@@ -10,6 +10,7 @@ const AppError = require('./utils/appError');
 const globalErrorHandler = require('./controllers/errorController');
 const { getAddress, getHealth } = require('./controllers/healthController');
 const checkInput = require('./middleware/checkInput');
+const requestLog = require('./middleware/requestLog');
 const imageStorage = require('./services/imageStorage');
 const website = require('./services/website');
 const { isProxy } = require('./utils/visitorAddress');
@@ -28,10 +29,14 @@ const adminStatsRouter = require('./routes/adminStatsRoutes');
 const notificationRouter = require('./routes/notificationRoutes');
 const aiRouter = require('./routes/aiRoutes');
 const offerRouter = require('./routes/offerRoutes');
+const placeRouter = require('./routes/placeRoutes');
 
 const app = express();
 
 app.set('trust proxy', isProxy);
+
+// First, so that nothing is left out and every error has the ID of its request
+app.use(requestLog);
 
 // While the server stops, a browser that is still connected gets this one
 // answer and then has to connect again, to the server that takes over
@@ -120,6 +125,7 @@ app.use('/api/stats', statsRouter);
 app.use('/api/notifications', notificationRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/offers', offerRouter);
+app.use('/api/places', placeRouter);
 
 app.all('/*splat', (req, res, next) => {
   next(new AppError(`Cannot find ${req.originalUrl} on this server!`, 404));

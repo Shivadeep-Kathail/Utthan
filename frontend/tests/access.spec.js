@@ -258,7 +258,8 @@ for (const theme of ['light', 'dark']) {
         await expect(page.getByRole('alert').first()).toBeVisible();
       }],
       ['forgot password', '/forgot-password'],
-      ['new password', '/reset-password/abc'],
+      ['new password', '/reset-password#abc'],
+      ['new password without a code', '/reset-password'],
       ['no such page', '/nowhere'],
     ]);
   });

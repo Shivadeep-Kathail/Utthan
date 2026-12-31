@@ -10,8 +10,8 @@ const newPassword = { password: NEW_PASSWORD, passwordConfirm: NEW_PASSWORD };
 const me = (as) => t.request('GET', '/users/me', { as });
 const forgot = (email) =>
   t.request('POST', '/users/forgotPassword', { body: { email } });
-const reset = (token, body = newPassword) =>
-  t.request('PATCH', `/users/resetPassword/${token}`, { body });
+const reset = (code, body = newPassword) =>
+  t.request('PATCH', '/users/resetPassword', { body: { code, ...body } });
 const changePassword = (as, body) =>
   t.request('PATCH', '/users/updatePassword', { as, body });
 
@@ -24,7 +24,7 @@ const askForLink = async (email) => {
   const [link] = message.match(/https?:\S+/);
   return link;
 };
-const tokenIn = (link) => link.split('/').at(-1);
+const tokenIn = (link) => new URL(link).hash.slice(1);
 
 /** As if the reset emails to this account were sent so much earlier. */
 const letPass = async ({ id }, time) => {
@@ -91,7 +91,7 @@ describe('resetting the password', () => {
   test('the emailed link opens the website and works once', async () => {
     const user = await t.signUp('Chitra');
     const link = await askForLink(user.email);
-    assert.match(link, /^http:\/\/frontend\.test\/reset-password\/\w{64}$/);
+    assert.match(link, /^http:\/\/frontend\.test\/reset-password#\w{64}$/);
 
     const res = await reset(tokenIn(link));
     assert.equal(res.status, 200, res.text);
@@ -112,13 +112,31 @@ describe('resetting the password', () => {
     const user = await t.signUp('Esha');
     const token = tokenIn(await askForLink(user.email));
     for (const body of ['{}', '{"passwordConfirm":"NewPassword456"}', '']) {
-      const res = await t.request('PATCH', `/users/resetPassword/${token}`, {
-        ...(body && { body: JSON.parse(body) }),
+      const res = await t.request('PATCH', '/users/resetPassword', {
+        ...(body && { body: { code: token, ...JSON.parse(body) } }),
       });
       assert.equal(res.status, 400, res.text);
       assert.equal(t.readToken(res), undefined);
     }
     assert.equal((await reset(token)).status, 200);
+  });
+
+  test('without the code, or with it in the address, nothing works', async () => {
+    const user = await t.signUp('Falak');
+    const code = tokenIn(await askForLink(user.email));
+    for (const wrong of [undefined, null, '', 'x', 5, { $ne: 1 }, [code]]) {
+      const res = await reset(wrong);
+      assert.equal(res.status, 400, JSON.stringify(wrong));
+      assert.equal(t.readToken(res), undefined);
+    }
+    // Any server on the way could write that one down
+    for (const address of [`/${code}`, `?code=${code}`]) {
+      const path = `/users/resetPassword${address}`;
+      const res = await t.request('PATCH', path, { body: newPassword });
+      assert.ok([400, 401, 404].includes(res.status), res.text);
+      assert.equal(t.readToken(res), undefined);
+    }
+    assert.equal((await reset(code)).status, 200);
   });
 
   test('an expired link is refused', async () => {
@@ -191,8 +209,9 @@ describe('resetting the password', () => {
 describe('how many reset emails one account gets', () => {
   /** What the website gets, apart from when it was sent. */
   const answerOf = ({ status, text, headers }) => {
-    const { date, ...rest } = Object.fromEntries(headers);
+    const { date, 'x-request-id': id, ...rest } = Object.fromEntries(headers);
     assert.ok(date);
+    assert.match(id, /^[0-9a-f]{12}$/); // different for each, and random
     // Counts down for each visitor, and has nothing to do with the account
     const isLimit = ([name]) => name.includes('ratelimit');
     const others = Object.entries(rest).filter((one) => !isLimit(one));

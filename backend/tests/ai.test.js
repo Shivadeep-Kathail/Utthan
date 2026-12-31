@@ -221,7 +221,9 @@ describe('when Google cannot be asked', () => {
     assert.equal(res.status, 503, res.text);
     assert.match(res.json.message, UNAVAILABLE);
     assert.equal(logged.length, 1);
-    assert.match(logged[0], reason);
+    const [line, id] = logged[0].split(/ \(request ([0-9a-f]{12})\)$/);
+    assert.equal(id, res.headers.get('x-request-id'));
+    assert.match(line, reason);
     // Neither the visitor nor the log gets to see any of this
     for (const text of [res.text, logged[0]]) {
       assert.doesNotMatch(text, /test-gemini-key|secret|river bank|plastic/i);

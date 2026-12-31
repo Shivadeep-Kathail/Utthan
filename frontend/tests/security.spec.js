@@ -22,6 +22,7 @@ const REFUSED = [
   ['style', 'https://evil.example/style.css'],
   ['frame', 'https://frame.evil.example'], // the browser only names the website of a frame
   ['request', 'https://evil.example/request'],
+  ['request', 'https://nominatim.openstreetmap.org/search'], // only our server asks it
   ['image', 'https://evil.example/image.png'],
   ['image', 'https://res.cloudinary.com/another-cloud/image/upload/v1/utthan-test/a.png'],
 ];

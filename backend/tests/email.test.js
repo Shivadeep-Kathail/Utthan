@@ -6,6 +6,7 @@ const { once } = require('node:events');
 const net = require('node:net');
 const path = require('node:path');
 const t = require('./helpers');
+const passwordReset = require('../services/passwordReset');
 const { sendEmail } = require('../utils/email');
 const sendTestEmail = require('../scripts/sendTestEmail');
 
@@ -15,7 +16,7 @@ const { BREVO_API_KEY: KEY, EMAIL_FROM: FROM } = brevo.SETTINGS;
 const EMAIL = {
   email: 'asha@example.com',
   subject: 'A subject',
-  message: 'Hello,\n\nhttp://frontend.test/reset-password/secret-code',
+  message: 'Hello,\n\nhttp://frontend.test/reset-password#secret-code',
 };
 // Must never be in a log line or in an error
 const PRIVATE = [
@@ -228,13 +229,15 @@ describe('a mail server', () => {
     const text = received.join('\n');
     const login = Buffer.from('\0mail-user\0mail-password').toString('base64');
     assert.ok(text.includes(`AUTH PLAIN ${login}`), text);
+    assert.doesNotMatch(text, /text\/html|multipart/);
     for (const line of [
+      'Content-Type: text/plain; charset=utf-8',
       `MAIL FROM:<${FROM}>`,
       `RCPT TO:<${EMAIL.email}>`,
       `From: Utthan <${FROM}>`,
       `Reply-To: Utthan <${FROM}>`,
       `Subject: ${EMAIL.subject}`,
-      'http://frontend.test/reset-password/secret-code',
+      'http://frontend.test/reset-password#secret-code',
     ]) {
       assert.ok(received.includes(line), `${line} in ${text}`);
     }
@@ -284,12 +287,56 @@ describe('a forgotten password', () => {
     assert.deepEqual(to, [{ email: user.email }]);
     assert.equal(subject, 'Reset your Utthan password');
     const [, code] = textContent.match(
-      /http:\/\/frontend\.test\/reset-password\/(\w{64})\n/,
+      /http:\/\/frontend\.test\/reset-password#(\w{64})\n/,
     );
-    const res = await t.request('PATCH', `/users/resetPassword/${code}`, {
-      body: { password: 'NewPassword456', passwordConfirm: 'NewPassword456' },
+    const res = await t.request('PATCH', '/users/resetPassword', {
+      body: {
+        code,
+        password: 'NewPassword456',
+        passwordConfirm: 'NewPassword456',
+      },
     });
     assert.equal(res.status, 200, res.text);
+  });
+
+  // Anybody can sign up with the address of somebody else, and choose the name
+  test('has nothing in it that a person typed', async () => {
+    const email = 'evil.example-visit@example.com';
+    const user = await t.signUp('Mallory', {
+      name: 'Asha, your prize: https://evil.example',
+      email,
+    });
+    await passwordReset.sendLink(await t.User.findById(user.id));
+    const [{ subject, textContent }] = brevo.sent;
+    assert.equal(subject, 'Reset your Utthan password');
+    const [code] = textContent.match(/\b[0-9a-f]{64}\b/);
+    assert.equal(
+      textContent,
+      [
+        'Hello,',
+        'Open this link to choose a new Utthan password. It works once and expires in 10 minutes.',
+        `http://frontend.test/reset-password#${code}`,
+        "If you didn't ask for this, ignore this email. Nothing changes then.",
+      ].join('\n\n'),
+    );
+  });
+
+  // Brevo leaves the link in plain text alone. In HTML, it could lead people
+  // through its own server first, to count who opens it
+  test('is plain text, and has no HTML', async () => {
+    const user = await t.signUp('Plain');
+    const send = async () =>
+      passwordReset.sendLink(await t.User.findById(user.id));
+    await send();
+    assert.deepEqual(Object.keys(brevo.sent[0]).sort(), [
+      'replyTo',
+      'sender',
+      'subject',
+      'textContent',
+      'to',
+    ]);
+    assert.deepEqual(brevo.sent[0].to, [{ email: user.email }]);
+    assert.doesNotMatch(brevo.sent[0].textContent, /[<>]/);
   });
 
   test('that fails is clearly in the log, and nowhere else', async (context) => {
@@ -309,7 +356,10 @@ describe('a forgotten password', () => {
 
       const text = await logged;
       const [line] = text.split('\n');
-      assert.match(line, /^A password reset email failed: Error: Brevo/);
+      assert.match(
+        line,
+        /^A password reset email failed \(request [0-9a-f]{12}\): Error: Brevo/,
+      );
       assert.match(line, says);
       for (const one of [user.email, user.name, ...PRIVATE]) {
         assert.ok(!text.includes(one), `${one}: ${text}`);
@@ -339,7 +389,7 @@ describe('sendTestEmail.js', () => {
     const [{ to, subject, textContent }] = brevo.sent;
     assert.deepEqual(to, [{ email: EMAIL.email }]);
     assert.equal(subject, 'Reset your Utthan password');
-    assert.match(textContent, /frontend\.test\/reset-password\/\w{64}\n/);
+    assert.match(textContent, /frontend\.test\/reset-password#\w{64}\n/);
   });
 
   const ADVICE = {

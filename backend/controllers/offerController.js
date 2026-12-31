@@ -4,6 +4,7 @@ const nearby = require('../services/nearbyCampaigns');
 const offers = require('../services/offers');
 const AppError = require('../utils/appError');
 const event = require('../utils/eventTime');
+const log = require('../utils/log');
 const { NAME } = require('../utils/maxLength');
 const { asksFor, whereAsksFor } = require('../utils/needs');
 const { UNITS } = require('../utils/units');
@@ -82,7 +83,7 @@ exports.readOffer = async (req, res) => {
     try {
       return await offers.read(text, names);
     } catch (err) {
-      console.error('Offers:', err.message);
+      log.error(`Offers: ${err.message}`);
       throw unavailable();
     }
   });

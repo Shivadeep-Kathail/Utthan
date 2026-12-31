@@ -26,9 +26,9 @@ const setPassword = async (email, password = NEW_PASSWORD) => {
   t.emails.length = 0;
   await t.request('POST', '/users/forgotPassword', { body: { email } });
   const { message } = await t.emailTo(email);
-  const [, token] = message.match(/reset-password\/(\w+)/);
-  const res = await t.request('PATCH', `/users/resetPassword/${token}`, {
-    body: { password, passwordConfirm: password },
+  const [, code] = message.match(/reset-password#(\w+)/);
+  const res = await t.request('PATCH', '/users/resetPassword', {
+    body: { code, password, passwordConfirm: password },
   });
   assert.equal(res.status, 200, res.text);
   return res;

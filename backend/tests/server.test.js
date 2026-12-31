@@ -316,6 +316,33 @@ describe('running', () => {
     // How it finds the address of a visitor isn't for everybody
     const res = await fetch(`${server.address}/api/health/address`);
     assert.equal(res.status, 404);
+
+    // Without a setting, a visitor has 30 address searches. This one has no text
+    const search = await fetch(`${server.address}/api/places/search`, {
+      method: 'POST',
+    });
+    assert.equal(search.status, 400);
+    assert.equal(search.headers.get('x-ratelimit-limit'), '30');
+
+    // The log has a line of JSON for each, without who and what it was
+    await server.says('/places/search"');
+    const lines = server.output.split('\n').filter((line) => line[0] === '{');
+    assert.deepEqual(
+      lines.map((line) => {
+        const { level, method, route, status } = JSON.parse(line);
+        return [level, method, route, status].join(' ');
+      }),
+      [
+        'info GET page 200',
+        'info POST /api/users/signup 201',
+        'info POST /api/users/logout 200',
+        'info DELETE /api/users/deleteMe 204',
+        'info POST /api/places/search 400',
+      ],
+    );
+    const id = page.headers.get('x-request-id');
+    assert.equal(JSON.parse(lines[0]).request, id);
+    assert.doesNotMatch(server.output, /books|asha|jwt|127\.0\.0\.1/i);
     server.stop();
     assert.equal(await server.end(), 0);
   });

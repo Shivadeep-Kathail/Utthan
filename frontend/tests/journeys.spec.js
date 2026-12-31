@@ -60,9 +60,17 @@ test('create a campaign and approve it', async ({ openAs }) => {
   await expect(visitor.getByRole('img', { name: /photo 2/ })).toBeVisible();
 });
 
-test('place a campaign on the map when the address search is down', async ({ openAs }) => {
+const NOT_AVAILABLE = 'The address search is not available right now.';
+const refuse = (status) => (route) =>
+  route.fulfill({ status, json: { status: 'error', message: 'Not today' } });
+for (const [why, answer, message] of [
+  ['is down', (route) => route.abort(), NOT_AVAILABLE],
+  ['is refused', refuse(503), NOT_AVAILABLE],
+  ['never answers', () => {}, NOT_AVAILABLE],
+  ['was used too often', refuse(429), 'You have searched many times in a row.'],
+]) test(`place a campaign on the map when the address search ${why}`, async ({ openAs }) => {
   const page = await openAs('creator');
-  await page.route(/nominatim/, (route) => route.abort());
+  await page.route('**/api/places/search', answer);
   let sent;
   // Not saved, so other tests don't find it waiting for review
   await page.route(`${API}/campaign`, (route) => {
@@ -80,7 +88,8 @@ test('place a campaign on the map when the address search is down', async ({ ope
   const address = page.getByLabel('Address');
   await address.fill('Near the old temple, Wardha');
   await address.press('Enter');
-  await expect(page.getByText('You can click the map instead.')).toBeVisible();
+  // The website itself gives up after 8 seconds
+  await expect(page.getByText(`${message} You can click the map instead.`)).toBeVisible({ timeout: 12_000 });
   await page.locator('.location-picker-map').click();
   await goNext(page, 'Check and send');
   await page.getByRole('button', { name: 'Send for review' }).click();

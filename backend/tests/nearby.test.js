@@ -23,10 +23,11 @@ const at = (place) => ({
 const make = (title, place, fields = {}) =>
   t.makeCampaign(creator, { title, location: at(place), ...fields });
 
+const searchAt = (body, as) =>
+  t.request('POST', '/campaign/nearby', { as, body });
 const search = (place, params = {}, as) => {
   const [lng, lat] = PLACES[place];
-  const query = new URLSearchParams({ lng, lat, ...params });
-  return t.request('GET', `/campaign/nearby?${query}`, { as });
+  return searchAt({ lng, lat, ...params }, as);
 };
 const find = async (...args) => {
   const res = await search(...args);
@@ -98,7 +99,7 @@ describe('distance', () => {
 
   test('works across the 180th meridian', async () => {
     const campaign = await make('An island far away', [179.99, 0]);
-    const res = await t.request('GET', '/campaign/nearby?lng=-179.99&lat=0');
+    const res = await searchAt({ lng: -179.99, lat: 0 });
     const [found] = res.data.campaigns;
     assert.equal(found.title, 'An island far away');
     isClose(found.distance, 2.23);
@@ -194,7 +195,7 @@ describe('results', () => {
         status: 'active',
       })),
     );
-    const res = await t.request('GET', '/campaign/nearby?lng=10&lat=50');
+    const res = await searchAt({ lng: 10, lat: 50 });
     assert.deepEqual([res.json.results, res.json.total], [100, 104]);
     const slugs = res.data.campaigns.map(({ slug }) => slug);
     assert.deepEqual(
@@ -208,7 +209,7 @@ describe('results', () => {
     const first = await make('The older of two', [20, 20]);
     const second = await make('The newer of two', [20, 20]);
     for (let i = 0; i < 5; i++) {
-      const res = await t.request('GET', '/campaign/nearby?lng=20&lat=20');
+      const res = await searchAt({ lng: 20, lat: 20 });
       assert.deepEqual(
         res.data.campaigns.map(({ title }) => title),
         ['The newer of two', 'The older of two'],
@@ -219,50 +220,54 @@ describe('results', () => {
 });
 
 describe('input', () => {
-  const statusOf = async (query) =>
-    (await t.request('GET', `/campaign/nearby?${query}`)).status;
-
-  for (const query of [
-    '',
-    'lng=79',
-    'lat=21',
-    'lng=&lat=',
-    'lng=%20&lat=21',
-    'lng=79&lat=abc',
-    'lng=79,1&lat=21',
-    'lng=181&lat=21',
-    'lng=-180.01&lat=21',
-    'lng=79&lat=90.01',
-    'lng=79&lat=-91',
-    'lng=NaN&lat=21',
-    'lng=Infinity&lat=21',
-    'lng=79&lng=80&lat=21',
-    'lng[a]=79&lat=21',
+  for (const body of [
+    undefined,
+    {},
+    { lng: 79 },
+    { lat: 21 },
+    { lng: '', lat: '' },
+    { lng: ' ', lat: 21 },
+    { lng: 79, lat: 'abc' },
+    { lng: '79,1', lat: 21 },
+    { lng: 181, lat: 21 },
+    { lng: -180.01, lat: 21 },
+    { lng: 79, lat: 90.01 },
+    { lng: 79, lat: -91 },
+    { lng: 'NaN', lat: 21 },
+    { lng: 'Infinity', lat: 21 },
+    { lng: [79, 80], lat: 21 },
+    { lng: { a: 79 }, lat: 21 },
+    { lng: null, lat: 21 },
+    { lng: true, lat: 21 },
   ]) {
-    test(`location ?${query} is refused`, async () => {
-      assert.equal(await statusOf(query), 400);
+    test(`location ${JSON.stringify(body)} is refused`, async () => {
+      assert.equal((await searchAt(body)).status, 400);
     });
   }
 
-  for (const radius of ['0', '0.9', '200.1', '-5', 'abc', '1e9', '%20']) {
-    test(`radius ${radius} is refused`, async () => {
-      const res = await t.request(
-        'GET',
-        `/campaign/nearby?lng=79&lat=21&radius=${radius}`,
-      );
+  for (const radius of [0, '0', 0.9, 200.1, -5, 'abc', '1e9', ' ', null]) {
+    test(`radius ${JSON.stringify(radius)} is refused`, async () => {
+      const res = await searchAt({ lng: 79, lat: 21, radius });
       assert.equal(res.status, 400);
       assert.match(res.json.message, /between 1 and 200 km/);
     });
   }
 
   test('the edges of what is allowed work', async () => {
-    for (const query of [
-      'lng=180&lat=90&radius=200',
-      'lng=-180&lat=-90&radius=1',
-      'lng=0&lat=0&radius=12.5',
+    for (const body of [
+      { lng: 180, lat: 90, radius: 200 },
+      { lng: -180, lat: -90, radius: 1 },
+      { lng: 0, lat: 0, radius: 12.5 },
+      { lng: '0', lat: '0', radius: '12.5' },
     ]) {
-      assert.equal(await statusOf(query), 200, query);
+      assert.equal((await searchAt(body)).status, 200, JSON.stringify(body));
     }
+  });
+
+  // Then the place would be in the address
+  test('it is never a GET', async () => {
+    const res = await t.request('GET', '/campaign/nearby?lng=79&lat=21');
+    assert.equal(res.status, 404);
   });
 });
 
@@ -271,7 +276,7 @@ test('a location is never logged or kept by the browser', async (context) => {
     context.mock.method(console, name, () => {}),
   );
   const res = await search('Nagpur');
-  await t.request('GET', '/campaign/nearby?lng=79.0882&lat=999');
+  await searchAt({ lng: 79.0882, lat: 999 });
   assert.equal(res.headers.get('cache-control'), 'no-store');
   assert.deepEqual(
     logs.flatMap(({ mock }) => mock.calls),

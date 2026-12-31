@@ -66,6 +66,11 @@ describe('settings for production', () => {
       'Utthan <hello@utthan.example>',
       'hello@utthan.example, other@utthan.example',
     ],
+    ADDRESS_SEARCH_CONTACT: ['utthan.example', 'Utthan <a@utthan.example>'],
+    ADDRESS_SEARCH_URL: [
+      'search.example?key=secret',
+      'http://search.example/v1?key=secret',
+    ],
     CLOUDINARY_CLOUD_NAME: [
       'cloudinary://123:secret@cloud',
       'cloud.example',
@@ -95,10 +100,25 @@ describe('settings for production', () => {
       { TRUST_PROXY: '0' },
       { JWT_SECRET_KEY: 'a'.repeat(32) },
       { JWT_EXPIRY: '12h' },
+      { ADDRESS_SEARCH_URL: 'https://search.example/v1?key=secret' },
+      { ADDRESS_SEARCH_URL: 'http://localhost:8080/search' },
+      { ADDRESS_SEARCH_URL: ' ' },
     ]) {
       assert.deepEqual(problemsWith(changes), [], JSON.stringify(changes));
     }
   });
+});
+
+test('the address search needs nothing on your own computer', () => {
+  assert.deepEqual(findProblems({}), []);
+  const none = { ADDRESS_SEARCH_CONTACT: '', ADDRESS_SEARCH_URL: '' };
+  assert.deepEqual(findProblems(none), []);
+  // What is there has to be right
+  for (const name of Object.keys(none)) {
+    const [problem, ...others] = findProblems({ [name]: 'wrong' });
+    assert.match(problem, new RegExp(`^${name} must be`));
+    assert.deepEqual(others, []);
+  }
 });
 
 describe('where photos go', () => {

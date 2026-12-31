@@ -28,7 +28,7 @@ describe('pages', () => {
       '/',
       '/campaigns',
       '/campaigns/books-for-the-village',
-      '/reset-password/0123456789abcdef',
+      '/reset-password',
       '/nobody/knows/this',
       '/%E0%A4%A', // can't be read. The website says that it isn't there
       // Names that only start like an address of the API
@@ -45,6 +45,22 @@ describe('pages', () => {
       // Asked for again each time, because it leads to the newest files
       assert.equal(res.headers.get('cache-control'), 'no-cache', address);
     }
+  });
+
+  // Links from before the code came after "#" can still be opened
+  test('the log never has the address of a page', async () => {
+    const from = t.logLines.length;
+    await t.open('/reset-password/0123456789abcdef?email=a@b.example');
+    await t.open('/assets/none.js');
+    const res = await t.open('/campaigns');
+    const id = res.headers.get('x-request-id');
+    while (!t.logLines.some((line) => line.includes(id))) {
+      await new Promise(setImmediate);
+    }
+    assert.deepEqual(
+      t.logLines.slice(from).map((line) => line.slice(24, -', 0 ms'.length)),
+      ['GET page 200', 'GET page 200'],
+    );
   });
 
   test('a page that is still the same is not sent again', async () => {
@@ -176,7 +192,6 @@ describe('what the browser may do', () => {
             'https://checkout.razorpay.com',
             'https://lumberjack.razorpay.com',
             'https://accounts.google.com/gsi/',
-            'https://nominatim.openstreetmap.org',
           ],
           'frame-src': [
             'https://api.razorpay.com',

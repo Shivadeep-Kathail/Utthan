@@ -6,6 +6,7 @@ const AppError = require('../utils/appError');
 const { asksFor } = require('../utils/needs');
 const payments = require('../services/payments');
 const formatRupees = require('../utils/formatRupees');
+const log = require('../utils/log');
 
 const isText = (value) => typeof value === 'string' && value.length > 0;
 
@@ -16,7 +17,9 @@ const createRazorpayOrder = async (order) => {
   } catch (err) {
     // Razorpay's own status must not reach the website. A 401 about our key,
     // for example, would look like the donor's session had ended.
-    console.error('Razorpay order failed:', err.error ?? err);
+    const { code, description = err.message } = err.error ?? {};
+    const answer = [err.statusCode ?? 'no answer', code].join(' ');
+    log.error(`Razorpay order failed (${answer.trim()}): ${description}`);
     if (err.statusCode === 400 && /amount/i.test(err.error?.description)) {
       throw new AppError(
         'Razorpay cannot take this amount in one payment. Please try a smaller amount.',
@@ -205,8 +208,9 @@ exports.webhook = async (req, res, next) => {
   } else if (isPaidInFull(donation, payment)) {
     await payments.capture(payment.order_id, payment.id);
   } else {
-    console.error(
-      `Payment ${payment.id} does not match donation ${donation.id}: ` +
+    // Razorpay's website finds it, and the donation, with this ID
+    log.error(
+      `Payment ${payment.id} does not match its donation: ` +
         `${payment.amount} ${payment.currency}. It was not counted.`,
     );
     return ignore('The amount does not match the donation.');

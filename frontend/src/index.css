@@ -1072,7 +1072,6 @@ span.nearby-marker,
     border-radius: var(--radius-lg);
     box-shadow: 0 8px 24px color-mix(in oklch, var(--foreground) 10%, transparent);
     overflow: hidden;
-    list-style: none;
     padding: 0.25rem;
 }
 

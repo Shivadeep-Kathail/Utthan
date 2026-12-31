@@ -132,10 +132,9 @@ describe('a new campaign', () => {
       });
       const page = await t.request('GET', `/campaign/${campaign.slug}`);
       const list = await t.request('GET', '/campaign');
-      const near = await t.request(
-        'GET',
-        '/campaign/nearby?lng=79.0882&lat=21.1458',
-      );
+      const near = await t.request('POST', '/campaign/nearby', {
+        body: { lng: 79.0882, lat: 21.1458 },
+      });
       const offers = await t.request('POST', '/offers/matches', {
         body: { lng: 79.0882, lat: 21.1458, time: true },
       });

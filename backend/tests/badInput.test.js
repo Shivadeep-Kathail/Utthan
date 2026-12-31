@@ -41,7 +41,19 @@ describe('bad input never causes a server error', () => {
     ['POST', '/users/signup', 'name email password passwordConfirm'],
     ['POST', '/users/login', 'email password'],
     ['POST', '/users/forgotPassword', 'email'],
-    ['PATCH', '/users/resetPassword/abc', 'password passwordConfirm'],
+    [
+      'PATCH',
+      '/users/resetPassword',
+      'code password passwordConfirm',
+      { code: 'abc', password: 'Password123', passwordConfirm: 'Password123' },
+    ],
+    [
+      'POST',
+      '/campaign/nearby',
+      'lng lat radius type category tags status fields',
+      { lng: 79, lat: 21 },
+    ],
+    ['POST', '/places/search', 'text'],
     ['PATCH', '/users/updateMe', 'name image phone'],
     [
       'PATCH',
@@ -189,7 +201,6 @@ describe('bad input never causes a server error', () => {
     ];
     const lists = [
       '/campaign',
-      '/campaign/nearby',
       '/admin/campaigns',
       '/admin/campaigns/pending',
       '/admin/users',
@@ -200,10 +211,6 @@ describe('bad input never causes a server error', () => {
     const paths = [
       ...lists.flatMap((list) =>
         queries.flatMap((key) => values.map((v) => `${list}?${key}=${v}`)),
-      ),
-      // With a valid location, so that the search itself runs
-      ...['type', 'category', 'radius', 'status'].flatMap((key) =>
-        values.map((v) => `/campaign/nearby?lng=79&lat=21&${key}=${v}`),
       ),
       ...[
         '/campaign/:v',

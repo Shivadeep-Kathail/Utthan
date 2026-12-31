@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const addressSearch = require('./fakeAddressSearch');
 const brevo = require('./fakeBrevo');
 const cloudinary = require('./fakeCloudinary');
 const fakeGoogle = require('./fakeGoogle');
@@ -52,6 +53,9 @@ Object.assign(process.env, {
   EMAIL_PORT: '',
   EMAIL_USERNAME: '',
   EMAIL_PASSWORD: '',
+  // Empty for the same reason. addressSearch.test.js sets its own
+  ADDRESS_SEARCH_CONTACT: '',
+  ADDRESS_SEARCH_URL: '',
   // Also for the scripts that a test starts
   NODE_OPTIONS: `--require ${JSON.stringify(require.resolve('./offline'))}`,
   // Without it, there are no pages, like on your own computer
@@ -68,6 +72,7 @@ Object.assign(process.env, {
   // rateLimit.test.js sets its own, lower limits
   AI_RATE_LIMIT_MAX: process.env.AI_RATE_LIMIT_MAX || '100000',
   CONTACT_RATE_LIMIT_MAX: process.env.CONTACT_RATE_LIMIT_MAX || '100000',
+  ADDRESS_RATE_LIMIT_MAX: process.env.ADDRESS_RATE_LIMIT_MAX || '100000',
 });
 
 const bcrypt = require('bcryptjs');
@@ -115,6 +120,7 @@ globalThis.fetch = async (address, options) => {
   const { host } = new URL(address);
   if (host === cloudinary.HOST) return cloudinary.fetch(address, options);
   if (host === brevo.HOST) return brevo.fetch(address, options);
+  if (host === addressSearch.HOST) return addressSearch.fetch(address, options);
   if (!host.endsWith('.googleapis.com')) return realFetch(address, options);
   const question = { address, ...options, body: JSON.parse(options.body) };
   gemini.questions.push(question);
@@ -132,6 +138,11 @@ if (!OAuth2Client.prototype.getFederatedSignonCertsAsync) {
   throw new Error('google-auth-library gets its keys in another way now.');
 }
 OAuth2Client.prototype.getFederatedSignonCertsAsync = () => google.sendKeys();
+
+// One line for each request would hide the results of the tests
+const log = require('../utils/log');
+const logLines = [];
+log.print = (line) => logLines.push(line);
 
 const app = require('../app');
 const live = require('../services/live');
@@ -442,6 +453,8 @@ module.exports = {
   /** The server's side of the live connections. */
   getIo: () => io,
   open,
+  /** What was written about each request, see utils/log.js. */
+  logLines,
   emails,
   emailTo,
   mail,
@@ -455,6 +468,7 @@ module.exports = {
   sendWebhook,
   paymentEvent,
   razorpay,
+  addressSearch,
   brevo,
   cloudinary,
   gemini,

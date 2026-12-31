@@ -39,7 +39,7 @@ Every architectural decision in this project is deliberate and documented below,
 **Working today**
 
 - **What can you give?** Somebody writes "mere paas 10 kambal aur 5 school bags hain", in Hindi, English or a mix, and sees the nearest campaigns that need these things. One click opens the pledge form with the items filled in. Money and time work too: they show fundraisers and events nearby. Google Gemini reads the sentence, and everything else is our own code: what was understood can be corrected, amounts never go above what is still needed, and 5 kg are never mistaken for 5 packets. Anyone can try it, and only pledging needs a login. Without the AI, people choose from the list of things campaigns need
-- **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use token, at most one email a minute and five a day for each account), profile update, password change and account deletion. Changing the password logs out every other device, and a session that ends sends you to login and back to the same page. When the server can't say who is logged in, pages offer to try again instead of asking for a login. "Forgot password" answers the same, and just as fast, with and without an account
+- **Accounts:** signup, login, logout, forgot and reset password (emailed, 10-minute single-use link whose code never reaches a server's log, at most one email a minute and five a day for each account), profile update, password change and account deletion. Changing the password logs out every other device, and a session that ends sends you to login and back to the same page. When the server can't say who is logged in, pages offer to try again instead of asking for a login. "Forgot password" answers the same, and just as fast, with and without an account
 - **Login with Google:** a button on the login and signup pages. Somebody new gets an account without choosing a password, and can set one later by email. Whoever already has an account with a password enters it once, and can then log in either way. Without a client ID the button is hidden, and when it is blocked the forms work as before
 - **Roles:** `user`, `moderator` and `admin`, enforced with composable middleware
 - **Community drives:** one campaign that asks for two or three of these: money, goods and volunteers. Each has its own progress bar and button, and stops by itself when it is full, while the others go on
@@ -59,18 +59,18 @@ Every architectural decision in this project is deliberate and documented below,
 - **Contact the organiser:** a campaign can have a phone number, an email, both or neither. The page only says whether there is something. What it is, is loaded when somebody who is logged in presses the button, with links to call or write and buttons to copy. The phone number and email of an account are never used by themselves: only when the creator presses "Use my profile details", they are copied into the form, where they can still be changed. The creator can change or remove both at any time, without a new review
 - **Acknowledgements and event passes to print:** donors can print an acknowledgement for a donation that was paid or for goods that were collected, and people who joined a campaign can print a pass for its event, or save each as a PDF. Each is a white A4 sheet, also in dark mode, and only for the person it belongs to. An acknowledgement says that it is not a tax receipt, and when a donation was only a test payment. The one for goods says on which day they were collected; for goods collected before that was saved, only when they were pledged, until `scripts/addCollectedDates.js` was run. A pass can be outdated, so the organiser's list is the proof: both show the same short reference, and whoever leaves and joins again gets another one
 - **Image uploads:** a cover image and up to eight gallery photos, JPEG, PNG, WebP or GIF up to 5 MB each. The server checks the file's real content, not its name. Photos are kept in a folder, or in [Cloudinary](#photos-in-cloudinary), which makes them smaller, removes the place where they were taken, and sends each browser a size that fits
-- **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list next to a map; on a phone you switch between them. The location is only asked for after a click, and it is never stored
+- **Campaigns near me:** active campaigns around your location or an address, nearest first, as a list next to a map; on a phone you switch between them. The location is only asked for after a click, and it is never stored, logged or part of an address
 - **Notifications:** creators hear about decisions on their campaigns (with the reason), donations, pledges and changes to them, new participants and reached goals; donors hear when a payment is confirmed, or a pledge collected or released; participants hear when a campaign they joined is closed, or gets a new date or place. A bell shows how many are unread, and the dashboard lists them. One about a pledge opens the campaign page at that pledge. People can delete one or clear all; the rest are deleted after 90 days
 - **Progress as stitches:** each need of a campaign is a line of up to 40 stitches, and each stitch is a round amount. They show what was given, what is promised but not collected yet, what is still needed, and which part is yours
 - **Live updates:** the progress on an open campaign page and the notification bell change by themselves, over a WebSocket. A short note says what just came in, but not from whom. After an interruption the page gets the current values again, and without a connection everything still works with a reload
-- **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search. When the search is down, people can type the address and click the map
+- **Create and edit campaigns:** one type-specific form (react-hook-form + zod) used in both create and edit modes, with image upload and a Leaflet map picker with address search. When the search is slow or down, the form says so within a few seconds, and people can type the address and click the map
 - **Donation checkout:** Razorpay Checkout opens from the campaign page with preset or custom amounts up to what is still needed. It is loaded only when someone chooses an amount, and a payment that was made but not yet confirmed is never shown as failed
 - **Join and pledge from the campaign page:** one-click join and leave for participation campaigns, and quantities next to each item for goods pledges, with a collection address and preferred date. Your own donations and pledges are listed on the same page, and pledges can be cancelled there
 - **Dashboard:** *Overview* (only what needs you now: pledges to collect, campaigns that were rejected or are under review, missing payout details, what you promised, unread notifications), *My campaigns* (status, progress, manage, edit, delete), *My donations* (what you gave, with receipts to print; payments that weren't completed and pledges that weren't collected only on request; pledges that wait to be collected with how far they are and a button to cancel), *Participation* (campaigns you joined, with the event pass and leave) and *Notifications*
 - **Creator tools:** the manage panel shows a campaign's donations, participants or goods pledges depending on its type, and a tab for each in a community drive. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected or release them in either place. The dashboard says how many are waiting
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
-- **Security layers:** a list of everything the browser may load, Helmet, credentialed CORS, rate limiting (stricter on login, also with Google, signup and password reset, and on opening contact details), request size limits, a limit on live connections per address, centralized error handling, maximum lengths, and an input check that refuses database operators, repeated parameters and endlessly nested lists. Text is stored exactly as typed, and React escapes it when it is shown
+- **Security layers:** a list of everything the browser may load, Helmet, credentialed CORS, rate limiting (stricter on login, also with Google, signup and password reset, on opening contact details and on searching for addresses), request size limits, a limit on live connections per address, centralized error handling, a log without personal data, maximum lengths, and an input check that refuses database operators, repeated parameters and endlessly nested lists. Text is stored exactly as typed, and React escapes it when it is shown
 - **UI:** responsive, light and dark themes, keyboard use and readable contrast (WCAG AA), and an error screen instead of a blank page. Each page's code is downloaded only when it is opened
 
 **In progress and planned**
@@ -166,12 +166,15 @@ sequenceDiagram
 - **Allowlisted queries.** Each list endpoint names the fields that can be filtered, sorted and returned. Anything else in the query string is ignored, so private fields such as payout and contact details can't be requested.
 - **Soft deletes.** Campaigns and users are marked rather than removed, and admins can restore them. Permanent deletion is refused for campaigns that received money and for users with any campaigns, donations, pledges or participations.
 - **One address in production.** The backend also delivers the built website ([services/website.js](backend/services/website.js)), so pages, API and live connection share an address, and the cookie never travels between websites. Every address of a page gets the same file, while unknown ones under `/api` and `/uploads` stay a `404`.
-- **The browser only loads what is listed.** [config/securityHeaders.js](backend/config/securityHeaders.js) names our own address, Razorpay, Google's login, OpenStreetMap and our own space in Cloudinary. Scripts written into a page never run. The browser tests use the same rules, so a page that needs anything else fails there.
+- **The browser only loads what is listed.** [config/securityHeaders.js](backend/config/securityHeaders.js) names our own address, Razorpay, Google's login, the map images of OpenStreetMap and our own space in Cloudinary. Scripts written into a page never run. The browser tests use the same rules, so a page that needs anything else fails there.
 - **Limits count the right person.** Behind a proxy, all visitors come from one address, and the header with the real one can be made up. [utils/visitorAddress.js](backend/utils/visitorAddress.js) counts the proxies from our side, so what a visitor adds never matters. The rate limits and the limit on live connections share it.
 - **Only our own images.** An image on another website could be replaced after the review, and its owner would see who opens the page. Campaigns from before this rule keep theirs and can still be edited.
 - **Images behind a small interface.** The app only knows [services/imageStorage.js](backend/services/imageStorage.js), which saves, serves, lists and deletes images. It uses a folder, or [services/cloudinary.js](backend/services/cloudinary.js) when that is set up. An image keeps the address it got when it was saved, so `/uploads/...` still works after a change to Cloudinary. A campaign only accepts addresses from our own folder there, exactly as an upload returned them.
 - **Deleting photos needs proof.** Every computer with the keys can reach the photos of the live site, but may have another database, in which nobody uses them. So `cleanImages.js` only deletes in Cloudinary with the folder typed out, and when a campaign in this database uses a photo from it.
-- **Nearby search without keeping locations.** Campaign locations are GeoJSON points with a `2dsphere` index, and MongoDB's `$geoNear` finds and measures the nearest ones ([services/nearbyCampaigns.js](backend/services/nearbyCampaigns.js)). A visitor's place is rounded to about 100 metres, and is never saved, logged or put in the page's address.
+- **Nearby search without keeping locations.** Campaign locations are GeoJSON points with a `2dsphere` index, and MongoDB's `$geoNear` finds and measures the nearest ones ([services/nearbyCampaigns.js](backend/services/nearbyCampaigns.js)). A visitor's place is rounded to about 100 metres, and is never saved or logged. It is sent in the body of a `POST`, because addresses end up in the logs of servers and hosts.
+- **One queue for all address searches.** OpenStreetMap's free search allows one search a second for the whole site, so the browser asks our server, and [services/addressSearch.js](backend/services/addressSearch.js) asks them: one after the other, and never twice for the same text in a day. Nobody waits longer than five seconds. When they refuse us, they aren't asked again for a minute. They get the text of the search and how to reach us, but not who is searching.
+- **A reset link that is only in the open page.** The code comes after a `#`, which browsers never send to a server. The page takes it out of the address as soon as it has read it, so Back and Forward don't lead to it either, and forgets it when it is left or loaded again. A browser's own list of visited pages still has the link, which no website can change. That is why it works only once, for 10 minutes. The email is plain text and has nothing in it that a person typed: anybody can sign up with the address of somebody else and write a message into the name.
+- **The log says what happened, not to whom.** One line for each request ([middleware/requestLog.js](backend/middleware/requestLog.js)) has its pattern, such as `/api/campaign/:slug`, but no address, name or internet address. Errors can repeat what somebody typed, so [utils/log.js](backend/utils/log.js) takes out quoted text, emails, phone numbers, places and long codes. A test sends all of these through the app and searches every line for them.
 - **Notifications never get in the way.** They are written after a payment or decision has been saved, by [services/notifications.js](backend/services/notifications.js), which logs its errors instead of throwing them. Only the request that really made the change sends them, so a payment confirmed by both the browser and Razorpay notifies once. A MongoDB TTL index deletes them after 90 days.
 - **Live messages say what is, not what changed.** [services/live.js](backend/services/live.js) always sends the current totals, never "₹500 more", so a message that gets lost does no harm. They contain public totals only, never names or single donations. The connection is opened with the login cookie, only from the website itself, and it is closed when the login ends. Visitors can only watch campaigns that are public.
 - **AI answers are never trusted.** Campaign texts are written by visitors and can say "ignore your instructions". They are sent to Gemini as data, apart from our own instructions, and only our categories and well-formed tags get through ([services/campaignSuggestions.js](backend/services/campaignSuggestions.js)). Only the title and description are sent, and Google is asked not to store them. The key stays on the server. Each person has a daily limit, counted in the database, and a question that failed doesn't count.
@@ -188,22 +191,23 @@ Utthan/
 │   ├── config/                # check of the settings for production, what the browser may load,
 │   │                          # login cookie, Razorpay client, website address, .env.example
 │   ├── controllers/           # auth, user, campaign, donation, goods donation, participation,
-│   │                          # payment + webhook, notification, upload, AI, offers, admin, health, errors
+│   │                          # payment + webhook, notification, upload, AI, offers, address search,
+│   │                          # admin, health, errors
 │   ├── middleware/            # auth (protect, optionalAuth, requireRole), upload (multer),
-│   │                          # input check
+│   │                          # input check, a log line for each request
 │   ├── models/                # User, Campaign, Donation, GoodsDonation, Participation, Notification,
 │   │                          # AiUse
 │   ├── routes/
 │   ├── scripts/               # approve campaigns, reconcile totals, repair older data, set original
-│   │                          # places, delete unused images, check the AI and emails
+│   │                          # places, delete unused images, check the AI, emails and address search
 │   ├── services/              # campaign lifecycle, user lifecycle, payments, image storage, statistics,
 │   │                          # nearby campaigns, notifications, campaign progress, live updates,
 │   │                          # Gemini, suggestions, offers, daily AI limit, login with Google,
-│   │                          # Cloudinary, Brevo, reset emails, the built website
-│   ├── tests/                 # API tests (npm test), stand-ins for Google, Cloudinary and
-│   │                          # Brevo, server for the browser tests
+│   │                          # Cloudinary, Brevo, reset emails, address search, the built website
+│   ├── tests/                 # API tests (npm test), stand-ins for Google, Cloudinary, Brevo and
+│   │                          # OpenStreetMap, server for the browser tests
 │   ├── uploads/               # locally stored images (git-ignored)
-│   └── utils/                 # ApiFeatures, AppError, email, helpers
+│   └── utils/                 # ApiFeatures, AppError, email, log, helpers
 ├── frontend/
 │   ├── index.html
 │   ├── dev/                   # all shared components on one page: /dev/components.html while
@@ -212,8 +216,8 @@ Utthan/
 │   ├── tests/                 # browser tests (npm test)
 │   └── src/
 │       ├── api/               # Axios client and modules: auth, campaigns, donations,
-│       │                      # goods donations, payments, notifications, stats, AI, offers, admin,
-│       │                      # and the live connection
+│       │                      # goods donations, payments, notifications, stats, AI, offers,
+│       │                      # addresses, admin, and the live connection
 │       ├── components/
 │       │   ├── admin/         # statistics, campaign review, user details, confirmations, actions
 │       │   ├── auth/          # route guards, auth layout, login with Google
@@ -245,8 +249,8 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 
 | Area | Base path | Endpoints |
 | --- | --- | --- |
-| Users | `/users` | `POST /signup` `/login` `/google` `/logout` `/forgotPassword` · `GET /google` (public: the client ID, or `null`) · `PATCH /resetPassword/:token` · `GET /me` · `PATCH /updateMe` `/updatePassword` · `DELETE /deleteMe` |
-| Campaigns | `/campaign` | `GET /` (public) · `GET /nearby` (public) · `GET /tags` (public) · `POST /` · `GET /my-campaigns` · `GET /my-participations` · `GET /:slug` (public when active or closed) · `PATCH /:slug` · `PATCH /:slug/end` (creator) · `DELETE /:slug` |
+| Users | `/users` | `POST /signup` `/login` `/google` `/logout` `/forgotPassword` · `GET /google` (public: the client ID, or `null`) · `PATCH /resetPassword` · `GET /me` · `PATCH /updateMe` `/updatePassword` · `DELETE /deleteMe` |
+| Campaigns | `/campaign` | `GET /` (public) · `POST /nearby` (public) · `GET /tags` (public) · `POST /` · `GET /my-campaigns` · `GET /my-participations` · `GET /:slug` (public when active or closed) · `PATCH /:slug` · `PATCH /:slug/end` (creator) · `DELETE /:slug` |
 | Campaign sub-resources | `/campaign/:slug` | `POST /join` · `DELETE /leave` · `GET /participation` (am I joined?) · `GET /pass` (only who has joined) · `GET /contact` (logged in) · `GET /participants` (creator or admin) · `GET /donations` (creator or admin) · `GET /payout-details` (creator or admin) |
 | Donations | `/donations` | `GET /me` · `GET /:id` · `GET /:id/receipt` (only the donor) · `GET /admin` (admin, moderator) |
 | Payments | `/payments` | `POST /create-order` · `POST /verify-payment` |
@@ -256,6 +260,7 @@ All routes are prefixed with `/api`. Everything except the public routes needs a
 | Uploads | `/upload` | `POST /` (multipart field `image`) |
 | AI | `/ai` | `GET /status` (public: is it available?) · `POST /suggest-tags` (`title`, `description`) |
 | Offers | `/offers` | `POST /read` (public) · `POST /matches` (public) |
+| Places | `/places` | `POST /search` (public) |
 | Health | `/health` | `GET /` (public, no rate limit): is the server running, and is the database `connected`? · `GET /address`: only with `SHOW_VISITOR_ADDRESS`, see [Behind a proxy](#behind-a-proxy) |
 | Statistics | `/stats` | `GET /` (public, at most five minutes old) |
 | Admin: statistics | `/admin/stats` | `GET /` (admin, moderator) |
@@ -274,7 +279,9 @@ Live updates use Socket.IO on the same server, over WebSocket only (`/socket.io`
 
 The campaign lists accept `type`, `category`, `tags` (one tag), `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. `type` finds campaigns by what they need: `goods-donation` also finds the community drives that collect goods, and so on. `community-drive` finds only drives. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
 
-`/campaign/nearby` needs `lng` and `lat`, and accepts `radius` in km (1 to 200, default 25), `type`, `category` and `tags`. It returns at most the 100 nearest active campaigns, each with its `distance` in km, and `total` counts all of them.
+`/users/resetPassword` needs the `code` from the link in the email, `password` and `passwordConfirm`.
+
+`/campaign/nearby` needs `lng` and `lat` in the body, and accepts `radius` in km (1 to 200, default 25), `type`, `category` and `tags`. It returns at most the 100 nearest active campaigns, each with its `distance` in km, and `total` counts all of them.
 
 `/campaign/tags` lists the 50 most used tags of public campaigns, each with its number of `campaigns`.
 
@@ -283,6 +290,10 @@ The campaign lists accept `type`, `category`, `tags` (one tag), `status`, `sort`
 `/offers/read` needs `text` (3 to 300 characters), `lng` and `lat`. It returns the `offer`: `items`, each with the `words` for it, a `quantity`, a `unit` and the names on campaigns' lists it is `wanted` as, then `money` (`{ amount }` or `null`) and `time`. A quantity, unit or amount is `null` when it isn't clear. It answers `503` when Gemini can't be asked, and `429` after 5 questions in 15 minutes or 100 in a day by visitors without a login. People with a login have the same 20 a day as for `/ai/suggest-tags`, together.
 
 `/offers/matches` needs `lng` and `lat`, and accepts `radius`, `items` (each with `wanted`, and a `quantity` and `unit` if they are known), `money` and `time`. It returns up to 30 `goods` campaigns with what to pledge to each, `total` and `totalEverywhere` (within 200 km), up to six `fundraisers` and `events`, and everything `wanted` within 200 km. A community drive is listed once, and `alsoTakes` says what else of the offer it can use: `money`, `people` or both. It never asks the AI.
+
+`/places/search` needs `text` (3 to 500 characters). It returns up to five `places`, each with its full `address`, its `city` with the state, `lng` and `lat`. It answers `503` when the search isn't available, after five seconds at most, and `429` after 30 searches in 15 minutes by one visitor.
+
+Every answer has a request ID in `X-Request-Id`. The lines about that request in the server's log have the same one.
 
 The user list accepts `search` (part of a name or email), `role`, `state` (`active` or `deactivated`), `sort`, `page` and `limit`.
 
@@ -383,6 +394,12 @@ AI_RATE_LIMIT_MAX=
 # How often one person can open the contact details of organisers in 15 minutes
 # (30 when empty)
 CONTACT_RATE_LIMIT_MAX=
+
+# Address search (optional here, the contact is needed in production). See below
+ADDRESS_SEARCH_CONTACT=
+ADDRESS_SEARCH_URL=
+# Searches each visitor has in 15 minutes (30 when empty)
+ADDRESS_RATE_LIMIT_MAX=
 ```
 
 > Google doesn't offer Gemini's free plan to every project. If yours is refused, the log says so, and the key needs billing. On the free plan, Google may use what is sent to improve its products, and people may read it. Campaign texts are written to be published, and the button for suggestions says where they go. "What can you give?" says that an AI reads the text, and asks people to leave out names and phone numbers. Anything private needs the paid plan.
@@ -441,9 +458,17 @@ Optional on your own computer, where a Mailtrap sandbox catches all emails. It s
 3. Run `node scripts/sendTestEmail.js <email>` in `backend/`. It sends an email like the one for a forgotten password, and says whether Brevo accepted it. If not, it says what to check: the key, the sender, or a blocked internet address.
 4. Restart the backend.
 
-Brevo puts another sender in place of an address at Gmail, and leads links through its own server to count clicks. Without the key, emails go to the mail server in `EMAIL_HOST` again.
+Brevo puts another sender in place of an address at Gmail. It doesn't change the links in plain text, so the email has no HTML: there, Brevo would lead them through its own server to count clicks. Without the key, emails go to the mail server in `EMAIL_HOST` again.
 
 Visitors are never told that an email failed, because that would show who has an account. The log says it: `A password reset email failed`, with Brevo's status and error code, but never the address, the text or the link.
+
+### Address search
+
+Works without an account or key, with the free search of OpenStreetMap. Its [rules](https://operations.osmfoundation.org/policies/nominatim/) ask who is searching, so `ADDRESS_SEARCH_CONTACT` is an email address at which they can reach you. It is sent with every search, and needed in production.
+
+`node scripts/checkAddressSearch.js` in `backend/` makes one search for a well-known town, exactly like the website, and says whether it was accepted, with which status, and how long it took.
+
+`ADDRESS_SEARCH_URL` is for another service with the same format, for example `https://us1.locationiq.com/v1/search?key=<key>`, when OpenStreetMap refuses your server. Such a service may want a link of its own next to the results. "© OpenStreetMap" is in [AddressSearch.jsx](frontend/src/components/campaigns/AddressSearch.jsx) and has to stay there, because the places are theirs.
 
 ### Running the tests
 
@@ -453,11 +478,11 @@ npm test                             # or one file: npm test -- lifecycle
 npm run lint
 ```
 
-The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they refuse every connection to another computer. Logins from Google are signed by a stand-in with its own key, and the real code checks them. Cloudinary and Brevo have stand-ins, too. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
+The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they refuse every connection to another computer. Logins from Google are signed by a stand-in with its own key, and the real code checks them. Cloudinary, Brevo and the address search have stand-ins, too. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
 The website of the browser tests is built and delivered by the backend, like in production. Two tests use two ports and a folder for photos instead, like `npm run dev`.
 
-475 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, the four steps to create a campaign with photos that fail, amounts that only typing changes, errors of the server and the question before leaving, editing a campaign on one page with what is locked, what is wrong, the bar to save changes, how far an approved campaign can be moved and the question before a new review, community drives from the form to the last pledge, when an event takes place and how long people can join it, also in a browser outside India, reaching the organiser of a campaign, acknowledgements and event passes on the screen and on paper, ending a campaign, long words and links on a phone, a tablet and a computer, the account menu, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, the filters and the map with the keyboard, what the dashboard says needs you, managing a campaign, the sections of the profile with what goes wrong in them, the pages for logging in, a new password and an address that does not exist, and the admin pages: the review queue with its keys, a campaign that somebody else has changed, a tab that is opened right after a decision, and managing users. Every page is also checked for accessibility with axe-core, in both themes, with the Tab key and with text of twice the size. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+479 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, refused, used too often or never answers, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, the four steps to create a campaign with photos that fail, amounts that only typing changes, errors of the server and the question before leaving, editing a campaign on one page with what is locked, what is wrong, the bar to save changes, how far an approved campaign can be moved and the question before a new review, community drives from the form to the last pledge, when an event takes place and how long people can join it, also in a browser outside India, reaching the organiser of a campaign, acknowledgements and event passes on the screen and on paper, ending a campaign, long words and links on a phone, a tablet and a computer, the account menu, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, the filters and the map with the keyboard, what the dashboard says needs you, managing a campaign, the sections of the profile with what goes wrong in them, the pages for logging in, a new password and an address that does not exist, and the admin pages: the review queue with its keys, a campaign that somebody else has changed, a tab that is opened right after a decision, and managing users. Every page is also checked for accessibility with axe-core, in both themes, with the Tab key and with text of twice the size. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -468,8 +493,6 @@ npm run lint
 
 ### Running in production
 
-This isn't finished yet: addresses are still searched directly from the browser.
-
 `npm start` runs the server with plain Node, without packages that are only for development. When `NODE_ENV=production` is set in the environment:
 
 - The settings only come from the environment. `config.env` isn't read, so trying this out on your own computer can't reach your real database by accident.
@@ -477,12 +500,15 @@ This isn't finished yet: addresses are still searched directly from the browser.
 - The server first checks its settings ([config/settings.js](backend/config/settings.js)). It names everything that is missing or can't work, without the values, and ends. `JWT_SECRET_KEY` needs at least 32 characters, `FRONTEND_URL` needs https unless it is `localhost`, `DATABASE` needs the name of the database, `TRUST_PROXY` must be a whole number, and `RAZORPAY_KEY_ID` must be a test key.
 - Emails need `EMAIL_FROM`, and either `BREVO_API_KEY` or the four `EMAIL_` settings of a mail server.
 - Photos need the four settings of [Cloudinary](#photos-in-cloudinary), or an `UPLOAD_DIR` that you chose because it survives a restart.
+- The [address search](#address-search) needs `ADDRESS_SEARCH_CONTACT`.
+- The log is JSON, one object on each line, so that a host can search it.
 
 Everywhere, also on your own computer:
 
 - Requests are accepted once the database is connected. If it can't be reached, the server says so and ends.
 - `GET /api/health` answers `200` while the server runs, also when the database is gone, because restarting the server doesn't bring that back. While the server stops, it is a `503`.
 - After `SIGTERM` or Ctrl+C, the server accepts no new connections, finishes the requests it has, and ends. Open pages connect again by themselves. After 20 seconds it ends anyway, and after a second Ctrl+C at once.
+- Each request is one line in the log, with the time, its ID, method, route pattern, status and duration: `14:03:22  3f9c2a1b7d04  GET /api/campaign/:slug 200, 12 ms`. Health checks and files are left out. An unexpected error has a line with the same ID, its kind and where it happened, while the visitor only sees "Something went wrong!".
 - One internet address can have 50 live connections (`LIVE_CONNECTIONS_MAX`), because a hostel or college often shares one. Pages without one still work, but only show new numbers after a reload.
 
 #### Behind a proxy
@@ -529,6 +555,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Automated API tests and linting
 - [x] Settings checked before a production start, health check and clean stop
 - [x] Website and API on one address, with a list of what the browser may load
+- [x] Address search through the server, and a log without personal data
 - [x] Filtering, sorting, pagination and field limiting
 - [x] Razorpay orders, payment verification and webhook
 - [x] Payments, pledges and participants counted exactly once, with a script that checks the totals

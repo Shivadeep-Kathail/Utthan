@@ -385,7 +385,7 @@ describe('changing them later', () => {
 });
 
 describe('no other answer has them, nor those of the account', () => {
-  const PLACE = 'lng=79.0882&lat=21.1458';
+  const PLACE = { lng: 79.0882, lat: 21.1458 };
   const FIELDS = 'contactPhone,%2BcontactEmail,contactEmail,creator,title';
   let campaign;
 
@@ -403,14 +403,19 @@ describe('no other answer has them, nor those of the account', () => {
         `/campaign?fields=${FIELDS}`,
         '/campaign?fields=-title',
         '/campaign?sort=contactPhone',
-        `/campaign/nearby?${PLACE}`,
-        `/campaign/nearby?${PLACE}&fields=${FIELDS}`,
         '/campaign/tags',
         `/campaign/${campaign.slug}`,
         '/stats',
       ]) {
         const res = ok(await t.request('GET', path, { as }));
         assert.doesNotMatch(res.text, SECRETS, path);
+      }
+      for (const body of [PLACE, { ...PLACE, fields: FIELDS }]) {
+        const near = ok(
+          await t.request('POST', '/campaign/nearby', { as, body }),
+        );
+        assert.ok(near.json.total > 0);
+        assert.doesNotMatch(near.text, SECRETS);
       }
     }
     const page = ok(await openPage(campaign)).data.campaign;

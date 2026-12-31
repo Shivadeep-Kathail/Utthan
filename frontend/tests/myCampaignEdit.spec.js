@@ -1,6 +1,6 @@
 import {
-  API, chooseInAccount, chooseInMenu, createCampaign, DRIVE, expect, moderate, openNewcomer, PHOTO,
-  settle, test, UPLOADED,
+  API, chooseInAccount, chooseInMenu, createCampaign, DRIVE, expect, findPlaces, moderate, openNewcomer,
+  PHOTO, settle, test, UPLOADED,
 } from './helpers.js';
 
 // The page to edit a campaign. Its campaigns await review. journeys.spec.js
@@ -738,10 +738,10 @@ const dragPin = async (page, [x, y]) => {
 test('an approved campaign stays within the circle on the map', async ({ openAs }) => {
   const [moderator, page] = await Promise.all([openAs('moderator'), openNewcomer(openAs, 'Near the old town')]);
   const campaign = await createApproved(page, moderator);
-  await page.route('**/*nominatim*/**', (route) => route.fulfill({ json: [
-    { place_id: 1, display_name: 'Mumbai, India', lat: '19.076', lon: '72.8777' },
-    { place_id: 2, display_name: 'New town, India', lat: '21.18', lon: '79.08' },
-  ] }));
+  await findPlaces(page, () => [
+    ['Mumbai, India', 72.8777, 19.076],
+    ['New town, India', 79.08, 21.18],
+  ]);
   await openMap(page, campaign);
   const address = page.getByLabel('Address');
   await expect(circle(page)).toBeVisible();

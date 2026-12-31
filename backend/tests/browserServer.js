@@ -70,7 +70,11 @@ const main = async () => {
   try {
     process.env.TEST_DB_PORT = String(mongod.port);
     const t = require('./helpers');
-    addEventRoute(await t.start(Number(port)), t);
+    const server = await t.start(Number(port));
+    addEventRoute(server, t);
+    // Otherwise it closes a connection that was idle for 5 seconds. A test that
+    // sends something at that moment would fail
+    server.keepAliveTimeout = 10 * 60 * 1000;
 
     const { respond } = t.gemini;
     t.gemini.respond = (question) => {

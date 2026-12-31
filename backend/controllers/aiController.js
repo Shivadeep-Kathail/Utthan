@@ -3,6 +3,7 @@ const { withinLimit } = require('../services/aiLimit');
 const { suggest } = require('../services/campaignSuggestions');
 const gemini = require('../services/gemini');
 const AppError = require('../utils/appError');
+const log = require('../utils/log');
 
 const unavailable = () =>
   new AppError(
@@ -33,7 +34,7 @@ exports.suggestTags = async (req, res) => {
     try {
       return await suggest(draft);
     } catch (err) {
-      console.error('Suggestions:', err.message);
+      log.error(`Suggestions: ${err.message}`);
       throw unavailable();
     }
   });
