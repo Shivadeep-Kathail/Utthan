@@ -172,6 +172,30 @@ const start = async (changes) => {
   return server;
 };
 
+/** One connection, like a browser that keeps it for its next request. */
+const openConnection = async (server) => {
+  const socket = net.connect(new URL(server.address).port, HOST);
+  const connection = {
+    answers: '',
+    isClosed: false,
+    ask: (path) => socket.write(`GET ${path} HTTP/1.1\r\nHost: x\r\n\r\n`),
+    statuses: () => connection.answers.match(/(?<=HTTP\/1\.1 )\d+/g) ?? [],
+    /** Until it has this many answers. */
+    hasAnswers: (count) =>
+      until(() => connection.statuses().length === count, 'an answer'),
+    end: () => socket.destroy(),
+  };
+  socket.on('data', (chunk) => {
+    connection.answers += chunk;
+  });
+  socket.on('error', () => {}); // the server has ended
+  socket.once('close', () => {
+    connection.isClosed = true;
+  });
+  await once(socket, 'connect');
+  return connection;
+};
+
 describe('starting', () => {
   test('"npm start" needs nothing that is only for development', () => {
     const { scripts } = require('../package.json');
@@ -365,7 +389,61 @@ describe('running', () => {
   });
 });
 
+// Takes 7 seconds. Node itself closes an idle connection after 5, and one more.
+// What a proxy sends at that moment would be lost
+test('a connection that was idle for a while still answers', async () => {
+  const server = await start();
+  await server.says('is running on port');
+  const connection = await openConnection(server);
+  connection.ask('/api/health');
+  await connection.hasAnswers(1);
+
+  await new Promise((resolve) => setTimeout(resolve, 7000));
+  assert.equal(connection.isClosed, false);
+  connection.ask('/api/health');
+  await connection.hasAnswers(2);
+  assert.deepEqual(connection.statuses(), ['200', '200']);
+  // This is how long a proxy may count on it
+  assert.match(connection.answers, /^Keep-Alive: timeout=120\r$/m);
+  connection.end();
+});
+
 describe('stopping', () => {
+  // Otherwise it would take two minutes, and be ended by force after 20 seconds
+  for (const [what, prepare] of Object.entries({
+    'is idle': async (connection) => {
+      connection.ask('/api/health');
+      await connection.hasAnswers(1);
+    },
+    // Browsers open some in reserve. The server has it when it answers the next
+    'was never used': (connection, server) => server.getHealth(),
+  })) {
+    test(`does not wait for a connection that ${what}`, async () => {
+      const server = await start();
+      await server.says('is running on port');
+      const connection = await openConnection(server);
+      await prepare(connection, server);
+      server.stop();
+      assert.equal(await server.end(5), 0);
+      assert.match(server.output, /Stopped\.\s*$/);
+    });
+  }
+
+  test('does not wait for a connection that gets its last answer', async () => {
+    const server = await start();
+    await server.says('is running on port');
+    const connection = await openConnection(server);
+    gate.hold(SLUG);
+    connection.ask(`/api/campaign/${SLUG}`);
+    await until(gate.isHolding, 'the request');
+    server.stop();
+    await until(server.isRefusing, 'the end of new connections');
+
+    gate.open();
+    assert.equal(await server.end(5), 0);
+    assert.deepEqual(connection.statuses(), ['404']);
+  });
+
   test('finishes what was started, and accepts nothing new', async () => {
     const server = await start();
     await server.says('is running on port');

@@ -13,6 +13,13 @@ const mongoose = require('mongoose');
 // The hosting service ends the server 30 seconds after asking it to stop
 const MAX_SHUTDOWN = 20 * 1000;
 
+// How long a connection may be idle before the server closes it. Node's 5
+// seconds are shorter than what the proxies of a hosting service count on. They
+// would send a request just when it is closed, and the visitor gets an error
+const KEEP_ALIVE = 120 * 1000;
+// How long the headers of a request may take. Render advises raising both
+const HEADERS_TIMEOUT = 125 * 1000;
+
 /**
  * Settings come from config.env, but in production only from the environment.
  * Then trying that out on your own computer can't use the real database by
@@ -62,6 +69,15 @@ const start = async () => {
   console.log('Database connected');
 
   const server = http.createServer(app);
+  server.keepAliveTimeout = KEEP_ALIVE;
+  server.headersTimeout = HEADERS_TIMEOUT;
+  // Stopping closes the connections that are idle at that moment. Those that
+  // still get an answer are idle after it, and would hold it up
+  server.on('request', (req, res) => {
+    res.once('close', () => {
+      if (app.locals.isStopping) server.closeIdleConnections();
+    });
+  });
   live.attach(server);
   server.listen(process.env.PORT || 8001);
   await once(server, 'listening');

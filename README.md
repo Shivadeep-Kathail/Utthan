@@ -507,7 +507,8 @@ Everywhere, also on your own computer:
 
 - Requests are accepted once the database is connected. If it can't be reached, the server says so and ends.
 - `GET /api/health` answers `200` while the server runs, also when the database is gone, because restarting the server doesn't bring that back. While the server stops, it is a `503`.
-- After `SIGTERM` or Ctrl+C, the server accepts no new connections, finishes the requests it has, and ends. Open pages connect again by themselves. After 20 seconds it ends anyway, and after a second Ctrl+C at once.
+- A connection may be idle for two minutes before the server closes it. Node's own 5 seconds are shorter than what the proxies of a host count on, and visitors would now and then get an error.
+- After `SIGTERM` or Ctrl+C, the server accepts no new connections, finishes the requests it has, closes idle connections at once, and ends. Open pages connect again by themselves. After 20 seconds it ends anyway, and after a second Ctrl+C at once.
 - Each request is one line in the log, with the time, its ID, method, route pattern, status and duration: `14:03:22  3f9c2a1b7d04  GET /api/campaign/:slug 200, 12 ms`. Health checks and files are left out. An unexpected error has a line with the same ID, its kind and where it happened, while the visitor only sees "Something went wrong!".
 - One internet address can have 50 live connections (`LIVE_CONNECTIONS_MAX`), because a hostel or college often shares one. Pages without one still work, but only show new numbers after a reload.
 
