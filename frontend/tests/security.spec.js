@@ -42,7 +42,10 @@ test('the browser loads what is listed, and nothing else', async ({ browser, bas
     return route.fulfill({ contentType, body, headers: { 'Access-Control-Allow-Origin': '*' } });
   });
   const page = await context.newPage();
-  await page.goto('/campaigns');
+  // The policy is the same everywhere. This page has no photos of campaigns that
+  // other tests made, which would be asked for, too
+  await page.goto('/no-such-page');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 
   await page.evaluate((all) => {
     window.refused = [];

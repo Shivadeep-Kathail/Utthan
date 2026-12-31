@@ -40,3 +40,18 @@ test('photos go into a folder, and are shown from there', async ({ openAs, baseU
   expect(new URL(address).pathname).toMatch(/^\/uploads\/[\w-]+\.png$/);
   expect(width).toBe(1);
 });
+
+// All other tests run with VITE_DEMO_NOTE
+test('without its setting, nothing says that this is a demo', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect((await page.getByRole('banner').boundingBox()).y).toBe(0);
+  await expect(page.getByText(/demo/i)).toHaveCount(0);
+
+  await page.goto('/campaigns/books-for-the-village?donate=500');
+  const field = page.getByLabel('Amount in whole rupees');
+  await expect(field).toHaveValue('500');
+  await expect(field).toHaveAccessibleDescription(/^Any amount from ₹1 You'll log in first/);
+  await expect(page.getByText(/no real money/i)).toHaveCount(0);
+});

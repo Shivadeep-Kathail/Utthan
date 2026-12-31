@@ -918,7 +918,8 @@ test('opening a card shows the campaign at once, and nothing moves later', async
   const card = cardOf(page, campaign);
   await expect(card).toBeVisible();
   const before = await card.boundingBox();
-  await card.getByText('of 5 joined').scrollIntoViewIfNeeded();
+  await expect(card.getByText('of 5 joined')).toBeVisible();
+  await card.getByRole('progressbar').scrollIntoViewIfNeeded();
   await expect.poll(countSewn).toBeGreaterThan(0);
   await page.waitForTimeout(700); // the longest that this takes
   const sewn = await countSewn();

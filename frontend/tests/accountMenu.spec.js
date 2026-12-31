@@ -170,9 +170,14 @@ for (const [colorScheme, left, nameFill] of [
       await settle(page);
 
       // Far enough from the shadow of the menu. 1277 is where the scrollbar was
-      const header = [[3, 3], [205, 32], [700, 60]];
-      const content = [[3, 66], [3, 400], [3, 697], [640, 400], [640, 697]];
-      const rightEdge = [[1277, 66], [1277, 400], [1277, 697]];
+      // The note of a demo is above the header, and part of the page behind it
+      const { y: top } = await page.getByRole('banner').boundingBox();
+      expect(top > 0).toBe(down === 0);
+      const header = [[3, top + 3], [205, top + 32], [700, top + 60]];
+      const content = [
+        [3, top + 66], [3, 400], [3, 697], [640, 400], [640, 697], ...(top > 0 ? [[3, 3], [640, top - 3]] : []),
+      ];
+      const rightEdge = [[1277, top + 66], [1277, 400], [1277, 697]];
       const before = await getColours(page, [...header, ...content]);
       await openMenu(page);
       await settle(page);

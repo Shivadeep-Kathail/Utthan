@@ -3,13 +3,14 @@ import { Outlet, ScrollRestoration, useNavigation } from 'react-router-dom';
 import { AuthProvider } from '@/context/AuthContext';
 import { LiveProvider } from '@/context/LiveProvider';
 import { NotificationsProvider } from '@/context/NotificationsProvider';
+import { DemoNote } from '@/components/layout/DemoNote';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { useHeadingFocus, useRouteTitle } from '@/hooks/usePageChange';
 
 /**
- * Root layout: AuthProvider → LiveProvider → NotificationsProvider → Navbar →
- * main content (via Outlet) → Footer.
+ * Root layout: AuthProvider → LiveProvider → NotificationsProvider → DemoNote →
+ * Navbar → main content (via Outlet) → Footer.
  *
  * AuthProvider lives here (inside the router tree) because it needs
  * useNavigate() for logout redirect. All child routes have access
@@ -45,6 +46,7 @@ function GlobalLayout() {
                 <span className="sr-only">Loading page…</span>
               </div>
             )}
+            <DemoNote />
             <Navbar />
             <main ref={main} id="content" tabIndex={-1} className="flex-1 scroll-mt-16 outline-none">
               <div className="page-width py-6 print:py-0">

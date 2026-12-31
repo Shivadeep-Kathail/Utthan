@@ -67,6 +67,12 @@ const open = async (page, campaign) => {
   await expect(page.getByRole('heading', { name: 'What this campaign needs' })).toBeVisible();
 };
 
+/** Wait until the stitches for what was just chosen are sewn, and forget them. */
+const finishSewing = async (page, count) => {
+  await expect.poll(async () => (await read(page, 'stitches')).length).toBe(count);
+  await clear(page);
+};
+
 /** The same, and wait until it hears what others give. */
 const openLive = async (page, campaign) => {
   const isListening = new Promise((resolve) => {
@@ -147,8 +153,7 @@ test('your stitches fill when the server has the money, and then you are thanked
   await open(page, campaign);
   await button(page, '₹500').click();
   await expect(page.locator('.stitch-track .stitch-piece--selected')).toHaveCount(10);
-  await page.waitForTimeout(300);
-  await clear(page);
+  await finishSewing(page, 10);
 
   const release = await hold(page, '**/verify-payment');
   await button(page, 'Donate ₹500').click();
@@ -172,8 +177,7 @@ test('when the server refuses, nothing fills and nobody is thanked', async ({ op
   await keepDiary(page);
   await open(page, campaign);
   const send = await fillPledge(page, { Rice: 4 });
-  await page.waitForTimeout(300);
-  await clear(page);
+  await finishSewing(page, 4);
   await page.route('**/api/goods-donations/campaigns/**', (route) =>
     route.fulfill({ status: 500, json: { status: 'error', message: 'It is broken.' } }));
   await send.click();

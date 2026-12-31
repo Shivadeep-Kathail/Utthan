@@ -1,0 +1,100 @@
+# Checks every push: lint, the build and all tests, on GitHub's computers.
+#
+# It needs no secrets. The tests have a database of their own and stand-ins for
+# all other services, and refuse to contact any of them. What runs here can only
+# read the code.
+#
+# The actions are named by commit and not by version. A version can be changed
+# later by whoever owns it, a commit can't.
+name: Checks
+
+on: push
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older one pointless
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: sh ../.github/install-mongodb.sh
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
+  website:
+    name: Website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  # In four parts at the same time, each on a computer of its own. There, only
+  # one test runs at a time, because these computers are slower than a laptop
+  browser:
+    name: Browser ${{ matrix.part }} of 4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false # show everything that fails
+      matrix:
+        part: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - run: sh ../.github/install-mongodb.sh
+      - run: npm ci --prefix ../backend
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm test -- --shard=${{ matrix.part }}/4 --workers=1 --forbid-only
+      # Pictures of the pages where a test failed. They only show made-up data
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-tests-${{ matrix.part }}
+          path: frontend/node_modules/.browser-tests/results
+          include-hidden-files: true # the folder starts with a dot
+          if-no-files-found: ignore
+          retention-days: 7

@@ -666,7 +666,8 @@ test('nothing moves when the button appears, and the panel can be seen', async (
         return {
           wide: [...region.querySelectorAll('*')].filter((one) => {
             const { left: from, right: to } = one.getBoundingClientRect();
-            return !one.closest('.sr-only') && (from < left || to > right);
+            // What isn't displayed has no place, and would be at 0
+            return one.checkVisibility() && !one.closest('.sr-only') && (from < left || to > right);
           }).map((one) => one.outerHTML.slice(0, 100)),
           box: { start, bottom },
           bar: jump?.checkVisibility({ visibilityProperty: true })

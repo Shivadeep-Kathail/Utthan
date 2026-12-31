@@ -30,7 +30,7 @@
 
 Every architectural decision in this project is deliberate and documented below, from the payment flow to the auth model. See [Key design decisions](#key-design-decisions).
 
-> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard, campaign moderation and user management. Two AI features are there: people can say what they have and see who needs it nearby, and creators get a category and tags suggested. Recommendations are next. See [Project status](#project-status).
+> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard, campaign moderation and user management. Two AI features are there: people can say what they have and see who needs it nearby, and creators get a category and tags suggested. Going live is next. See [Project status](#project-status).
 
 **Live demo:** coming soon.
 
@@ -75,6 +75,10 @@ Every architectural decision in this project is deliberate and documented below,
 
 **In progress and planned**
 
+- A public demo
+- Contact between creators and their supporters
+- Confirmed email addresses
+- Uploading documents, in private storage
 - A personalized feed
 
 ## Tech stack
@@ -239,6 +243,7 @@ Utthan/
 │       ├── lib/               # scripts of Razorpay and Google, loaded when needed
 │       ├── utils/             # formatting, images, tags, theme, API errors
 │       └── router.jsx
+├── .github/                   # lint, build and all tests on every push, with GitHub Actions
 ├── LICENSE
 └── README.md
 ```
@@ -417,9 +422,10 @@ npm run dev                          # http://localhost:8081
 VITE_API_BASE_URL=http://localhost:8080/api
 VITE_RAZORPAY_KEY_ID=<your-razorpay-test-key-id>   # same key ID as the backend; public, never the secret
 VITE_SUPPORT_EMAIL=supportutthan@gmail.com         # shown as "Need help?" in the footer
+VITE_DEMO_NOTE=                                    # true: says on every page that this is a demo
 ```
 
-> Without `VITE_SUPPORT_EMAIL` the site has no "Need help?" link. All three values become part of the website when it is built, so build it again after changing one.
+> Without `VITE_SUPPORT_EMAIL` the site has no "Need help?" link. With `VITE_DEMO_NOTE=true`, a line above the header says that campaigns are examples and no real money is taken, and the form to donate says it too. Anything else, or nothing, means no note. All four values become part of the website when it is built, so build it again after changing one.
 
 > The frontend runs on port **8081**, and the backend only accepts browser requests from `FRONTEND_URL`, so change both together.
 
@@ -480,9 +486,9 @@ npm run lint
 
 The tests start their own temporary MongoDB and delete it afterwards. They never read `config.env`, so they can't touch your database, and they refuse every connection to another computer. Logins from Google are signed by a stand-in with its own key, and the real code checks them. Cloudinary, Brevo and the address search have stand-ins, too. They need the `mongod` program installed locally; if it isn't on your `PATH`, set `MONGOD_PATH`.
 
-The website of the browser tests is built and delivered by the backend, like in production. Two tests use two ports and a folder for photos instead, like `npm run dev`.
+The website of the browser tests is built and delivered by the backend, like in production. It has the note of a demo, too. Three tests use two ports and a folder for photos instead, and no note, like `npm run dev`.
 
-479 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, refused, used too often or never answers, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, the four steps to create a campaign with photos that fail, amounts that only typing changes, errors of the server and the question before leaving, editing a campaign on one page with what is locked, what is wrong, the bar to save changes, how far an approved campaign can be moved and the question before a new review, community drives from the form to the last pledge, when an event takes place and how long people can join it, also in a browser outside India, reaching the organiser of a campaign, acknowledgements and event passes on the screen and on paper, ending a campaign, long words and links on a phone, a tablet and a computer, the account menu, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, the filters and the map with the keyboard, what the dashboard says needs you, managing a campaign, the sections of the profile with what goes wrong in them, the pages for logging in, a new password and an address that does not exist, and the admin pages: the review queue with its keys, a campaign that somebody else has changed, a tab that is opened right after a decision, and managing users. Every page is also checked for accessibility with axe-core, in both themes, with the Tab key and with text of twice the size. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+488 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, refused, used too often or never answers, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, the four steps to create a campaign with photos that fail, amounts that only typing changes, errors of the server and the question before leaving, editing a campaign on one page with what is locked, what is wrong, the bar to save changes, how far an approved campaign can be moved and the question before a new review, community drives from the form to the last pledge, when an event takes place and how long people can join it, also in a browser outside India, reaching the organiser of a campaign, acknowledgements and event passes on the screen and on paper, ending a campaign, long words and links on a phone, a tablet and a computer, the account menu, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, the filters and the map with the keyboard, what the dashboard says needs you, managing a campaign, the sections of the profile with what goes wrong in them, the pages for logging in, a new password and an address that does not exist, and the admin pages: the review queue with its keys, a campaign that somebody else has changed, a tab that is opened right after a decision, and managing users. They also check that a demo says so on every page. Every page is also checked for accessibility with axe-core, in both themes, with the Tab key and with text of twice the size. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -490,6 +496,10 @@ npx playwright install chromium      # once
 npm test
 npm run lint
 ```
+
+#### On every push
+
+GitHub Actions runs lint, the build and all tests for every push ([checks.yml](.github/workflows/checks.yml)). The browser tests run in four parts at the same time. It needs no keys, because nothing in the tests contacts another service, and it can only read the code. It tests with MongoDB 8.0, the version of Atlas' free databases. When a browser test fails, a picture of the page is kept for seven days, under "Artifacts" of that run.
 
 ### Running in production
 
@@ -554,6 +564,9 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] User lifecycle: roles, deactivate, recover, and always one admin left
 - [x] Campaign lifecycle with reasons, history and conflict handling
 - [x] Automated API tests and linting
+- [ ] Contact between creators and their supporters
+- [ ] Confirmed email addresses
+- [ ] Uploading documents, in private storage
 - [x] Settings checked before a production start, health check and clean stop
 - [x] Website and API on one address, with a list of what the browser may load
 - [x] Address search through the server, and a log without personal data
@@ -609,14 +622,18 @@ Run these in `backend/`. They use the database in `config.env`.
 
 ### Deployment
 
+- [x] Lint, build and all tests on every push
 - [ ] Host the frontend and backend
 - [x] Make the CORS origin configurable through the environment
 - [x] Move image storage off local disk to persistent cloud storage
 
 ## Roadmap
 
-1. Add a personalized feed.
-2. Deploy, and publish API documentation.
+1. Deploy, and publish API documentation.
+2. Let creators reach their supporters: a phone number for the pickup of goods, which only the creator sees while the pledge is open, and updates to volunteers and donors as notifications in the app, without sharing contact details.
+3. Confirm email addresses. Logging in stays open to everyone, but creating a campaign, pledging, joining and seeing an organiser's contact details will need a confirmed one.
+4. Let people upload documents, in private storage.
+5. Add a personalized feed.
 
 ## Contributing
 

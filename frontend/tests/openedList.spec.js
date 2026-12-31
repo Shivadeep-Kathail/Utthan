@@ -115,7 +115,8 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
         });
 
         // Scrolling it moves only what is in it
-        await region.hover();
+        // The mouse goes to a row that can be seen, or Playwright scrolls the page
+        await rowsOf(page, list).nth(5).hover();
         const start = await scrolledBy(region);
         await page.mouse.wheel(0, 120);
         await expect.poll(() => scrolledBy(region)).toBeGreaterThan(start);

@@ -147,11 +147,14 @@ test('the divider grows with the errors of a section, and the page scrolls only 
   const contentHeight = () => page.getByRole('tabpanel').evaluate(
     (panel) => panel.firstElementChild.getBoundingClientRect().height,
   );
-  /** How far the page scrolls. */
-  const scroll = () => page.evaluate(() => {
-    window.scrollTo(0, 5000);
-    return window.scrollY;
-  });
+  /** How far the page scrolls, once the note of a demo above the header is gone. */
+  const scroll = async () => {
+    const note = await page.getByRole('region', { name: 'About this website' }).boundingBox();
+    return Math.max(0, await page.evaluate(() => {
+      window.scrollTo(0, 5000);
+      return window.scrollY;
+    }) - note.height);
+  };
 
   // A usual laptop shows each section whole, and a smaller window scrolls
   for (const [windowHeight, isWhole] of [[820, true], [700, false]]) {

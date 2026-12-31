@@ -324,7 +324,7 @@ test('the donate box and the card stand on the columns of the row above', async 
     // No small arrows. Whatever the line below it says, the box stays as high
     await expect(amount).toHaveAttribute('type', 'text');
     await expect(amount).toHaveAccessibleDescription(
-      'Any amount from ₹1 You pay in the Razorpay window that opens next.',
+      'Any amount from ₹1 Demo: no real money is taken. You pay in the Razorpay window that opens next.',
     );
     await amount.fill(String(GOAL * 2));
     await expect(form.getByRole('alert')).toHaveText('This campaign only needs ₹47,500 more.');

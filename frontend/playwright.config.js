@@ -30,6 +30,9 @@ process.env.TEST_GOOGLE_KEY ??= generateKeyPairSync('rsa', {
 const SETTINGS = {
   VITE_RAZORPAY_KEY_ID: 'test-key',
   VITE_SUPPORT_EMAIL: 'support@utthan.example',
+  // Like on the public demo, so all other tests also show that the note is in
+  // nobody's way. The local website has none
+  VITE_DEMO_NOTE: 'true',
 };
 
 // "exec", so that the signal to stop reaches the server and not the shell
@@ -76,7 +79,7 @@ export default defineConfig({
       name: 'local website',
       command: 'exec npx vite --config tests/localDevelopment.vite.js --port 8093 --strictPort --bypass-lock',
       url: LOCAL_WEBSITE,
-      env: { ...SETTINGS, VITE_API_BASE_URL: `${LOCAL_API}/api` },
+      env: { ...SETTINGS, VITE_API_BASE_URL: `${LOCAL_API}/api`, VITE_DEMO_NOTE: '' },
     },
   ],
 });

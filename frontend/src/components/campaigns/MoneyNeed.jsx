@@ -10,6 +10,7 @@ import { useLostFocus } from '@/hooks/useLostFocus';
 import {
   canStillGive, describeShare, getProgress, isNeedComplete, roundPercentage,
 } from '@/utils/campaigns';
+import { isDemo } from '@/utils/demo';
 import { getAmountRemaining } from '@/utils/donations';
 import { formatCurrency } from '@/utils/format';
 import { readDonate, toDonateLink } from '@/utils/give';
@@ -251,9 +252,10 @@ function DonateForm({
           Amount in whole rupees
         </label>
         <p id={`${id}-range`} className="text-sm text-muted-foreground">Any amount from ₹1</p>
+        {isDemo && <p id={`${id}-demo`} className="basis-full text-sm">Demo: no real money is taken.</p>}
       </div>
 
-      <div className="grid gap-x-4 gap-y-1.5 @min-[35rem]:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-1.5 @min-[35rem]:grid-cols-[minmax(0,1fr)_auto]">
         <div
           className={cn(
             'flex flex-col rounded-lg border-[1.5px] border-input transition-colors @min-[35rem]:flex-row',
@@ -274,7 +276,7 @@ function DonateForm({
               onChange={(event) => change(event.target.value)}
               disabled={isBusy}
               aria-invalid={problem ? true : undefined}
-              aria-describedby={`${id}-range ${id}-hint`}
+              aria-describedby={`${id}-range ${isDemo ? `${id}-demo ` : ''}${id}-hint`}
             />
           </div>
           {presets.length > 0 && (

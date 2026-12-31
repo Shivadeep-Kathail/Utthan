@@ -90,7 +90,8 @@ function Labels({ state, sendingLabel, doneLabel, children }) {
         <span className="sr-only">, {now.replace("…", "").toLowerCase()}</span>
       )}
       <span className={cn(label, state !== "sending" && "invisible")} aria-hidden="true">
-        <Spinner size="sm" />
+        {/* With very large text on a phone, only the text has room */}
+        <Spinner size="sm" className="max-[12rem]:hidden" />
         {sendingLabel}
       </span>
       <span className={cn(label, state !== "done" && "invisible")} aria-hidden="true">

@@ -360,3 +360,25 @@ test('payout details of a drive', async ({ openAs }) => {
   await expect(other.getByText('only its contact details can be changed')).toBeVisible();
   await expect(other.getByLabel('UPI ID')).toHaveCount(0);
 });
+
+test('with large text on a small phone, the form to donate stays in its panel', async ({ openAs }) => {
+  const page = await openAs();
+  const browser = await page.context().newCDPSession(page);
+  for (const [width, size] of [[320, 16], [320, 32], [340, 32], [360, 32]]) {
+    const at = `${width}px, text of ${size}px`;
+    await browser.send('Page.setFontSizes', { fontSizes: { standard: size, fixed: 13 } });
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto('/campaigns/books-for-the-village?donate=1000');
+    await expect(page.getByLabel('Amount in whole rupees')).toHaveValue('1000');
+    const outside = await page.getByLabel('Amount in whole rupees').evaluate((field) => {
+      const { form } = field;
+      const { left, right } = form.getBoundingClientRect();
+      return [...form.querySelectorAll('*')].filter((one) => {
+        const box = one.getBoundingClientRect();
+        // Also the texts that the button shows later, such as "Opening payment…"
+        return box.width > 0 && (box.right > right + 0.5 || box.left < left - 0.5);
+      }).map((one) => one.outerHTML.slice(0, 80));
+    });
+    expect(outside, at).toEqual([]);
+  }
+});

@@ -30,13 +30,15 @@ for (const viewport of [{ width: 1280, height: 600 }, PHONE]) {
     await page.setViewportSize(viewport);
     await page.goto(OLDEST_FIRST);
     await expect(page.getByRole('article').first()).toBeVisible();
+    // Only the note of a demo is above it, until the page is scrolled
     const before = await page.getByRole('banner').boundingBox();
-    expect(before.y).toBe(0);
+    const note = await page.getByRole('region', { name: 'About this website' }).boundingBox();
+    expect([note.y, before.y]).toEqual([0, note.height]);
     await expect.poll(readLine(page)).toBe(0);
 
     await page.evaluate(() => window.scrollTo(0, 200));
     await expect.poll(readLine(page)).toBe(1);
-    expect(await page.getByRole('banner').boundingBox()).toEqual(before);
+    expect(await page.getByRole('banner').boundingBox()).toEqual({ ...before, y: 0 });
 
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect.poll(readLine(page)).toBe(0);
