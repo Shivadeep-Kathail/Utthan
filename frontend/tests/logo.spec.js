@@ -102,6 +102,33 @@ test('the header fits with the logo, on a small phone and with text of twice the
   }
 });
 
+test('the footer never gets another row for the logo, and on a phone it only has the word', async ({ openAs }) => {
+  const page = await openAs();
+  for (const [width, hasSymbol] of [[360, false], [390, false], [412, false], [768, true], [1280, true]]) {
+    const at = `${width}px`;
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/nowhere');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await widenLetters(page);
+    await expect(footer(page).getByText('Utthan', { exact: true }), at).toBeVisible();
+    await expect(footer(page).locator(SYMBOL), at).toBeVisible({ visible: hasSymbol });
+
+    const { height, isOneRow, without } = await footer(page).evaluate((box) => {
+      const first = box.getBoundingClientRect().height;
+      const [logo, ...others] = [...box.firstElementChild.children].map((one) => one.getBoundingClientRect());
+      // As it was before there was a symbol
+      box.querySelector('.logo-mark').remove();
+      return {
+        height: first,
+        isOneRow: others.every((one) => one.top < logo.bottom),
+        without: box.getBoundingClientRect().height,
+      };
+    });
+    expect(height, at).toBe(without);
+    expect(isOneRow, at).toBe(hasSymbol);
+  }
+});
+
 test('the symbol makes no line higher, and leaves the word on its line', async ({ openAs }) => {
   const { campaign } = await openApproved(openAs, 'Potter', 'Clay for the potters', 'fundraising');
   const page = await openNewcomer(openAs, 'Asha Rao');
