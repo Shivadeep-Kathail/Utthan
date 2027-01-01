@@ -11,6 +11,7 @@ import { formatDate } from '@/utils/format';
 
 /** Whether somebody can log in. Only the exception stands out. */
 function AccountState({ user }) {
+  if (user.erasedAt) return <StatusTag>Deleted</StatusTag>;
   if (user.isDeleted) return <StatusTag tone="error">Deactivated</StatusTag>;
   return <span className="text-muted-foreground">Active</span>;
 }
@@ -86,7 +87,10 @@ function UserTable({ users, myId, onDetails, onAction }) {
                   <span className="min-w-0">{user.name}</span>
                   {user._id === myId && <Badge variant="outline">You</Badge>}
                 </p>
-                <p className="text-muted-foreground">{user.email}</p>
+                <p className="text-muted-foreground">
+                  {/* The address of an erased account is made up */}
+                  {user.erasedAt ? `Deleted on ${formatDate(user.erasedAt)}` : user.email}
+                </p>
               </td>
               <td
                 role="cell"

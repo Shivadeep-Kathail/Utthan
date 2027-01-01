@@ -45,8 +45,20 @@ test('the page says what is saved, who sees it and what stays', async ({ openAs 
   ]) await expect(services).toContainText(name);
   await expect(services).toContainText('Its log is deleted after a month.');
   const deleting = part(page, 'Deleting your account');
-  await expect(deleting.getByRole('heading', { level: 3 })).toHaveText('This stays, with no end date');
-  await expect(deleting).toContainText("You can't sign up again with the same email address.");
+  await expect(deleting.getByRole('heading', { level: 3 })).toHaveText('This stays');
+  await expect(deleting.getByRole('paragraph')).toHaveText([
+    "Open Profile and choose “Delete account”. This can't be undone, so print your receipts first.",
+    'We erase your name, email address, phone number and login details, your pickup addresses, your '
+      + 'notifications, and the contact and payout details of your campaigns. Your live campaigns are '
+      + 'hidden, and your open pledges are cancelled.',
+    'If we deactivated your account, write to us, and we can delete it for you.',
+  ]);
+  await expect(deleting.getByRole('listitem')).toHaveText([
+    'Records of what you gave, pledged, joined and started, as “Deleted user” and with no end date.',
+    'The texts and photos of your campaigns, also photos you replaced. Closed campaigns stay public.',
+    'Your name in notifications that others already have, for up to 90 days.',
+    'What Razorpay saves about your payments.',
+  ]);
 
   await expect(part(page, 'Questions').getByRole('link', { name: SUPPORT }))
     .toHaveAttribute('href', `mailto:${SUPPORT}?subject=Help%20with%20Utthan`);
@@ -307,8 +319,8 @@ for (const colorScheme of ['light', 'dark']) {
     const stays = deleting.getByRole('heading', { level: 3 }).locator('..');
     await expect(stays).toHaveCSS('border-left', `2px solid ${text}`);
     await expect(stays.getByRole('listitem')).toHaveCount(4);
-    await expect(stays).not.toContainText('we can erase your account');
-    await expect(deleting).toContainText('we can erase your account');
+    await expect(stays).not.toContainText('If we deactivated your account');
+    await expect(deleting).toContainText('If we deactivated your account');
   });
 }
 

@@ -1,6 +1,6 @@
 import {
   API, chooseInMenu, createCampaign, expect, fillPledge, findDay, inDays, moderate, openApproved,
-  openNewcomer, pledgeRice, quantityOf, test, toDay,
+  openNewcomer, PASSWORD, pledgeRice, quantityOf, test, toDay,
 } from './helpers.js';
 
 const pageOf = ({ slug }) => `/campaigns/${slug}`;
@@ -250,6 +250,7 @@ test('a question stays open until it is answered by the server', async ({ openAs
 
   await user.goto('/profile?section=delete');
   await user.getByRole('button', { name: 'Delete my account' }).click();
+  await user.getByLabel('Enter your password').fill(PASSWORD);
   await confirm(user, '**/deleteMe', 'Yes, delete my account', 'Account deleted');
 });
 

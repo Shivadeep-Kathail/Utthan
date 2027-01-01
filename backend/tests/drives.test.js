@@ -671,7 +671,7 @@ describe('everything around it', () => {
     const drive = await makeDrive(MONEY, GOODS, PEOPLE);
     const { _id } = (await pledge(drive, 10)).data.donation;
     ok(await join(drive, donor), 201);
-    ok(await t.request('DELETE', '/users/deleteMe', { as: donor }), 204);
+    ok(await t.deleteMe(donor), 204);
     assert.equal((await GoodsDonation.findById(_id)).status, 'cancelled');
     assert.equal((await reload(drive)).participantCount, 0);
     ok(await pledge(drive, 10, helper), 201);

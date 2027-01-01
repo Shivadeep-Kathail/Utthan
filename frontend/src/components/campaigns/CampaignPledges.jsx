@@ -213,14 +213,17 @@ function Pledge({ pledge, isChosen, onCollect, onRelease }) {
       <div className="min-w-0">
         <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{donorName}</h3>
         <p className="[overflow-wrap:anywhere]">{listItems(pledge.items)}</p>
-        {/* The whole address, because somebody has to go there */}
-        <p className="mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground">
-          <MapPin className="mt-0.5 size-4.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            <span className="sr-only">Pickup: </span>
-            {pledge.address}
-          </span>
-        </p>
+        {/* The whole address, because somebody has to go there. It is erased
+            together with the account of the donor */}
+        {pledge.address && (
+          <p className="mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground">
+            <MapPin className="mt-0.5 size-4.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              <span className="sr-only">Pickup: </span>
+              {pledge.address}
+            </span>
+          </p>
+        )}
       </div>
       <PledgeTrack pledge={pledge} viewer="organiser">
         {pledge.status === 'pledged' && (

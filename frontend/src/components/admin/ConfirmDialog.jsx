@@ -27,6 +27,7 @@ const REASON_MAX = 500;
  *                  for deleting something for good
  * - needsReason:   asks for a reason, which is passed to onConfirm
  * - typeToConfirm: a word that must be typed before confirming
+ * - isLong:        there is much to read, so it is wider on a computer
  * - loading:       it is being done, so the dialog can't be closed
  * - error:         why it didn't work, above the buttons
  * - finalFocus:    see Dialog. For when the button that asked may go
@@ -35,10 +36,12 @@ const REASON_MAX = 500;
  *
  * It starts empty every time it opens.
  */
-function ConfirmDialog({ open, onOpenChange, loading = false, finalFocus, ...props }) {
+function ConfirmDialog({
+  open, onOpenChange, isLong = false, loading = false, finalFocus, ...props
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} isBusy={loading}>
-      <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
+      <DialogContent className={isLong ? 'sm:max-w-xl' : 'sm:max-w-md'} finalFocus={finalFocus}>
         <Question loading={loading} {...props} />
       </DialogContent>
     </Dialog>

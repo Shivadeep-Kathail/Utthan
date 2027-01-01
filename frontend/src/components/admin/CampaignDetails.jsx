@@ -180,9 +180,14 @@ function CampaignDetails({ campaign, isAdmin }) {
       <Part name="Creator">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="min-w-0">{creator?.name || '—'}</span>
-          {creator?.isDeleted && <StatusTag tone="error">Account deactivated</StatusTag>}
+          {creator?.isDeleted && (
+            <StatusTag tone="error">
+              {creator.erasedAt ? 'Account deleted' : 'Account deactivated'}
+            </StatusTag>
+          )}
         </p>
-        <p className="text-sm text-muted-foreground">{creator?.email}</p>
+        {/* The address of an erased account is made up */}
+        {!creator?.erasedAt && <p className="text-sm text-muted-foreground">{creator?.email}</p>}
       </Part>
       {isAdmin && asksFor(campaign, 'money') && (
         <Part name="Payout details">

@@ -16,7 +16,6 @@
  * halfway, the next run goes on from there: everything it creates can be
  * recognised, so nothing is created twice.
  */
-const crypto = require('crypto');
 const fs = require('fs/promises');
 const path = require('path');
 const readline = require('readline/promises');
@@ -33,6 +32,7 @@ const User = require('../models/userModel');
 const { moderate } = require('../services/campaignLifecycle');
 const goodsPledges = require('../services/goodsPledges');
 const payments = require('../services/payments');
+const { toDemoId } = require('../utils/demoAccounts');
 const formatRupees = require('../utils/formatRupees');
 const { findExtension, isOurImage } = require('../utils/images');
 const { atTime, startOfWeek } = require('../utils/indiaTime');
@@ -216,19 +216,6 @@ const readPhotos = async (folder = PHOTOS) => {
 const toEmail = (name) =>
   `${name.toLowerCase().replaceAll(' ', '.')}${EMAIL_END}`;
 
-/**
- * An id that is the same in every run. So the next run finds what is already
- * there, and the database itself refuses to have it twice.
- */
-const toId = (name) =>
-  new mongoose.Types.ObjectId(
-    crypto
-      .createHash('sha256')
-      .update(`utthan demo ${name}`)
-      .digest('hex')
-      .slice(0, 24),
-  );
-
 const findOrCreatePerson = async (name, password, role = 'user') => {
   const email = toEmail(name);
   const person = await User.findOne({ email });
@@ -240,7 +227,7 @@ const findOrCreatePerson = async (name, password, role = 'user') => {
   return (
     person ??
     User.create({
-      _id: toId(email),
+      _id: toDemoId(email),
       name,
       email,
       role,
@@ -302,7 +289,7 @@ const readEvent = ({ inWeeks, day, from, to, weeks = 0 }, now = new Date()) => {
 };
 
 const findOrCreateCampaign = async (demo, creator, photo) => {
-  const _id = toId(demo.photo);
+  const _id = toDemoId(demo.photo);
   const existing = await Campaign.findById(_id);
   if (existing) return existing;
 
@@ -428,7 +415,9 @@ const requireOwnPeople = async (password) => {
   const people = await User.find({
     email: { $in: [MODERATOR, ...PEOPLE].map(toEmail) },
   }).select('+password');
-  const stranger = people.find(({ _id, email }) => !_id.equals(toId(email)));
+  const stranger = people.find(
+    ({ _id, email }) => !_id.equals(toDemoId(email)),
+  );
   if (stranger) {
     refuse(
       `somebody else has signed up as ${stranger.email}. Delete that account first.`,

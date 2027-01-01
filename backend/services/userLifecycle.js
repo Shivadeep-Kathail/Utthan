@@ -3,12 +3,14 @@
  *
  *   changeRole  active user → another role
  *   deactivate  active user → deactivated, by an admin
- *   closeOwn    active user → deactivated, by themselves
  *   recover     deactivated → active
- *   purge       deactivated → erased, only when they have no history
+ *   eraseOwn    active user → erased, by themselves
+ *   purge       deactivated → erased, by an admin
  *
- * "Deactivated" is stored as isDeleted. Changes that could remove an admin run
- * one at a time (see changeAccess), so there is always an active admin left.
+ * "Deactivated" is stored as isDeleted, and "erased" also has erasedAt. Nothing
+ * leads away from there: only an empty record is left, see personalData.js.
+ * Changes that could remove an admin run one at a time (see changeAccess), so
+ * there is always an active admin left.
  */
 const mongoose = require('mongoose');
 const User = require('../models/userModel');
@@ -17,9 +19,11 @@ const Donation = require('../models/donationModel');
 const GoodsDonation = require('../models/GoodsDonationModel');
 const Participation = require('../models/participationModel');
 const AppError = require('../utils/appError');
+const { isDemoAccount } = require('../utils/demoAccounts');
 const { flagCampaignsOf } = require('./campaignLifecycle');
 const live = require('./live');
 const notifications = require('./notifications');
+const { eraseAllOf } = require('./personalData');
 const { releaseAllOf } = require('./promises');
 
 const ACTIVE_ADMIN = { role: 'admin', ...User.ACTIVE };
@@ -70,6 +74,15 @@ const refuseSelf = (id, adminId, message) => {
   if (id === adminId) throw new AppError(message, 400);
 };
 
+const refuseErased = ({ erasedAt }) => {
+  if (erasedAt) {
+    throw new AppError(
+      'This account was deleted, so nothing about it can be changed any more.',
+      409,
+    );
+  }
+};
+
 /** Save only the given fields, so unrelated old data can't fail validation. */
 const update = (user, changes, session) =>
   User.findByIdAndUpdate(user._id, changes, {
@@ -78,9 +91,15 @@ const update = (user, changes, session) =>
   });
 
 /**
- * Returns the user, the campaigns that are hidden because of it, and what
- * they had promised to other campaigns.
+ * Hide the campaigns of a user and give back what they had promised to others.
+ * Returns both, for announceClosed.
  */
+const withdraw = async (user, byId, reason, session) => {
+  const hidden = await flagCampaignsOf(user._id, byId, reason, session);
+  const { pledges, places } = await releaseAllOf(user._id, session);
+  return { hidden, pledges, places };
+};
+
 const deactivateInSession = async (user, byId, reason, session) => {
   const updated = await update(
     user,
@@ -90,19 +109,25 @@ const deactivateInSession = async (user, byId, reason, session) => {
     },
     session,
   );
-  const hidden = await flagCampaignsOf(user._id, byId, reason, session);
-  const { pledges, places } = await releaseAllOf(user._id, session);
-  return { user: updated, hidden, pledges, places };
+  return { user: updated, ...(await withdraw(user, byId, reason, session)) };
+};
+
+const eraseInSession = async (user, byId, session) => {
+  // Everybody who looks at the live site sees what they did
+  if (isDemoAccount(user)) {
+    throw new AppError("Demo accounts can't be deleted.", 409);
+  }
+  const reason = "The creator's account was deleted.";
+  const withdrawn = await withdraw(user, byId, reason, session);
+  return { user: await eraseAllOf(user, session), ...withdrawn };
 };
 
 /** Tell everyone it concerns, after the account was closed. */
-const announceClosed = async ({ user, hidden, pledges, places }, reason) => {
+const announceClosed = async ({ user, pledges, places }) => {
   live.endAllSessions(user.id);
   [...pledges, ...places].forEach(({ campaign }) =>
     live.campaignChanged(campaign),
   );
-  // The user reads theirs if an admin recovers the account
-  await notifications.campaignsFlagged(hidden, reason);
   await notifications.pledgesLost(pledges);
 };
 
@@ -115,6 +140,7 @@ exports.changeRole = (id, adminId, role) => {
   return changeAccess(async (session) => {
     await requireStillAdmin(adminId, session);
     const user = await findUser(id, session);
+    refuseErased(user);
     if (user.isDeleted) {
       throw new AppError('Recover the user before changing their role.', 409);
     }
@@ -132,6 +158,7 @@ exports.deactivate = async (id, adminId) => {
   const closed = await changeAccess(async (session) => {
     await requireStillAdmin(adminId, session);
     const user = await findUser(id, session);
+    refuseErased(user);
     if (user.isDeleted) {
       throw new AppError('This user is already deactivated.', 409);
     }
@@ -144,17 +171,18 @@ exports.deactivate = async (id, adminId) => {
     return deactivateInSession(user, adminId, reason, session);
   });
 
-  await announceClosed(closed, reason);
+  await announceClosed(closed);
+  // The user reads these if an admin recovers the account
+  await notifications.campaignsFlagged(closed.hidden, reason);
   return closed.user;
 };
 
 /** A user deletes their own account. Admins can only leave if another stays. */
-exports.closeOwn = async (id) => {
-  const reason = 'The creator deleted their account.';
+exports.eraseOwn = async (id) => {
   const closed = await changeAccess(async (session) => {
     const user = await findUser(id, session);
     if (user.isDeleted) throw new AppError('User not found.', 404);
-    const result = await deactivateInSession(user, user._id, reason, session);
+    const result = await eraseInSession(user, user._id, session);
 
     if (
       user.role === 'admin' &&
@@ -168,7 +196,7 @@ exports.closeOwn = async (id) => {
     return result;
   });
 
-  await announceClosed(closed, reason);
+  await announceClosed(closed);
 };
 
 /**
@@ -177,8 +205,9 @@ exports.closeOwn = async (id) => {
  */
 exports.recover = async (id) => {
   const user = await findUser(id);
+  refuseErased(user);
   const recovered = await User.findOneAndUpdate(
-    { _id: user._id, isDeleted: true },
+    { _id: user._id, isDeleted: true, ...User.NOT_ERASED },
     { $set: { isDeleted: false }, $unset: { deletedAt: 1, deletedBy: 1 } },
     { returnDocument: 'after' },
   );
@@ -188,7 +217,7 @@ exports.recover = async (id) => {
   return recovered;
 };
 
-/** How many records point to this user. Any at all blocks erasing them. */
+/** How many records point to this user. */
 exports.countActivity = async (id) => {
   const [campaigns, donations, pledges, participations] = await Promise.all([
     Campaign.countDocuments({ creator: id }),
@@ -199,38 +228,25 @@ exports.countActivity = async (id) => {
   return { campaigns, donations, pledges, participations };
 };
 
+/** An admin deletes a deactivated account, whose owner can't log in any more. */
 exports.purge = async (id, adminId) => {
   refuseSelf(id, adminId, 'You cannot permanently delete your own account.');
 
-  const user = await findUser(id);
-  if (!user.isDeleted) {
-    throw new AppError(
-      'Only deactivated users can be permanently deleted.',
-      409,
-    );
-  }
-  if (user.role === 'admin') {
-    throw new AppError('Admin accounts cannot be permanently deleted.', 409);
-  }
-  const activity = await exports.countActivity(user._id);
-  if (Object.values(activity).some((count) => count > 0)) {
-    throw new AppError(
-      'This user has campaigns, donations, pledges or participations, so their record must be kept.',
-      409,
-    );
-  }
-
-  // Still deactivated? They may have been recovered since they were loaded.
-  const { deletedCount } = await User.deleteOne({
-    _id: user._id,
-    isDeleted: true,
-    role: { $ne: 'admin' },
+  const closed = await changeAccess(async (session) => {
+    await requireStillAdmin(adminId, session);
+    const user = await findUser(id, session);
+    refuseErased(user);
+    if (!user.isDeleted) {
+      throw new AppError(
+        'Only deactivated users can be permanently deleted.',
+        409,
+      );
+    }
+    if (user.role === 'admin') {
+      throw new AppError('Admin accounts cannot be permanently deleted.', 409);
+    }
+    return eraseInSession(user, adminId, session);
   });
-  if (deletedCount === 0) {
-    throw new AppError(
-      'This user was changed by someone else. Reload and try again.',
-      409,
-    );
-  }
-  await notifications.removeAllOf(user._id);
+
+  await announceClosed(closed);
 };

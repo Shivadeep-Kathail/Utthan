@@ -182,14 +182,17 @@ const stop = async () => {
   await mongoose.disconnect();
 };
 
+const PASSWORD = 'Password123';
+const passwordHash = bcrypt.hashSync(PASSWORD, 4);
+
 /** Create a user directly in the database, already logged in. */
 const makeUser = async (role = 'user', fields = {}) => {
-  const _id = new mongoose.Types.ObjectId();
+  const _id = fields._id ?? new mongoose.Types.ObjectId();
   const user = {
     _id,
     name: `Test ${role}`,
     email: `${role}-${_id}@example.com`,
-    password: 'not-a-real-hash',
+    password: passwordHash,
     role,
     isDeleted: false,
     ...fields,
@@ -204,8 +207,6 @@ const makeUser = async (role = 'user', fields = {}) => {
 /** Read the login cookie from a response. */
 const readToken = (res) =>
   res.headers.get('set-cookie')?.match(/jwt=([^;]*)/)?.[1];
-
-const PASSWORD = 'Password123';
 
 /** Sign up through the API, with a real password. */
 const signUp = async (name, fields = {}) => {
@@ -228,6 +229,10 @@ const signUp = async (name, fields = {}) => {
 
 const login = (email, password = PASSWORD) =>
   request('POST', '/users/login', { body: { email, password } });
+
+/** Delete one's own account, with the password or what `body` has instead. */
+const deleteMe = (as, body = { password: PASSWORD }) =>
+  request('DELETE', '/users/deleteMe', { as, body });
 
 /** Emails are sent after the answer, so wait for the one to this address. */
 const emailTo = async (address) => {
@@ -456,6 +461,7 @@ module.exports = {
   makeUser,
   signUp,
   login,
+  deleteMe,
   readToken,
   upload,
   uploadDir,

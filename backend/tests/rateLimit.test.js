@@ -54,6 +54,25 @@ test('Google login: only failed attempts count', async () => {
   assert.equal((await t.request('GET', '/users/google')).status, 200);
 });
 
+test('deleting an account: only failed attempts count', async () => {
+  const user = await t.makeUser();
+  const googleUser = await t.makeUser('user', { password: undefined });
+  const guess = (password) => t.deleteMe(user, { password });
+  assert.equal((await t.deleteMe(await t.makeUser())).status, 204);
+
+  assert.deepEqual(
+    await statuses(4, () => guess('wrong-password')),
+    [403, 403, 403, 429],
+  );
+  t.assertRefused(await guess(t.PASSWORD), TOO_MANY);
+  // The same limit for who types an email address
+  const { email } = googleUser;
+  t.assertRefused(await t.deleteMe(googleUser, { email }), TOO_MANY);
+  // The account is still there, and nothing else is refused
+  const me = await t.request('GET', '/users/me', { as: user });
+  assert.equal(me.status, 200, me.text);
+});
+
 test('signup and forgot password count every attempt', async () => {
   // The signups above were the first two of three
   const signUp = (i) =>

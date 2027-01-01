@@ -156,11 +156,13 @@ test('without a password, the profile offers to set one', async ({ openAs }) => 
   await expect(page.getByText(`sent a link to ${email}`)).toBeVisible();
 });
 
-test('a closed account is told so', async ({ openAs }) => {
+test('a deactivated account is told so', async ({ openAs }) => {
   const { page } = await openWithPassword(openAs);
-  await submitLogin(page, (await page.context().googleAccount).email);
-  const closed = await page.request.delete(`${API}/users/deleteMe`);
-  expect(closed.status()).toBe(204);
+  const { email } = await page.context().googleAccount;
+  const admin = await openAs('admin');
+  const { data } = await (await admin.request.get(`${API}/admin/users`, { params: { search: email } })).json();
+  const closed = await admin.request.patch(`${API}/admin/users/${data.users[0]._id}/deactivate`);
+  expect(closed.status()).toBe(200);
   await page.goto('/login');
   await googleButton(page).click();
   await expect(page.getByText('This account has been deactivated.')).toBeVisible();

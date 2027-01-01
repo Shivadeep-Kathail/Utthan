@@ -173,17 +173,12 @@ describe('moderation tells the creator', () => {
     assert.match(texts, /account was deactivated/);
   });
 
-  test('deleting your own account does the same', async () => {
+  test('deleting your own account tells you nothing any more', async () => {
     const leaving = await t.signUp('Closing');
-    names[leaving.id] = 'Closing';
-    await t.makeCampaign(leaving);
-    ok(
-      await t.request('DELETE', '/users/deleteMe', {
-        as: leaving,
-        body: { password: t.PASSWORD },
-      }),
-    );
-    assert.deepEqual(await sent(), ['Closing: campaign-flagged']);
+    const campaign = await t.makeCampaign(leaving);
+    ok(await t.deleteMe(leaving));
+    ok(await moderate('reject', campaign, { reason: REASON }));
+    assert.deepEqual(await sent(), []);
   });
 });
 
@@ -441,7 +436,10 @@ describe('pledges', () => {
     const notification = await only();
     assert.equal(notification.type, 'pledge-cancelled');
     assert.equal(notification.recipient.toString(), creator.id);
-    assert.match(notification.text, /4 × Rice.*account of Leaving/);
+    assert.match(
+      notification.text,
+      /4 × Rice by Leaving for .*account was closed/,
+    );
   });
 
   test('refused pledges tell nobody', async () => {

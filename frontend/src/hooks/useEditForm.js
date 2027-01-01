@@ -79,7 +79,8 @@ export function useEditForm({ campaign, isOrganiser, isLimited, isPayoutUnknown 
       hasPayout: asksFor(campaign, 'money'),
       event: hasEvent && saved.event,
       isLimited,
-      isPayoutUnknown,
+      // An admin can't know those that aren't there, such as of a deleted account
+      isPayoutUnknown: isPayoutUnknown || (!isOrganiser && !campaign.payoutDetails),
     }));
   const form = useForm({
     resolver: zodResolver(schema),

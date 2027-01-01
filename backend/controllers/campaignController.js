@@ -1,4 +1,5 @@
 const { isDeepStrictEqual } = require('util');
+const mongoose = require('mongoose');
 const Campaign = require('../models/campaignModel');
 const User = require('../models/userModel');
 const AppError = require('../utils/appError');
@@ -13,6 +14,8 @@ const nearby = require('../services/nearbyCampaigns');
 const { checkMove, describeLimit } = require('../services/campaignPlace');
 const { listItems } = require('../services/campaignProgress');
 const { countOpen } = require('../services/goodsPledges');
+const { isPersonal, requireNotErased } = require('../services/personalData');
+const { requireActive } = require('../services/promises');
 const { DRIVE, asksFor, whereType } = require('../utils/needs');
 const { readTags } = require('../utils/tags');
 
@@ -114,7 +117,11 @@ const toCreatorCampaign = (campaign) => ({
  */
 const createWithFreeSlug = async (fields, attempts = 10) => {
   try {
-    return await Campaign.create(fields);
+    const [created] = await mongoose.connection.transaction(async (session) => {
+      await requireActive(fields.creator, session);
+      return Campaign.create([fields], { session });
+    });
+    return created;
   } catch (err) {
     if (!err.keyPattern?.slug || attempts === 1) throw err;
     return createWithFreeSlug(fields, attempts - 1);
@@ -515,7 +522,13 @@ exports.updateCampaign = async (req, res, next) => {
     ...(hasNewDate && dateBefore),
   };
   try {
-    await campaign.save();
+    await mongoose.connection.transaction(async (session) => {
+      // Also an admin may have opened the form before the creator left
+      if (isPersonal(changed)) {
+        await requireNotErased(campaign.creator, session);
+      }
+      await campaign.save({ session });
+    });
   } catch (err) {
     if (err.name !== 'DocumentNotFoundError') throw err;
     return next(

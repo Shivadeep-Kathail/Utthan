@@ -622,7 +622,7 @@ describe('logins', () => {
     ok(await t.request('PATCH', path, { as: admin }));
     await isCutOff(a);
     assert.ok(b.connected);
-    ok(await t.request('DELETE', '/users/deleteMe', { as: second }));
+    ok(await t.deleteMe(second));
     await isCutOff(b);
     assert.equal(await isLoggedIn(await t.connect(first)), false);
     assert.equal(await isLoggedIn(await t.connect(second)), false);

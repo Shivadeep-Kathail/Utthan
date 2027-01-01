@@ -322,7 +322,8 @@ const getChangedEventSchema = (saved) =>
  *   hasPayout        it raises money, so it has payout details
  *   event            the fields of its saved date, when that can be changed
  *   isLimited        only the payout and contact details can be changed
- *   isPayoutUnknown  the saved payout details couldn't be loaded
+ *   isPayoutUnknown  the payout details can stay empty: the saved ones couldn't
+ *                    be loaded, or an admin sees that there are none
  */
 export function getEditSchema({ hasPayout, event, isLimited, isPayoutUnknown }) {
   const details = {

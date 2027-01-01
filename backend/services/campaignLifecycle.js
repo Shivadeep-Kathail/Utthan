@@ -12,7 +12,8 @@
  * Approving or reinstating a campaign that has already received everything it
  * asked for closes it straight away. Both are refused while the creator's
  * account is deactivated, because nobody would be running the campaign, and to
- * the creator themselves: someone else has to look at it first.
+ * the creator themselves: someone else has to look at it first. When the account
+ * was deleted, that is for good.
  *
  * Each change is a single database update that also requires the campaign to
  * still be in the state we checked. If two people act at the same moment, one
@@ -158,6 +159,16 @@ const requireActiveCreator = async (creatorId, done, session) => {
     { session, timestamps: false },
   );
   if (matchedCount === 0) {
+    const isErased = await User.exists({
+      _id: creatorId,
+      erasedAt: { $ne: null },
+    }).session(session);
+    if (isErased) {
+      throw new AppError(
+        `The creator's account was deleted, so this campaign cannot be ${done} any more.`,
+        409,
+      );
+    }
     throw new AppError(
       `The creator's account is deactivated, so this campaign cannot be ${done}. An admin has to recover the account first.`,
       409,

@@ -18,7 +18,7 @@ const hold = async (page, url) => {
 const SECTIONS = [
   ['details', 'Your details', 'Your name is shown on your campaigns'],
   ['password', 'Password', 'Changing it logs you out'],
-  ['delete', 'Delete account', 'You will be logged out'],
+  ['delete', 'Delete account', 'Print your receipts first.'],
 ];
 const WIDTHS = [320, 360, 768, 959, 960, 1199, 1200, 1440];
 const item = (page, name) => page.getByRole('tab', { name });
@@ -480,18 +480,4 @@ test('a wrong current password is said at its field', async ({ openAs }) => {
   await fill(PASSWORD);
   await expect(section(page, 'Password').getByRole('status')).toContainText('Password changed successfully');
   await expect(current).toHaveValue('');
-});
-
-test('deleting the account says what will happen, and asks first', async ({ openAs }) => {
-  const page = await openNewcomer(openAs, 'Undecided');
-  await page.goto('/profile?section=delete');
-  await expect(section(page, 'Delete account').getByRole('listitem')).toHaveCount(4);
-  const open = page.getByRole('button', { name: 'Delete my account' });
-  await open.click();
-  const question = page.getByRole('dialog', { name: 'Delete your account?' });
-  await expect(question).toContainText('@example.com');
-  await question.getByRole('button', { name: 'Cancel' }).click();
-  await expect(question).toBeHidden();
-  await expect(open).toBeFocused();
-  expect((await page.request.get(`${API}/users/me`)).status()).toBe(200);
 });

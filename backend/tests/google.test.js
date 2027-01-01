@@ -280,11 +280,12 @@ describe('an address that Google does not run', () => {
 describe('a deactivated account', () => {
   test('stays closed, and opens again when it is recovered', async () => {
     const lata = makePerson('Lata');
-    const as = sessionOf(await logIn(lata));
+    await logIn(lata);
     await t.signUp('Mira', { email: 'mira@gmail.com' });
     const mira = makePerson('Mira');
-    await t.request('DELETE', '/users/deleteMe', { as });
-    await t.User.updateOne({ email: mira.email }, { isDeleted: true });
+    for (const { email } of [lata, mira]) {
+      await t.User.updateOne({ email }, { isDeleted: true });
+    }
 
     const count = await countUsers();
     expectRefused(await logIn(lata), 403, /has been deactivated/);

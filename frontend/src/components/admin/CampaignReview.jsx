@@ -49,6 +49,13 @@ function goToStart(box) {
 /** Why somebody can't let it go live. The buttons for that aren't there then. */
 function Hindrance({ campaign, user }) {
   if (campaign.isDeleted || !['pending', 'flagged'].includes(campaign.status)) return null;
+  if (campaign.creator?.erasedAt) {
+    return (
+      <Notice look="warning" title="The creator's account was deleted">
+        This campaign can&apos;t go live any more. You can reject or delete it.
+      </Notice>
+    );
+  }
   if (campaign.creator?.isDeleted) {
     return (
       <Notice look="warning" title="The creator's account is deactivated">

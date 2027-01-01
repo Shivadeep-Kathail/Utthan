@@ -48,7 +48,7 @@ Every architectural decision in this project is deliberate and documented below,
 - **Moderation:** new campaigns start as `pending` and go through an admin/moderator approval workflow (approve, reject, flag, reinstate, close, restore). Rejecting or flagging needs a reason, which the creator sees, and every change is recorded with who made it and when
 - **Moderation panel:** pending, active, flagged, rejected, closed and deleted campaigns with live counts, each reviewed next to the list with its history. After a decision the next one opens, and J, K, A and R work as keys. Permanent deletion is for admins only
 - **Live statistics:** the home page shows the total raised, active campaigns, people taking part and items collected, counted from the actual records and refreshed every five minutes. Each is shown from a minimum on, for example 10 active campaigns. Numbers that are still zero are left out. The campaign review page shows how many campaigns each tab holds, what is new this week and what was raised this month
-- **User management:** admins can search and filter users, see their activity, change roles, deactivate and recover accounts, and permanently delete accounts that have no history. At least one active admin always remains
+- **User management:** admins can search and filter users, see their activity, change roles, deactivate and recover accounts, and permanently delete deactivated ones. At least one active admin always remains
 - **Tags:** up to five per campaign, in any script. "School Books" and "#school_books" are the same tag. A click on one finds the other campaigns that have it
 - **AI suggestions:** while creating or editing a campaign, a button asks Google Gemini for a category and tags that fit the title and description. An empty category is filled in; tags are only added with a click, and nothing the creator chose is replaced. Without an API key the button is hidden, and when Gemini is down the form works as before
 - **Discovery:** filter by type, category and tag, sort, paginate, and limit fields; filters are synced to the URL on the frontend, where unknown filters are left out and a page number that is too high opens the last page
@@ -69,9 +69,9 @@ Every architectural decision in this project is deliberate and documented below,
 - **Dashboard:** *Overview* (only what needs you now: pledges to collect, campaigns that were rejected or are under review, missing payout details, what you promised, unread notifications), *My campaigns* (status, progress, manage, edit, delete), *My donations* (what you gave, with receipts to print; payments that weren't completed and pledges that weren't collected only on request; pledges that wait to be collected with how far they are and a button to cancel), *Participation* (campaigns you joined, with the event pass and leave) and *Notifications*
 - **Creator tools:** the manage panel shows a campaign's donations, participants or goods pledges depending on its type, and a tab for each in a community drive. Creators of goods campaigns also see the pledges on the campaign page, with the address and date, and mark them as collected or release them in either place. The dashboard says how many are waiting
 - **Profile and settings:** a dedicated page for profile updates, password change and account deletion
-- **Privacy page:** what is saved, who can see it, which other services get something, and what stays after an account is deleted. The footer and the sign-up page lead to it. Change it together with the code it describes
+- **Privacy page:** what is saved, who can see it, which other services get something, and what stays after an account is deleted, with the details [further down](#deleting-an-account). The footer and the sign-up page lead to it. Change it together with the code it describes
 - **Role-aware navigation:** the navbar shows an Admin link to admins and moderators
-- **Security layers:** a list of everything the browser may load, Helmet, credentialed CORS, rate limiting (stricter on login, also with Google, signup and password reset, on opening contact details and on searching for addresses), request size limits, a limit on live connections per address, centralized error handling, a log without personal data, maximum lengths, and an input check that refuses database operators, repeated parameters and endlessly nested lists. Text is stored exactly as typed, and React escapes it when it is shown
+- **Security layers:** a list of everything the browser may load, Helmet, credentialed CORS, rate limiting (stricter on login, also with Google, signup, password reset and deleting an account, on opening contact details and on searching for addresses), request size limits, a limit on live connections per address, centralized error handling, a log without personal data, maximum lengths, and an input check that refuses database operators, repeated parameters and endlessly nested lists. Text is stored exactly as typed, and React escapes it when it is shown
 - **UI:** responsive, light and dark themes, keyboard use and readable contrast (WCAG AA), and an error screen instead of a blank page. Each page's code is downloaded only when it is opened
 
 **In progress and planned**
@@ -98,7 +98,7 @@ stateDiagram-v2
     [*] --> pending: Creator submits
     pending --> active: Admin or moderator approves
     pending --> rejected: Admin or moderator rejects
-    active --> flagged: Flagged for review, or creator's account deactivated
+    active --> flagged: Flagged for review, or creator's account deactivated or deleted
     active --> closed: Goal reached, ended by its creator, or closed by admin or moderator
     active --> pending: Creator changes key details
     flagged --> active: Reinstated
@@ -114,12 +114,28 @@ Only `active` campaigns accept donations, pledges and participants. The public c
 - Contact details are only for people who are logged in and can see the campaign, and not while the creator's account is deactivated.
 - Creators can end their own active campaign, and nobody can open it again. Open pledges can still be collected, and a payment that is on its way still counts. People who joined are told.
 - A campaign that looks for people never closes by itself, because someone can always leave again.
-- While a creator's account is deactivated, their campaigns can't be approved or reinstated.
-- When an account is deactivated or deleted, its open pledges are cancelled and its places in campaigns that haven't closed are free again. Recovering the account doesn't bring them back.
+- While a creator's account is deactivated, their campaigns can't be approved or reinstated. After it was deleted, they never can, so only closed ones stay public.
+- When an account is deactivated or deleted, its open pledges are cancelled and its places in campaigns that haven't closed are free again. Recovering a deactivated account doesn't bring them back.
+- Deleting an account can't be undone, see [Deleting an account](#deleting-an-account).
 - Pledged goods can be collected from the next day up to 90 days ahead. Until they are, the donor can cancel the pledge and the creator can release it.
 - People can leave a campaign they joined at any time, also after it was closed, hidden or deleted.
 - Moderators and admins can't approve or reinstate their own campaigns. Someone else on the team has to.
 - Any campaign can be soft-deleted, and a restored one returns to `pending`. Only an admin can delete one permanently, and never one that has received money, or for which a payment was started in the last two days.
+
+### Deleting an account
+
+The privacy page says this in short. These are the details:
+
+- **Before:** people enter their password, or their email address when they only use Google. The server checks it. The demo accounts and the only admin can't be deleted.
+- **No way back,** also not for an admin. Nobody can open the receipts of this person any more, so the page says to print them first. The same email address can sign up again, as somebody new.
+- **Erased:** name, email address, phone number, password, Google's number for the person, pickup addresses, their notifications, and the payout and contact details of their campaigns.
+- **Campaigns:** live ones are hidden for good, and those that wait for a review can't be approved any more. Closed ones stay public, by "Deleted user".
+- **Pledges and places:** open pledges are cancelled. Places in campaigns that haven't closed are free again, and no record of them is left. Places in closed campaigns stay on record.
+- **Records stay with no end date,** so that the totals stay right. A payment that arrives later still counts.
+- **Texts and photos stay,** also when the person wrote their own name in a text. An admin can change such a text. Photos that were replaced stay until somebody runs `cleanImages.js`.
+- **The name stays in notifications** that others already have, until these are deleted after 90 days.
+- **At other services:** Razorpay keeps what it saves about payments, by its own rules. Brevo's log has the address of somebody who asked for a new password, for up to a month.
+- **Deactivated accounts:** their owners can't log in, so they have to write to us. An admin deletes the account with "Delete permanently", which erases the same.
 
 ## How a donation works
 
@@ -169,7 +185,8 @@ sequenceDiagram
 - **There is always an admin.** Role changes, deactivations and account deletions go through `services/userLifecycle.js` in a MongoDB transaction that first updates every active admin. Two of them can't overlap, so two admins demoting each other can't both succeed.
 - **An approved campaign stays near its place.** The first approval saves the coordinates in the same update, and [services/campaignPlace.js](backend/services/campaignPlace.js) measures every later move from there, so many small moves don't add up to a big one. Only the creator and admins get these coordinates.
 - **Allowlisted queries.** Each list endpoint names the fields that can be filtered, sorted and returned. Anything else in the query string is ignored, so private fields such as payout and contact details can't be requested.
-- **Soft deletes.** Campaigns and users are marked rather than removed, and admins can restore them. Permanent deletion is refused for campaigns that received money and for users with any campaigns, donations, pledges or participations.
+- **Soft deletes for campaigns.** They are marked rather than removed, and admins can restore them. Permanent deletion is refused for campaigns that received money.
+- **A deleted account leaves an empty record.** Donations and campaigns have to keep adding up, so the record stays, but everything personal is taken out of it, and out of the person's campaigns and pledges, in one transaction. [services/personalData.js](backend/services/personalData.js) is the one list of what that is: a new field with something personal belongs there. Everything that saves personal data checks in its own transaction that the account still exists, so a request on its way can't bring any back.
 - **One address in production.** The backend also delivers the built website ([services/website.js](backend/services/website.js)), so pages, API and live connection share an address, and the cookie never travels between websites. Every address of a page gets the same file, while unknown ones under `/api` and `/uploads` stay a `404`.
 - **The browser only loads what is listed.** [config/securityHeaders.js](backend/config/securityHeaders.js) names our own address, Razorpay, Google's login, the map images of OpenStreetMap and our own space in Cloudinary. Scripts written into a page never run. The browser tests use the same rules, so a page that needs anything else fails there.
 - **Limits count the right person.** Behind a proxy, all visitors come from one address, and the header with the real one can be made up. [utils/visitorAddress.js](backend/utils/visitorAddress.js) counts the proxies from our side, so what a visitor adds never matters. The rate limits and the limit on live connections share it.
@@ -292,6 +309,8 @@ Live updates use Socket.IO on the same server, over WebSocket only (`/socket.io`
 
 The campaign lists accept `type`, `category`, `tags` (one tag), `status`, `sort` (comma-separated, `-` for descending), `fields`, `page`, `limit` (max 100) and comparison operators such as `amountNeeded[gte]=5000`. `type` finds campaigns by what they need: `goods-donation` also finds the community drives that collect goods, and so on. `community-drive` finds only drives. Unsupported parameters are ignored. Paginated responses include `results`, `total`, `page` and `totalPages`.
 
+`/users/deleteMe` needs the `password`, or the `email` of an account that only uses Google. It answers `403` when it is wrong, and `429` after 10 wrong answers in 15 minutes.
+
 `/users/resetPassword` needs the `code` from the link in the email, `password` and `passwordConfirm`.
 
 `/campaign/nearby` needs `lng` and `lat` in the body, and accepts `radius` in km (1 to 200, default 25), `type`, `category` and `tags`. It returns at most the 100 nearest active campaigns, each with its `distance` in km, and `total` counts all of them.
@@ -308,7 +327,7 @@ The campaign lists accept `type`, `category`, `tags` (one tag), `status`, `sort`
 
 Every answer has a request ID in `X-Request-Id`. The lines about that request in the server's log have the same one.
 
-The user list accepts `search` (part of a name or email), `role`, `state` (`active` or `deactivated`), `sort`, `page` and `limit`.
+The user list accepts `search` (part of a name or email), `role`, `state` (`active`, `deactivated` or `deleted`), `sort`, `page` and `limit`.
 
 Each entry in the `items` of a goods campaign has a `name`, a whole number `needed` and optionally a `unit`: `pieces`, `kg`, `litres`, `packets`, `sets` or `pairs`. A pledge gets the unit of the campaign, whatever the request says.
 
@@ -350,7 +369,8 @@ PORT=8080
 # Requests allowed per visitor every 15 minutes (100 when empty). Raise it for development
 RATE_LIMIT_MAX=5000
 
-# Failed logins, signups and reset emails allowed every 15 minutes (10 of each when empty)
+# Failed logins, signups, reset emails and failed attempts to delete an account allowed
+# every 15 minutes (10 of each when empty)
 AUTH_RATE_LIMIT_MAX=100
 
 # Where the website runs: it may call the API, and emails link to it
@@ -500,7 +520,7 @@ The website of the browser tests is built and delivered by the backend, like in 
 
 The tests and their servers run in UTC, like on Render and on GitHub, and the browser is in India. So tests take dates from `inIndia`, `writeDate` and `inDays` in [helpers.js](frontend/tests/helpers.js), and never from the clock of the computer: until 5:30 am in India, that is still on the day before. Not every computer draws a text equally wide either, so `widenLetters` checks places where one more line would move the page.
 
-510 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, refused, used too often or never answers, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, the four steps to create a campaign with photos that fail, amounts that only typing changes, errors of the server and the question before leaving, editing a campaign on one page with what is locked, what is wrong, the bar to save changes, how far an approved campaign can be moved and the question before a new review, community drives from the form to the last pledge, when an event takes place and how long people can join it, also in a browser outside India, reaching the organiser of a campaign, acknowledgements and event passes on the screen and on paper, ending a campaign, long words and links on a phone, a tablet and a computer, the account menu, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, the filters and the map with the keyboard, what the dashboard says needs you, managing a campaign, the sections of the profile with what goes wrong in them, the pages for logging in, a new password and an address that does not exist, and the admin pages: the review queue with its keys, a campaign that somebody else has changed, a tab that is opened right after a decision, and managing users. They also check that a demo says so on every page, and that the browser keeps nothing that the privacy page doesn't name. Every page is also checked for accessibility with axe-core, in both themes, with the Tab key and with text of twice the size. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
+516 browser tests cover the main journeys: signing up and coming back to the page you wanted, logging in with Google with and without an older account, a server that fails while the site loads, logging out without a connection, editing a profile, creating and approving a campaign, also when the address search is down, refused, used too often or never answers, the creator's account is deactivated or the creator is a moderator, editing one while the server is slow or something can't be loaded, donating, joining, leaving a campaign that has ended, pledging, items in different units, a pledge that is refused, released or cancelled, admin access, the home page with its numbers, its live campaign and the four ways to help, finding campaigns nearby with and without sharing a location, turning the pages of a list, filters in the address, where a page starts and where Back returns to, writing and finding tags, suggestions by the AI and the form without them, saying what you can give and pledging it, with and without the AI, the four steps to create a campaign with photos that fail, amounts that only typing changes, errors of the server and the question before leaving, editing a campaign on one page with what is locked, what is wrong, the bar to save changes, how far an approved campaign can be moved and the question before a new review, community drives from the form to the last pledge, when an event takes place and how long people can join it, also in a browser outside India, reaching the organiser of a campaign, acknowledgements and event passes on the screen and on paper, ending a campaign, long words and links on a phone, a tablet and a computer, the account menu, the menu on phones, a browser that blocks stored data, notifications, the pledges they open and deleting them, a session that ends while someone reads a public page, live updates with and without interruptions, the colours and focus outline in the light and the dark theme, every need on the campaign page and how it moves, the header, titles and where the focus goes on another page, the filters and the map with the keyboard, what the dashboard says needs you, managing a campaign, the sections of the profile with what goes wrong in them, deleting an account with what others see afterwards, the pages for logging in, a new password and an address that does not exist, and the admin pages: the review queue with its keys, a campaign that somebody else has changed, a tab that is opened right after a decision, and managing users. They also check that a demo says so on every page, and that the browser keeps nothing that the privacy page doesn't name. Every page is also checked for accessibility with axe-core, in both themes, with the Tab key and with text of twice the size. They use the built website and the real API on their own ports with a temporary database, so your running site is not affected.
 
 ```bash
 cd frontend
@@ -574,7 +594,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] RBAC middleware (user, moderator, admin)
 - [x] Campaign CRUD with slugs, ownership checks and soft delete
 - [x] Admin moderation endpoints and admin user management
-- [x] User lifecycle: roles, deactivate, recover, and always one admin left
+- [x] User lifecycle: roles, deactivate, recover, erase, and always one admin left
 - [x] Campaign lifecycle with reasons, history and conflict handling
 - [x] Automated API tests and linting
 - [ ] Contact between creators and their supporters

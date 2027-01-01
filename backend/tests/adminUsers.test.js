@@ -254,12 +254,10 @@ describe('deactivate and recover', () => {
       });
     const join = (campaign, as) =>
       t.request('POST', `/campaign/${campaign.slug}/join`, { as });
-    const deleteMe = (user) =>
-      t.request('DELETE', '/users/deleteMe', { as: user });
 
     for (const [name, leaves] of [
       ['is deactivated', (user) => act(admin, user, 'deactivate')],
-      ['deletes their account', deleteMe],
+      ['deletes their account', (user) => t.deleteMe(user)],
     ]) {
       test(`is free again when someone ${name}`, async () => {
         const [owner, user, other] = await Promise.all(
@@ -383,7 +381,7 @@ describe('deactivate and recover', () => {
 });
 
 describe('at least one admin always remains', () => {
-  const deleteMe = (as) => t.request('DELETE', '/users/deleteMe', { as });
+  const { deleteMe } = t;
 
   test('the only admin cannot remove their own access', async () => {
     const res = await deleteMe(admin);
@@ -438,12 +436,16 @@ describe('at least one admin always remains', () => {
 });
 
 describe('permanent delete', () => {
-  test('removes a deactivated user without history', async () => {
+  // erase.test.js has everything that is erased
+  test('empties the record of a deactivated user', async () => {
     const user = await t.makeUser('user');
     assert.equal((await purge(admin, user)).status, 409);
     await act(admin, user, 'deactivate');
     assert.equal((await purge(admin, user)).status, 204);
-    assert.equal(await saved(user), null);
+    const { name, email, deletedBy } = await saved(user);
+    assert.equal(name, 'Deleted user');
+    assert.notEqual(email, user.email);
+    assert.equal(deletedBy.toString(), admin.id);
   });
 
   test('never removes an admin', async () => {
@@ -452,7 +454,7 @@ describe('permanent delete', () => {
     assert.ok(await saved(other));
   });
 
-  test('is refused when the user has any history', async () => {
+  test('keeps what the user gave and started', async () => {
     const owner = await t.makeUser('user');
     const campaign = (await t.makeCampaign(owner))._id;
     const history = {
@@ -478,10 +480,13 @@ describe('permanent delete', () => {
     };
     for (const [name, create] of Object.entries(history)) {
       const user = await t.makeUser('user', { isDeleted: true });
-      await create(user);
+      const { constructor: Model, _id } = await create(user);
       const res = await purge(admin, user);
-      assert.equal(res.status, 409, `${name}: ${res.text}`);
-      assert.ok(await saved(user), name);
+      assert.equal(res.status, 204, `${name}: ${res.text}`);
+      assert.equal((await saved(user)).name, 'Deleted user');
+      const isKept = Boolean(await Model.exists({ _id }));
+      // A place in a campaign that goes on is free again
+      assert.equal(isKept, name !== 'participation', name);
     }
   });
 });

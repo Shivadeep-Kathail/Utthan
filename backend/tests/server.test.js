@@ -327,12 +327,16 @@ describe('running', () => {
     assert.deepEqual(signUp.options, options);
 
     // With other options, the browser would keep the login
-    const headers = { Cookie: signUp.value };
+    const headers = {
+      Cookie: signUp.value,
+      'Content-Type': 'application/json',
+    };
+    const body = JSON.stringify({ password: 'Password123' });
     for (const [method, address] of [
       ['POST', '/users/logout'],
       ['DELETE', '/users/deleteMe'],
     ]) {
-      const ended = await send(method, address, { headers });
+      const ended = await send(method, address, { headers, body });
       assert.equal(ended.value, 'jwt=', address);
       assert.deepEqual(ended.options, options, address);
     }

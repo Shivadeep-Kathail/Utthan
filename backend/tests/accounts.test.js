@@ -405,8 +405,8 @@ describe('deleted accounts', () => {
   test('cannot log in, reset their password or use an old session', async () => {
     const user = await t.signUp('Gita');
     const link = await askForLink(user.email);
-    const res = await t.request('DELETE', '/users/deleteMe', { as: user });
-    assert.equal(res.status, 204);
+    const res = await t.deleteMe(user);
+    assert.equal(res.status, 204, res.text);
 
     const refused = await t.login(user.email);
     const wrong = await t.login(user.email, 'wrong-password');
@@ -430,7 +430,7 @@ describe('deleted accounts', () => {
         status: 'pending',
       }),
     ]);
-    await t.request('DELETE', '/users/deleteMe', { as: user });
+    assert.equal((await t.deleteMe(user)).status, 204);
     const saved = await t.Campaign.findById(live._id).select(
       '+moderationHistory',
     );
@@ -489,7 +489,7 @@ describe('accounts older than the isDeleted field', () => {
       as: user,
     });
     assert.ok(list.data.users.some((u) => u.email === user.email));
-    const only = await t.request('DELETE', '/users/deleteMe', { as: user });
+    const only = await t.deleteMe(user);
     assert.equal(only.status, 409, only.text);
     await askForLink(user.email);
   });

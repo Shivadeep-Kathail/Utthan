@@ -38,7 +38,9 @@ const LIST_OPTIONS = {
 // Campaign Listing
 const getCampaignsByQuery = (query) => async (req, res) => {
   const { rows, paging } = await new ApiFeatures(
-    Campaign.find(query).populate('creator', 'name email isDeleted').lean(),
+    Campaign.find(query)
+      .populate('creator', 'name email isDeleted erasedAt')
+      .lean(),
     req.query,
     LIST_OPTIONS,
   ).run();
@@ -99,7 +101,7 @@ exports.getCampaignCounts = async (req, res) => {
 exports.getCampaign = async (req, res, next) => {
   const campaign = await Campaign.findById(req.params.id)
     .select('+moderationHistory')
-    .populate('creator', 'name email isDeleted')
+    .populate('creator', 'name email isDeleted erasedAt')
     .populate('moderationHistory.by', 'name');
   if (!campaign) {
     return next(new AppError('No campaign found!', 404));

@@ -19,6 +19,7 @@ export const STATE_OPTIONS = [
   { value: '', label: 'All accounts' },
   { value: 'active', label: 'Active' },
   { value: 'deactivated', label: 'Deactivated' },
+  { value: 'deleted', label: 'Deleted' },
 ];
 
 /**
@@ -61,30 +62,21 @@ export const USER_ACTIONS = {
     typeToConfirm: 'DELETE',
     question: 'Delete this account permanently?',
     description:
-      'The account will be erased from the database. This cannot be undone.',
+      'Their name, email address, phone number, pickup addresses, payout and contact details are erased. What they gave and started stays, under the name “Deleted user”. Nobody can open their receipts after that. This cannot be undone.',
     done: 'User permanently deleted.',
     run: (user) => permanentlyDeleteUser(user._id),
   },
-};
-
-const getPurgeBlocker = (user, activity) => {
-  if (user.role === 'admin') {
-    return 'Admins can’t be deleted permanently. Recover the account and change its role first.';
-  }
-  if (Object.values(activity).some((count) => count > 0)) {
-    return 'This user has history on Utthan, so their record must be kept.';
-  }
-  return null;
 };
 
 /**
  * The actions for this user, as [{ name, blocker }]. `blocker` says why the
  * action isn't allowed, or is null when it is.
  *
- * Deleting permanently depends on the user's activity, so it is only included
- * when that is known (in the details dialog).
+ * Nothing is left to do for a deleted account. Deleting one can't be undone, so
+ * it is only included where the details are shown too.
  */
-export function getUserActions(user, activity) {
+export function getUserActions(user, { hasDetails = false } = {}) {
+  if (user.erasedAt) return [];
   if (!user.isDeleted) {
     return [
       { name: 'role', blocker: null },
@@ -99,8 +91,14 @@ export function getUserActions(user, activity) {
   }
   return [
     { name: 'recover', blocker: null },
-    ...(activity
-      ? [{ name: 'purge', blocker: getPurgeBlocker(user, activity) }]
+    ...(hasDetails
+      ? [{
+        name: 'purge',
+        blocker:
+          user.role === 'admin'
+            ? 'Admins can’t be deleted permanently. Recover the account and change its role first.'
+            : null,
+      }]
       : []),
   ];
 }

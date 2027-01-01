@@ -317,6 +317,13 @@ for (const theme of ['light', 'dark']) {
         await button(page, 'Delete my account').click();
         await expect(page.getByRole('dialog')).toBeVisible();
       }],
+      ['a wrong password there', '/profile?section=delete', async () => {
+        await button(page, 'Delete my account').click();
+        const password = page.getByLabel('Enter your password');
+        await password.fill('not-my-password');
+        await password.press('Enter');
+        await expect(page.getByRole('alert')).toHaveText('This password is incorrect.');
+      }],
     ]);
   });
 

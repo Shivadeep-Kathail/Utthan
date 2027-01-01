@@ -61,6 +61,7 @@ test('logging out says so when it fails', async ({ openAs }) => {
   // Deleting the account logs out on the server, without that request
   await page.goto('/profile?section=delete');
   await page.getByRole('button', { name: 'Delete my account' }).click();
+  await page.getByLabel('Enter your password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Yes, delete my account' }).click();
   await expect(page.getByText('Account deleted')).toBeVisible();
   await expect(page).toHaveURL('/');

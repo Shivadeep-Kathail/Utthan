@@ -15,13 +15,19 @@ const LIST_OPTIONS = {
     'image',
     'isDeleted',
     'deletedAt',
+    'erasedAt',
     'createdAt',
   ],
 };
 
-const STATES = { active: User.ACTIVE, deactivated: { isDeleted: true } };
+const STATES = {
+  active: User.ACTIVE,
+  // Those that can be recovered
+  deactivated: { isDeleted: true, ...User.NOT_ERASED },
+  deleted: { erasedAt: { $ne: null } },
+};
 
-/** ?state=active|deactivated and ?search= (part of a name or email). */
+/** ?state=active|deactivated|deleted and ?search= (part of a name or email). */
 const readListFilters = ({ state, search }) => {
   const hasState = typeof state === 'string' && Object.hasOwn(STATES, state);
   const filters = hasState ? { ...STATES[state] } : {};

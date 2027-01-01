@@ -3,7 +3,7 @@
   "info": {
     "title": "Utthan API",
     "version": "1.0.0",
-    "description": "The API behind [Utthan](https://github.com/Shivadeep-Kathail/Utthan), a website where people donate money, pledge goods or join as volunteers.\n\nIt describes every address of the API. Live totals and notifications come over Socket.IO, and are described in the README.\n\n## Logging in\n\nThese requests log in: `signup`, `login`, `google`, `resetPassword` and `updatePassword`. Their answer sets the cookie `jwt`, with a signed token in it. The token is never in the answer itself.\n\n- The cookie is **httpOnly**: scripts on a page can't read it. The browser sends it by itself with every request.\n- It is `SameSite=Lax`, so another website can't change anything here in your name. In production it is also `Secure`, and never sent without encryption.\n- It works for as long as the server's settings say (`JWT_COOKIE_EXPIRY` and `JWT_EXPIRY`), and ends earlier when the password is changed or the account is deactivated.\n- Logging out removes the cookie from the browser. The server keeps no list of logins, so a copy of the token would still work until its time is over.\n- A page on another address than the API has to ask the browser to send it (`credentials: 'include'`). Only the website itself may do that (`FRONTEND_URL`).\n\nThere are three roles: `user`, `moderator` and `admin`. Each request below says who may use it.\n\n## Answers\n\nAn answer that worked has `status: \"success\"`, and mostly `data`. An error has `status: \"fail\"` (4xx) or `\"error\"` (5xx), and a `message` that can be shown to people.\n\n- Amounts of money are in rupees. Only an order of Razorpay is in paise.\n- Dates are in UTC. IDs are 24 letters and digits. A campaign also has a readable `slug`, such as `school-kits-for-nagpur`.\n- Every answer has an `X-Request-Id`. The lines about this request in the server's log have the same one.\n- An address that isn't there gets a 404: `Cannot find <address> on this server!` Next to addresses that need a login, it gets a 401 without one.\n\n## Errors that every request can get\n\n| Status | When |\n| --- | --- |\n| 400 | `The request is not valid JSON.` |\n| 400 | `The request must be an object, not a list.` |\n| 400 | `The request has too many lists inside each other.` More than 10 levels. |\n| 400 | `Names in a request cannot start with \"$\" or \"__\".` |\n| 400 | `The request has a character that cannot be used.` The character with the number 0. |\n| 400 | `\"<name>\" can only be sent once.` A parameter in the address was repeated. |\n| 400, 415 | `The request could not be understood.` For example an unknown encoding. |\n| 413 | `The request is too large.` |\n| 429 | `Too many requests. Please wait 15 minutes and try again.` The general limit. |\n| 500 | `Something went wrong!` The reason is only in the log. |\n\nOnly `/api/health` and the webhook of Razorpay are checked in another way.\n\n## Limits\n\nEach can be changed with a setting of the server. A visitor is one internet address.\n\n| What | Limit | Setting |\n| --- | --- | --- |\n| All requests, except the health check and the webhook | 100 in 15 minutes for each visitor | `RATE_LIMIT_MAX` |\n| `login` and `google` | 10 that fail in 15 minutes, for each of the two | `AUTH_RATE_LIMIT_MAX` |\n| `signup` and `forgotPassword` | 10 in 15 minutes, for each of the two | `AUTH_RATE_LIMIT_MAX` |\n| Contact details of organisers | 30 in 15 minutes for each account | `CONTACT_RATE_LIMIT_MAX` |\n| Searching for a place | 30 in 15 minutes for each visitor | `ADDRESS_RATE_LIMIT_MAX` |\n| Questions to the AI, with a login | 20 a day for each account | `AI_DAILY_LIMIT` |\n| Questions to the AI, without a login | 100 a day for all visitors together | `AI_VISITOR_LIMIT` |\n| The same | 5 in 15 minutes for each visitor | `AI_RATE_LIMIT_MAX` |\n\nQuestions that the AI didn't answer don't count. A day starts at midnight in India.\n\nThree limits are fixed: a request can have 10 kB, a photo 5 MB, and a webhook 100 kB.\n\nAnswers say how much is left in `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`. After a limit of 15 minutes, `Retry-After` says how many seconds to wait.",
+    "description": "The API behind [Utthan](https://github.com/Shivadeep-Kathail/Utthan), a website where people donate money, pledge goods or join as volunteers.\n\nIt describes every address of the API. Live totals and notifications come over Socket.IO, and are described in the README.\n\n## Logging in\n\nThese requests log in: `signup`, `login`, `google`, `resetPassword` and `updatePassword`. Their answer sets the cookie `jwt`, with a signed token in it. The token is never in the answer itself.\n\n- The cookie is **httpOnly**: scripts on a page can't read it. The browser sends it by itself with every request.\n- It is `SameSite=Lax`, so another website can't change anything here in your name. In production it is also `Secure`, and never sent without encryption.\n- It works for as long as the server's settings say (`JWT_COOKIE_EXPIRY` and `JWT_EXPIRY`), and ends earlier when the password is changed or the account is deactivated or deleted.\n- Logging out removes the cookie from the browser. The server keeps no list of logins, so a copy of the token would still work until its time is over.\n- A page on another address than the API has to ask the browser to send it (`credentials: 'include'`). Only the website itself may do that (`FRONTEND_URL`).\n\nThere are three roles: `user`, `moderator` and `admin`. Each request below says who may use it.\n\n## Answers\n\nAn answer that worked has `status: \"success\"`, and mostly `data`. An error has `status: \"fail\"` (4xx) or `\"error\"` (5xx), and a `message` that can be shown to people.\n\n- Amounts of money are in rupees. Only an order of Razorpay is in paise.\n- Dates are in UTC. IDs are 24 letters and digits. A campaign also has a readable `slug`, such as `school-kits-for-nagpur`.\n- Every answer has an `X-Request-Id`. The lines about this request in the server's log have the same one.\n- An address that isn't there gets a 404: `Cannot find <address> on this server!` Next to addresses that need a login, it gets a 401 without one.\n\n## Errors that every request can get\n\n| Status | When |\n| --- | --- |\n| 400 | `The request is not valid JSON.` |\n| 400 | `The request must be an object, not a list.` |\n| 400 | `The request has too many lists inside each other.` More than 10 levels. |\n| 400 | `Names in a request cannot start with \"$\" or \"__\".` |\n| 400 | `The request has a character that cannot be used.` The character with the number 0. |\n| 400 | `\"<name>\" can only be sent once.` A parameter in the address was repeated. |\n| 400, 415 | `The request could not be understood.` For example an unknown encoding. |\n| 413 | `The request is too large.` |\n| 429 | `Too many requests. Please wait 15 minutes and try again.` The general limit. |\n| 500 | `Something went wrong!` The reason is only in the log. |\n\nOnly `/api/health` and the webhook of Razorpay are checked in another way.\n\n## Limits\n\nEach can be changed with a setting of the server. A visitor is one internet address.\n\n| What | Limit | Setting |\n| --- | --- | --- |\n| All requests, except the health check and the webhook | 100 in 15 minutes for each visitor | `RATE_LIMIT_MAX` |\n| `login`, `google` and `deleteMe` | 10 that fail in 15 minutes, for each of the three | `AUTH_RATE_LIMIT_MAX` |\n| `signup` and `forgotPassword` | 10 in 15 minutes, for each of the two | `AUTH_RATE_LIMIT_MAX` |\n| Contact details of organisers | 30 in 15 minutes for each account | `CONTACT_RATE_LIMIT_MAX` |\n| Searching for a place | 30 in 15 minutes for each visitor | `ADDRESS_RATE_LIMIT_MAX` |\n| Questions to the AI, with a login | 20 a day for each account | `AI_DAILY_LIMIT` |\n| Questions to the AI, without a login | 100 a day for all visitors together | `AI_VISITOR_LIMIT` |\n| The same | 5 in 15 minutes for each visitor | `AI_RATE_LIMIT_MAX` |\n\nQuestions that the AI didn't answer don't count. A day starts at midnight in India.\n\nThree limits are fixed: a request can have 10 kB, a photo 5 MB, and a webhook 100 kB.\n\nAnswers say how much is left in `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`. After a limit of 15 minutes, `Retry-After` says how many seconds to wait.",
     "license": { "name": "MIT", "identifier": "MIT" }
   },
   "servers": [
@@ -583,15 +583,55 @@
         "tags": ["Accounts"],
         "operationId": "deleteMe",
         "summary": "Delete your own account",
-        "description": "**Who:** everyone who is logged in.\n\nThe account is deactivated, and an admin can recover it. Your active campaigns are flagged, which hides them. Your open pledges are cancelled, and you leave all campaigns that aren't closed.",
+        "description": "**Who:** everyone who is logged in.\n\nCan't be undone, also not by an admin. To show that it is you, send your `password`, or your `email` when the account only uses Google (`googleOnly`).\n\n**Erased:** name, email address, phone number, the address of your photo, password, the link to Google, pickup addresses, payout and contact details, and your notifications. All in one step: when something fails, nothing is changed.\n\n**What stays** belongs to `Deleted user`: campaigns with their texts and photos, donations, pledges and participations. Nobody can open the receipts any more. Active campaigns are flagged, which hides them for good, and closed ones stay public. Open pledges are cancelled, and places in campaigns that aren't closed are free again. Notifications that others already have can name you until they are deleted after 90 days.\n\nThe email address can be used to sign up again, as a new person.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "description": "Your password. Needed when the account has one."
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "description": "Your email address. Needed when the account only uses Google. Capital letters don't matter."
+                  }
+                }
+              },
+              "example": { "password": "Password123" }
+            }
+          }
+        },
         "responses": {
           "204": {
-            "description": "The account was deactivated, and the cookie removed."
+            "description": "The account was erased, and the cookie removed."
+          },
+          "400": {
+            "description": "One of these:\n\n- `Please enter your password.`\n- `Please enter your email address.`",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
           },
           "401": { "$ref": "#/components/responses/NotLoggedIn" },
+          "403": {
+            "description": "One of these, and nothing was changed:\n\n- `This password is incorrect.`\n- `This is not the email address of your account.`",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
           "404": { "$ref": "#/components/responses/UserNotFound" },
+          "429": { "$ref": "#/components/responses/TooManyAttempts" },
           "409": {
-            "description": "`You are the only admin. Make someone else an admin first.`",
+            "description": "One of these:\n\n- `You are the only admin. Make someone else an admin first.`\n- `Demo accounts can't be deleted.`",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }
@@ -1159,7 +1199,7 @@
           },
           "404": { "$ref": "#/components/responses/CampaignNotFound" },
           "409": {
-            "description": "One of these:\n\n- `Only payout and contact details can be changed on a <status> campaign.`\n- `Only contact details can be changed on a <status> campaign.`\n- `The event has started, so its date can't be changed any more.`\n- `This campaign was just reviewed. Reload it and try again.`",
+            "description": "One of these:\n\n- `Only payout and contact details can be changed on a <status> campaign.`\n- `Only contact details can be changed on a <status> campaign.`\n- `The event has started, so its date can't be changed any more.`\n- `This campaign was just reviewed. Reload it and try again.`\n- `The creator's account was deleted, so payout and contact details can't be saved any more.`",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }
@@ -1336,7 +1376,7 @@
                       "required": ["payoutDetails"],
                       "properties": {
                         "payoutDetails": {
-                          "description": "`null` when it asks for no money.",
+                          "description": "`null` when it asks for no money, or its creator's account was erased.",
                           "anyOf": [
                             { "$ref": "#/components/schemas/PayoutDetails" },
                             { "type": "null" }
@@ -1927,7 +1967,7 @@
                                 "required": ["donor", "campaign"],
                                 "properties": {
                                   "donor": {
-                                    "description": "`null` when the account was erased.",
+                                    "description": "Called `Deleted user` when the account was erased. `null` when nothing is left of it.",
                                     "anyOf": [
                                       {
                                         "$ref": "#/components/schemas/PersonWithEmail"
@@ -2214,7 +2254,7 @@
                             "properties": {
                               "_id": { "$ref": "#/components/schemas/Id" },
                               "donor": {
-                                "description": "`null` when the account was erased.",
+                                "description": "Called `Deleted user` when the account was erased. `null` when nothing is left of it.",
                                 "anyOf": [
                                   { "$ref": "#/components/schemas/Person" },
                                   { "type": "null" }
@@ -4298,7 +4338,7 @@
                               ],
                               "properties": {
                                 "creator": {
-                                  "description": "`null` when the account was erased.",
+                                  "description": "Called `Deleted user` when the account was erased. `null` when nothing is left of it.",
                                   "anyOf": [
                                     {
                                       "$ref": "#/components/schemas/CreatorForAdmins"
@@ -4464,7 +4504,7 @@
           },
           "404": { "$ref": "#/components/responses/NoCampaignForAdmins" },
           "409": {
-            "description": "One of these:\n\n- `Only pending campaigns can be approved.`\n- `A deleted campaign cannot be approved.`\n- `The creator's account is deactivated, so this campaign cannot be approved. An admin has to recover the account first.`\n- `This campaign was changed by someone else. Reload it and try again.`",
+            "description": "One of these:\n\n- `Only pending campaigns can be approved.`\n- `A deleted campaign cannot be approved.`\n- `The creator's account is deactivated, so this campaign cannot be approved. An admin has to recover the account first.`\n- `The creator's account was deleted, so this campaign cannot be approved any more.`\n- `This campaign was changed by someone else. Reload it and try again.`",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }
@@ -4609,7 +4649,7 @@
           },
           "404": { "$ref": "#/components/responses/NoCampaignForAdmins" },
           "409": {
-            "description": "One of these:\n\n- `Only flagged campaigns can be reinstated.`\n- `A deleted campaign cannot be reinstated.`\n- `The creator's account is deactivated, so this campaign cannot be reinstated. An admin has to recover the account first.`\n- `This campaign was changed by someone else. Reload it and try again.`",
+            "description": "One of these:\n\n- `Only flagged campaigns can be reinstated.`\n- `A deleted campaign cannot be reinstated.`\n- `The creator's account is deactivated, so this campaign cannot be reinstated. An admin has to recover the account first.`\n- `The creator's account was deleted, so this campaign cannot be reinstated any more.`\n- `This campaign was changed by someone else. Reload it and try again.`",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }
@@ -4713,8 +4753,11 @@
           {
             "name": "state",
             "in": "query",
-            "description": "Only accounts in this state. All of them when it is empty.",
-            "schema": { "type": "string", "enum": ["active", "deactivated"] }
+            "description": "Only accounts in this state. All of them when it is empty. `deactivated` ones can be recovered, `deleted` ones were erased.",
+            "schema": {
+              "type": "string",
+              "enum": ["active", "deactivated", "deleted"]
+            }
           },
           { "$ref": "#/components/parameters/search" },
           { "$ref": "#/components/parameters/role" },
@@ -4785,7 +4828,7 @@
                         },
                         "activity": {
                           "type": "object",
-                          "description": "How many of each belong to this account. With any at all, it can't be erased.",
+                          "description": "How many of each belong to this account.",
                           "required": [
                             "campaigns",
                             "donations",
@@ -4817,10 +4860,12 @@
         "tags": ["Admin: users"],
         "operationId": "eraseUser",
         "summary": "Erase a deactivated account for good",
-        "description": "**Who:** admins only.\n\nCan't be undone.",
+        "description": "**Who:** admins only.\n\nCan't be undone. The same is erased, and the same stays, as with `DELETE /api/users/deleteMe`.",
         "parameters": [{ "$ref": "#/components/parameters/id" }],
         "responses": {
-          "204": { "description": "The account is gone." },
+          "204": {
+            "description": "The account was erased. Only an empty record is left."
+          },
           "400": {
             "description": "One of these:\n\n- `You cannot permanently delete your own account.`\n- `Invalid _id.`",
             "content": {
@@ -4833,7 +4878,7 @@
           "403": { "$ref": "#/components/responses/NotAllowed" },
           "404": { "$ref": "#/components/responses/UserNotFound" },
           "409": {
-            "description": "One of these:\n\n- `Only deactivated users can be permanently deleted.`\n- `Admin accounts cannot be permanently deleted.`\n- `This user has campaigns, donations, pledges or participations, so their record must be kept.`\n- `This user was changed by someone else. Reload and try again.`",
+            "description": "One of these:\n\n- `Only deactivated users can be permanently deleted.`\n- `Admin accounts cannot be permanently deleted.`\n- `This account was deleted, so nothing about it can be changed any more.`\n- `Demo accounts can't be deleted.`",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }
@@ -4880,7 +4925,7 @@
           "403": { "$ref": "#/components/responses/NotAllowed" },
           "404": { "$ref": "#/components/responses/UserNotFound" },
           "409": {
-            "description": "One of these:\n\n- `Recover the user before changing their role.`\n- `User is already a <role>.`",
+            "description": "One of these:\n\n- `Recover the user before changing their role.`\n- `User is already a <role>.`\n- `This account was deleted, so nothing about it can be changed any more.`",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }
@@ -4912,7 +4957,7 @@
           "403": { "$ref": "#/components/responses/NotAllowed" },
           "404": { "$ref": "#/components/responses/UserNotFound" },
           "409": {
-            "description": "One of these:\n\n- `This user is already deactivated.`\n- `Admins cannot be deactivated. Change their role first.`",
+            "description": "One of these:\n\n- `This user is already deactivated.`\n- `Admins cannot be deactivated. Change their role first.`\n- `This account was deleted, so nothing about it can be changed any more.`",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }
@@ -4937,7 +4982,7 @@
           "403": { "$ref": "#/components/responses/NotAllowed" },
           "404": { "$ref": "#/components/responses/UserNotFound" },
           "409": {
-            "description": "`Only deactivated users can be recovered.`",
+            "description": "One of these:\n\n- `Only deactivated users can be recovered.`\n- `This account was deleted, so nothing about it can be changed any more.`",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }
@@ -5623,7 +5668,7 @@
                           "image": { "type": ["string", "null"] },
                           "isDeleted": {
                             "type": "boolean",
-                            "description": "Whether the account is deactivated."
+                            "description": "Whether the account is deactivated or deleted."
                           },
                           "deletedAt": { "$ref": "#/components/schemas/Time" },
                           "createdAt": { "$ref": "#/components/schemas/Time" }
@@ -5729,15 +5774,15 @@
           },
           "isDeleted": {
             "type": "boolean",
-            "description": "Whether the account is deactivated."
+            "description": "Whether the account is deactivated or deleted."
           },
           "deletedAt": {
             "$ref": "#/components/schemas/Time",
-            "description": "Only for a deactivated account."
+            "description": "Only for a deactivated or deleted account."
           },
           "deletedBy": {
             "$ref": "#/components/schemas/Id",
-            "description": "Who deactivated it. Their own ID when they deleted it themselves."
+            "description": "Who deactivated it."
           },
           "createdAt": { "$ref": "#/components/schemas/Time" },
           "updatedAt": { "$ref": "#/components/schemas/Time" }
@@ -5950,7 +5995,7 @@
             "required": ["creator"],
             "properties": {
               "creator": {
-                "description": "`null` when the account was erased.",
+                "description": "Called `Deleted user` when the account was erased. `null` when nothing is left of it.",
                 "anyOf": [
                   { "$ref": "#/components/schemas/Person" },
                   { "type": "null" }
@@ -6023,7 +6068,11 @@
           "email": { "type": "string", "format": "email" },
           "isDeleted": {
             "type": "boolean",
-            "description": "Whether the account is deactivated."
+            "description": "Whether the account is deactivated or deleted."
+          },
+          "erasedAt": {
+            "$ref": "#/components/schemas/Time",
+            "description": "When everything personal was removed from it. Only for a deleted account, which has a made-up address and can't be recovered."
           }
         }
       },
@@ -6361,7 +6410,6 @@
         "type": "object",
         "required": [
           "_id",
-          "address",
           "items",
           "status",
           "preferredCollectionDate",
@@ -6371,7 +6419,7 @@
           "_id": { "$ref": "#/components/schemas/Id" },
           "address": {
             "type": "string",
-            "description": "Where to collect it."
+            "description": "Where to collect it. Missing when the donor's account was erased."
           },
           "items": {
             "type": "array",
@@ -6539,18 +6587,22 @@
           },
           "isDeleted": {
             "type": "boolean",
-            "description": "Whether the account is deactivated."
+            "description": "Whether the account is deactivated or deleted."
           },
           "deletedAt": {
             "$ref": "#/components/schemas/Time",
-            "description": "Only for a deactivated account."
+            "description": "Only for a deactivated or deleted account."
           },
           "deletedBy": {
-            "description": "Who deactivated it. Themselves when they deleted it.",
+            "description": "Who deactivated or deleted it. Themselves when they did it.",
             "anyOf": [
               { "$ref": "#/components/schemas/Person" },
               { "type": "null" }
             ]
+          },
+          "erasedAt": {
+            "$ref": "#/components/schemas/Time",
+            "description": "When everything personal was removed from it. Only for a deleted account, which has a made-up address and can't be recovered."
           },
           "createdAt": { "$ref": "#/components/schemas/Time" },
           "updatedAt": { "$ref": "#/components/schemas/Time" }

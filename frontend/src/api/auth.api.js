@@ -76,6 +76,13 @@ export function updatePassword({ passwordCurrent, password, passwordConfirm }) {
     .then((res) => res.data);
 }
 
-export function deleteMe() {
-  return axiosClient.delete('/users/deleteMe');
+/**
+ * Erases the account for good. `password`, or the `email` of somebody who only
+ * uses Google. Returns 204.
+ *
+ * Errors: 403 (wrong password or address), 409 (the only admin, or a demo
+ * account), 429 (too many wrong ones)
+ */
+export function deleteMe({ password, email }) {
+  return axiosClient.delete('/users/deleteMe', { data: { password, email } });
 }

@@ -70,7 +70,7 @@ export function permanentlyDeleteCampaign(id) {
  * @param {object} params
  *   search — part of a name or email
  *   role   — user | moderator | admin
- *   state  — active | deactivated
+ *   state  — active | deactivated | deleted
  *   page, limit
  */
 export function getUsers(params = {}) {
@@ -105,7 +105,7 @@ export function recoverUser(id) {
     .then((res) => res.data);
 }
 
-/** Returns 204. 409 when the user has any history. */
+/** Erases the details of a deactivated user for good. Returns 204. 409 for admins and demo accounts. */
 export function permanentlyDeleteUser(id) {
   return axiosClient.delete(`/admin/users/${id}`);
 }

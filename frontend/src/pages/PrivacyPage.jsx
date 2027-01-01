@@ -40,7 +40,8 @@ function Item({ name, children }) {
  * Change it together with them, and then the date at the end too:
  *
  *   what is saved, and for how long   backend/models
- *   deleting an account               backend/services/userLifecycle.js
+ *   deleting an account               backend/services/personalData.js
+ *                                     (the details are in the README)
  *   the log                           backend/middleware/requestLog.js
  *   30 days                           JWT_EXPIRY and JWT_COOKIE_EXPIRY
  *   the log of Brevo, and of Render   set or fixed on their websites
@@ -130,30 +131,32 @@ function PrivacyPage() {
 
       <Part title="Deleting your account">
         <p>
-          Open Profile and choose “Delete account”. You are logged out everywhere, your live
-          campaigns are hidden, your open pledges are cancelled, and your places in open campaigns
-          are freed.
+          Open Profile and choose “Delete account”. This can&apos;t be undone, so print your
+          receipts first.
+        </p>
+        <p>
+          We erase your name, email address, phone number and login details, your pickup addresses,
+          your notifications, and the contact and payout details of your campaigns. Your live
+          campaigns are hidden, and your open pledges are cancelled.
         </p>
         {/* The line shows where the list ends. The sentence below it is something else */}
         <div className="space-y-3 border-l-2 border-foreground pl-4">
-          <h3 className="text-lg font-semibold text-foreground">This stays, with no end date</h3>
+          <h3 className="text-lg font-semibold text-foreground">This stays</h3>
           <List>
             <li>
-              Your details and the records of your campaigns, donations and pledges. You can&apos;t
-              sign up again with the same email address.
+              Records of what you gave, pledged, joined and started, as “Deleted user” and with no
+              end date.
             </li>
             <li>
-              Closed campaigns stay public with your name, but without your contact details.
+              The texts and photos of your campaigns, also photos you replaced. Closed campaigns
+              stay public.
             </li>
-            <li>Organisers still see your name and pickup address on your pledges.</li>
-            <li>Photos stay until we clean up by hand.</li>
+            <li>Your name in notifications that others already have, for up to 90 days.</li>
+            <li>What Razorpay saves about your payments.</li>
           </List>
         </div>
         {support && (
-          <p>
-            If you never started, gave to or joined a campaign, we can erase your account
-            completely. Write to us.
-          </p>
+          <p>If we deactivated your account, write to us, and we can delete it for you.</p>
         )}
       </Part>
 

@@ -26,6 +26,27 @@ function describeDeactivation({ _id, deletedAt, deletedBy }) {
   return `${when} by ${deletedBy._id === _id ? 'the user' : deletedBy.name}`;
 }
 
+/** What is known about somebody. Of a deleted account, only the dates are left. */
+function Account({ user }) {
+  const joined = <Answer label="Joined">{formatDateTime(user.createdAt)}</Answer>;
+  if (user.erasedAt) {
+    return (
+      <>
+        {joined}
+        <Answer label="Deleted">{formatDateTime(user.erasedAt)}</Answer>
+      </>
+    );
+  }
+  return (
+    <>
+      <Answer label="Email">{user.email}</Answer>
+      <Answer label="Phone">{user.phone || '—'}</Answer>
+      {joined}
+      {user.isDeleted && <Answer label="Deactivated">{describeDeactivation(user)}</Answer>}
+    </>
+  );
+}
+
 /**
  * One user's details, what they have done on the site, and every action an
  * admin can take, with the reason when one isn't allowed. `user` comes from the
@@ -46,7 +67,7 @@ function Details({ listed, onAction }) {
   const load = useCallback(async () => (await getUser(id)).data, [id]);
   const details = useList(load);
   const user = details.list?.user ?? listed;
-  const actions = details.list ? getUserActions(user, details.list.activity) : [];
+  const actions = details.list ? getUserActions(user, { hasDetails: true }) : [];
 
   return (
     <>
@@ -66,14 +87,7 @@ function Details({ listed, onAction }) {
       >
         {({ activity }) => (
           <div className="space-y-4 text-base">
-            <dl className="space-y-2">
-              <Answer label="Email">{user.email}</Answer>
-              <Answer label="Phone">{user.phone || '—'}</Answer>
-              <Answer label="Joined">{formatDateTime(user.createdAt)}</Answer>
-              {user.isDeleted && (
-                <Answer label="Deactivated">{describeDeactivation(user)}</Answer>
-              )}
-            </dl>
+            <dl className="space-y-2"><Account user={user} /></dl>
             <dl className="space-y-2 border-t border-border pt-4">
               {Object.entries(ACTIVITY_LABELS).map(([key, label]) => (
                 <Answer key={key} label={label}>{formatNumber(activity[key])}</Answer>

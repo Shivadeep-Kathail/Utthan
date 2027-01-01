@@ -105,7 +105,14 @@ exports.updatePassword = async (req, res, next) => {
 
   user.password = password;
   user.passwordConfirm = passwordConfirm;
-  await user.save();
+  // Unless the account was closed since it was read
+  user.$where = User.ACTIVE;
+  try {
+    await user.save();
+  } catch (err) {
+    if (err.name !== 'DocumentNotFoundError') throw err;
+    return next(new AppError('User not found', 404));
+  }
   live.endAllSessions(user.id);
 
   sendToken(user, 200, res);

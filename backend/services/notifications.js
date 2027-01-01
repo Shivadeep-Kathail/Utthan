@@ -23,10 +23,23 @@ const live = require('./live');
 const MAX_NAME = 60;
 const MAX_ITEMS = 3;
 
+/** Without those for deleted accounts: nobody can read them any more. */
+const withoutErased = async (notifications) => {
+  const erased = await User.distinct('_id', {
+    _id: { $in: notifications.map(({ recipient }) => recipient) },
+    erasedAt: { $ne: null },
+  });
+  const isErased = new Set(erased.map(String));
+  return notifications.filter(
+    ({ recipient }) => !isErased.has(String(recipient)),
+  );
+};
+
 /** Turn a function that returns notifications into one that saves them. */
 const notifier = (build) =>
   safely('Notifications failed', async (...args) => {
-    const notifications = (await build(...args)).filter(Boolean);
+    const built = (await build(...args)).filter(Boolean);
+    const notifications = await withoutErased(built);
     if (notifications.length === 0) return;
     // One that can't be saved doesn't hold back the others
     await Notification.insertMany(notifications, {
@@ -267,7 +280,7 @@ exports.pledgeCancelled = pledgeNotifier((name, items, title) => ({
 const pledgeLost = pledgeNotifier((name, items, title) => ({
   type: 'pledge-cancelled',
   title: 'Pledge cancelled',
-  text: `A pledge of ${items} for "${title}" was cancelled, because the account of ${name} was closed.`,
+  text: `A pledge of ${items} by ${name} for "${title}" was cancelled, because their account was closed.`,
 }));
 
 /** Pledges were cancelled because their donor's account was closed. */
@@ -305,8 +318,3 @@ exports.participantJoined = notifier(async (campaign, user) => [
     link: pageOf(campaign),
   },
 ]);
-
-/** Their owner was erased, so nobody can read them any more. */
-exports.removeAllOf = safely('Notifications failed', (userId) =>
-  Notification.deleteMany({ recipient: userId }),
-);

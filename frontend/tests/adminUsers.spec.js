@@ -32,7 +32,20 @@ const EVERYBODY = [
     phone: '9876543210',
   }),
 ];
+// Only this is left of an account that was deleted
+const ERASED = toUser('Deleted user', 4, {
+  email: '5f0c1a52-0c1e-4a0b-9d0f-0a6f5b0c7d11@deleted.invalid',
+  isDeleted: true,
+  deletedAt: '2026-12-12T10:00:00.000Z',
+  deletedBy: { _id: 'u4', name: 'Deleted user' },
+  erasedAt: '2026-12-12T10:00:00.000Z',
+});
 const NO_ACTIVITY = { campaigns: 0, donations: 0, pledges: 0, participations: 0 };
+
+const readState = ({ isDeleted, erasedAt }) => {
+  if (erasedAt) return 'deleted';
+  return isDeleted ? 'deactivated' : 'active';
+};
 
 /** Answers for the list of users, that change them like the real server. */
 async function serve(page, users) {
@@ -55,7 +68,7 @@ async function serve(page, users) {
       const found = server.users.filter((one) =>
         (!search || `${one.name} ${one.email}`.toLowerCase().includes(search.toLowerCase()))
         && (!role || one.role === role)
-        && (!state || one.isDeleted === (state === 'deactivated')));
+        && (!state || state === readState(one)));
       const limit = Number(searchParams.get('limit'));
       const start = (Number(searchParams.get('page')) - 1) * limit;
       return answer({ users: found.slice(start, start + limit) }, {
@@ -65,7 +78,7 @@ async function serve(page, users) {
     if (request.method() === 'GET') return answer({ user, activity: server.activity });
     server.sent.push([request.method(), address, request.postDataJSON()].filter(Boolean));
     if (request.method() === 'DELETE') {
-      server.users = server.users.filter((one) => one !== user);
+      Object.assign(user, { ...ERASED, _id: user._id, createdAt: user.createdAt });
       return route.fulfill({ status: 204 });
     }
     if (act === 'role') user.role = request.postDataJSON().role;
@@ -285,7 +298,7 @@ test('the menu looks like the account menu, and leaves the page as it is', async
   }
 });
 
-test('details, and why an account cannot be erased', async ({ openAs }) => {
+test('details, and erasing an account with history', async ({ openAs }) => {
   const { page, server } = await openUsers(openAs);
   server.activity = { campaigns: 1200, donations: 3, pledges: 0, participations: 1 };
   server.failures['/u3'] = 500;
@@ -302,16 +315,52 @@ test('details, and why an account cannot be erased', async ({ openAs }) => {
     'person3@example.com', '9876543210', '1 Dec 2026, 3:30 pm', '10 Dec 2026, 3:30 pm by Kiran',
     '1,200', '3', '0', '1',
   ]);
-  await expect(inDialog(box, 'Delete permanently')).toBeDisabled();
-  await expect(box).toContainText(/activity|campaigns|donations/i);
+  await inDialog(box, 'Delete permanently').click();
+  const erasing = dialog(page, 'Delete this account permanently?');
+  await expect(erasing).toContainText('Meera (person3@example.com)');
+  await expect(erasing).toContainText('What they gave and started stays, under the name “Deleted user”.');
+  await expect(erasing).toContainText('This cannot be undone.');
+  await inDialog(erasing, 'Cancel').click();
 
-  await inDialog(box, 'Recover').click();
+  await actionsOf(page, 'Meera').click();
+  await item(page, 'Recover').click();
   const question = dialog(page, 'Recover this account?');
   await expect(question).toContainText('Meera (person3@example.com)');
   await inDialog(question, 'Recover').click();
   await expect(toast(page)).toBeVisible();
   await expect(row(page, 'Meera')).toContainText('Active');
   expect(server.sent).toEqual([['PATCH', '/u3/recover']]);
+});
+
+test('a former admin cannot be erased, and nothing is left to do for an erased one', async ({ openAs }) => {
+  const former = toUser('Kiran', 5, { role: 'admin', isDeleted: true, deletedAt: '2026-12-10T10:00:00.000Z' });
+  const { page } = await openUsers(openAs, { users: [former, { ...ERASED }] });
+  await actionsOf(page, 'Kiran').click();
+  await item(page, 'Details').click();
+  await expect(inDialog(dialog(page, 'Kiran'), 'Delete permanently')).toBeDisabled();
+  await expect(dialog(page, 'Kiran')).toContainText('Admins can’t be deleted permanently.');
+  await page.keyboard.press('Escape');
+
+  // Its address is made up, so it isn't shown
+  const erased = row(page, 'Deleted user');
+  await expect(erased).toContainText('Deleted on 12 Dec 2026');
+  await expect(page.getByText('deleted.invalid')).toHaveCount(0);
+  await actionsOf(page, 'Deleted user').click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Details']);
+  await item(page, 'Details').click();
+  const box = dialog(page, 'Deleted user');
+  await expect(box.getByRole('definition')).toHaveText([
+    '1 Dec 2026, 3:30 pm', '12 Dec 2026, 3:30 pm', '0', '0', '0', '0',
+  ]);
+  await expect(box.getByRole('button')).toHaveText(['Close']);
+
+  // Those that can be recovered, and those that can't
+  await page.goto('/admin/users?state=deactivated');
+  await expect(people(page)).toHaveCount(1);
+  await expect(row(page, 'Kiran')).toBeVisible();
+  await page.goto('/admin/users?state=deleted');
+  await expect(people(page)).toHaveCount(1);
+  await expect(row(page, 'Deleted user')).toBeVisible();
 });
 
 test('a role changes only after it was chosen', async ({ openAs }) => {
@@ -484,4 +533,7 @@ test('an account is deactivated, recovered and erased, with the real server', as
   // Nobody is left, so the keyboard stays at the place of the list
   await expect.poll(() => page.evaluate(() => document.activeElement.textContent))
     .toBe('No users match these filters');
+  // The name is gone, and the empty record is still there
+  await page.goto('/admin/users?state=deleted');
+  await expect(row(page, 'Deleted user').first()).toContainText('Deleted on');
 });

@@ -139,6 +139,11 @@ const userSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
     },
+    // When it was deleted for good. Only an empty record is left since then,
+    // see services/personalData.js. Missing for everyone else
+    erasedAt: {
+      type: Date,
+    },
     // Counted up to make role changes wait for each other. It has no meaning
     // of its own (see services/userLifecycle.js).
     adminLock: {
@@ -213,4 +218,5 @@ const User = mongoose.model('User', userSchema);
 User.ROLES = ROLES;
 // $ne, because the oldest accounts don't have the field at all
 User.ACTIVE = { isDeleted: { $ne: true } };
+User.NOT_ERASED = { erasedAt: null }; // null also finds a missing field
 module.exports = User;

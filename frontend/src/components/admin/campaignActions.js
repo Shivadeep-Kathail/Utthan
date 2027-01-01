@@ -101,7 +101,7 @@ const ACTIONS_BY_STATUS = {
   closed: ['delete'],
 };
 
-// Refused while the creator's account is deactivated, and to the creator
+// Refused when the creator's account is deactivated or deleted, and to the creator
 const GOES_LIVE = ['approve', 'reinstate'];
 
 export const isOwn = (campaign, user) =>
