@@ -3,7 +3,7 @@
   "info": {
     "title": "Utthan API",
     "version": "1.0.0",
-    "description": "The API behind [Utthan](https://github.com/Shivadeep-Kathail/Utthan), a website where people donate money, pledge goods or join as volunteers.\n\nIt describes every address of the API. Live totals and notifications come over Socket.IO, and are described in the README.\n\n## Logging in\n\nThese requests log in: `signup`, `login`, `google`, `resetPassword` and `updatePassword`. Their answer sets the cookie `jwt`, with a signed token in it. The token is never in the answer itself.\n\n- The cookie is **httpOnly**: scripts on a page can't read it. The browser sends it by itself with every request.\n- It is `SameSite=Lax`, so another website can't change anything here in your name. In production it is also `Secure`, and never sent without encryption.\n- It works for as long as the server's settings say (`JWT_COOKIE_EXPIRY` and `JWT_EXPIRY`), and ends earlier when the password is changed or the account is deactivated.\n- Logging out removes the cookie from the browser. The server keeps no list of logins, so a copy of the token would still work until its time is over.\n- A page on another address than the API has to ask the browser to send it (`credentials: 'include'`). Only the website itself may do that (`FRONTEND_URL`).\n\nThere are three roles: `user`, `moderator` and `admin`. Each request below says who may use it.\n\n## Answers\n\nAn answer that worked has `status: \"success\"`, and mostly `data`. An error has `status: \"fail\"` (4xx) or `\"error\"` (5xx), and a `message` that can be shown to people.\n\n- Amounts of money are in rupees. Only an order of Razorpay is in paise.\n- Dates are in UTC. IDs are 24 letters and digits. A campaign also has a readable `slug`, such as `school-kits-for-nagpur`.\n- Every answer has an `X-Request-Id`. The lines about this request in the server's log have the same one.\n- An address that isn't there gets a 404: `Cannot find <address> on this server!` Next to addresses that need a login, it gets a 401 without one.\n\n## Errors that every request can get\n\n| Status | When |\n| --- | --- |\n| 400 | `The request is not valid JSON.` |\n| 400 | `The request must be an object, not a list.` |\n| 400 | `The request has too many lists inside each other.` More than 10 levels. |\n| 400 | `Names in a request cannot start with \"$\" or \"__\".` |\n| 400 | `The request has a character that cannot be used.` The character with the number 0. |\n| 400 | `\"<name>\" can only be sent once.` A parameter in the address was repeated. |\n| 400, 415 | `The request could not be understood.` For example an unknown encoding. |\n| 413 | `The request is too large.` |\n| 429 | `Too many requests, please try again later.` The general limit, as plain text and not as JSON. |\n| 500 | `Something went wrong!` The reason is only in the log. |\n\nOnly `/api/health` and the webhook of Razorpay are checked in another way.\n\n## Limits\n\nEach can be changed with a setting of the server. A visitor is one internet address.\n\n| What | Limit | Setting |\n| --- | --- | --- |\n| All requests, except the health check and the webhook | 100 in 15 minutes for each visitor | `RATE_LIMIT_MAX` |\n| `login` and `google` | 10 that fail in 15 minutes, for each of the two | `AUTH_RATE_LIMIT_MAX` |\n| `signup` and `forgotPassword` | 10 in 15 minutes, for each of the two | `AUTH_RATE_LIMIT_MAX` |\n| Contact details of organisers | 30 in 15 minutes for each account | `CONTACT_RATE_LIMIT_MAX` |\n| Searching for a place | 30 in 15 minutes for each visitor | `ADDRESS_RATE_LIMIT_MAX` |\n| Questions to the AI, with a login | 20 a day for each account | `AI_DAILY_LIMIT` |\n| Questions to the AI, without a login | 100 a day for all visitors together | `AI_VISITOR_LIMIT` |\n| The same | 5 in 15 minutes for each visitor | `AI_RATE_LIMIT_MAX` |\n\nQuestions that the AI didn't answer don't count. A day starts at midnight in India.\n\nThree limits are fixed: a request can have 10 kB, a photo 5 MB, and a webhook 100 kB.\n\nAnswers say how much is left in `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`. After a limit of 15 minutes, `Retry-After` says how many seconds to wait.",
+    "description": "The API behind [Utthan](https://github.com/Shivadeep-Kathail/Utthan), a website where people donate money, pledge goods or join as volunteers.\n\nIt describes every address of the API. Live totals and notifications come over Socket.IO, and are described in the README.\n\n## Logging in\n\nThese requests log in: `signup`, `login`, `google`, `resetPassword` and `updatePassword`. Their answer sets the cookie `jwt`, with a signed token in it. The token is never in the answer itself.\n\n- The cookie is **httpOnly**: scripts on a page can't read it. The browser sends it by itself with every request.\n- It is `SameSite=Lax`, so another website can't change anything here in your name. In production it is also `Secure`, and never sent without encryption.\n- It works for as long as the server's settings say (`JWT_COOKIE_EXPIRY` and `JWT_EXPIRY`), and ends earlier when the password is changed or the account is deactivated.\n- Logging out removes the cookie from the browser. The server keeps no list of logins, so a copy of the token would still work until its time is over.\n- A page on another address than the API has to ask the browser to send it (`credentials: 'include'`). Only the website itself may do that (`FRONTEND_URL`).\n\nThere are three roles: `user`, `moderator` and `admin`. Each request below says who may use it.\n\n## Answers\n\nAn answer that worked has `status: \"success\"`, and mostly `data`. An error has `status: \"fail\"` (4xx) or `\"error\"` (5xx), and a `message` that can be shown to people.\n\n- Amounts of money are in rupees. Only an order of Razorpay is in paise.\n- Dates are in UTC. IDs are 24 letters and digits. A campaign also has a readable `slug`, such as `school-kits-for-nagpur`.\n- Every answer has an `X-Request-Id`. The lines about this request in the server's log have the same one.\n- An address that isn't there gets a 404: `Cannot find <address> on this server!` Next to addresses that need a login, it gets a 401 without one.\n\n## Errors that every request can get\n\n| Status | When |\n| --- | --- |\n| 400 | `The request is not valid JSON.` |\n| 400 | `The request must be an object, not a list.` |\n| 400 | `The request has too many lists inside each other.` More than 10 levels. |\n| 400 | `Names in a request cannot start with \"$\" or \"__\".` |\n| 400 | `The request has a character that cannot be used.` The character with the number 0. |\n| 400 | `\"<name>\" can only be sent once.` A parameter in the address was repeated. |\n| 400, 415 | `The request could not be understood.` For example an unknown encoding. |\n| 413 | `The request is too large.` |\n| 429 | `Too many requests. Please wait 15 minutes and try again.` The general limit. |\n| 500 | `Something went wrong!` The reason is only in the log. |\n\nOnly `/api/health` and the webhook of Razorpay are checked in another way.\n\n## Limits\n\nEach can be changed with a setting of the server. A visitor is one internet address.\n\n| What | Limit | Setting |\n| --- | --- | --- |\n| All requests, except the health check and the webhook | 100 in 15 minutes for each visitor | `RATE_LIMIT_MAX` |\n| `login` and `google` | 10 that fail in 15 minutes, for each of the two | `AUTH_RATE_LIMIT_MAX` |\n| `signup` and `forgotPassword` | 10 in 15 minutes, for each of the two | `AUTH_RATE_LIMIT_MAX` |\n| Contact details of organisers | 30 in 15 minutes for each account | `CONTACT_RATE_LIMIT_MAX` |\n| Searching for a place | 30 in 15 minutes for each visitor | `ADDRESS_RATE_LIMIT_MAX` |\n| Questions to the AI, with a login | 20 a day for each account | `AI_DAILY_LIMIT` |\n| Questions to the AI, without a login | 100 a day for all visitors together | `AI_VISITOR_LIMIT` |\n| The same | 5 in 15 minutes for each visitor | `AI_RATE_LIMIT_MAX` |\n\nQuestions that the AI didn't answer don't count. A day starts at midnight in India.\n\nThree limits are fixed: a request can have 10 kB, a photo 5 MB, and a webhook 100 kB.\n\nAnswers say how much is left in `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`. After a limit of 15 minutes, `Retry-After` says how many seconds to wait.",
     "license": { "name": "MIT", "identifier": "MIT" }
   },
   "servers": [
@@ -427,7 +427,7 @@
         "responses": {
           "200": { "$ref": "#/components/responses/PasswordChanged" },
           "400": {
-            "description": "One of these:\n\n- `Please provide a new password.`\n- `This reset link is invalid or has expired.`\n- `Invalid input data, <what is wrong, such as: Both passwords must be same>`",
+            "description": "One of these:\n\n- `Please provide a new password.`\n- `This reset link is invalid or has expired.`\n- `Invalid input data, <what is wrong, such as: Both passwords must be same.>`",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }
@@ -550,7 +550,7 @@
         "responses": {
           "200": { "$ref": "#/components/responses/PasswordChanged" },
           "400": {
-            "description": "One of these:\n\n- `Please provide your current and new password.`\n- `Invalid input data, <what is wrong, such as: Both passwords must be same>`",
+            "description": "One of these:\n\n- `Please provide your current and new password.`\n- `Invalid input data, <what is wrong, such as: Both passwords must be same.>`",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" }
@@ -1818,7 +1818,7 @@
         "tags": ["Donations"],
         "operationId": "listAllDonations",
         "summary": "All donations on the website",
-        "description": "**Who:** moderators and admins.",
+        "description": "**Who:** admins only.",
         "parameters": [
           {
             "name": "status",
@@ -1999,7 +1999,7 @@
         "tags": ["Donations"],
         "operationId": "getDonation",
         "summary": "One donation",
-        "description": "**Who:** its donor, the creator of the campaign, and admins. Not moderators, who only have the list.",
+        "description": "**Who:** its donor, the creator of the campaign, and admins. Not moderators.",
         "parameters": [{ "$ref": "#/components/parameters/id" }],
         "responses": {
           "200": {
@@ -5293,9 +5293,6 @@
         "content": {
           "application/json": {
             "schema": { "$ref": "#/components/schemas/Error" }
-          },
-          "text/html": {
-            "schema": { "const": "Too many requests, please try again later." }
           }
         }
       },
@@ -5685,7 +5682,7 @@
       },
       "Error": {
         "type": "object",
-        "description": "What every error looks like, except the one of the general limit (see \"Limits\").",
+        "description": "What every error looks like.",
         "required": ["status", "message"],
         "properties": {
           "status": {

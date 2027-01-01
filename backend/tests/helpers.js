@@ -5,6 +5,7 @@
  * anything else that isn't on this computer.
  */
 require('./offline');
+const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -39,7 +40,8 @@ Object.assign(process.env, {
   RAZORPAY_KEY_ID: 'test-key',
   RAZORPAY_KEY_SECRET: 'test-key-secret',
   RAZORPAY_WEBHOOK_SECRET: 'test-webhook-secret',
-  RATE_LIMIT_MAX: '100000',
+  // generalLimit.test.js sets its own, lower limit
+  RATE_LIMIT_MAX: process.env.RATE_LIMIT_MAX || '100000',
   // rateLimit.test.js sets its own, lower limit
   AUTH_RATE_LIMIT_MAX: process.env.AUTH_RATE_LIMIT_MAX || '100000',
   // The browser tests run the website somewhere real
@@ -345,6 +347,13 @@ const request = async (method, path, { as, body, raw, headers = {} } = {}) => {
   };
 };
 
+/** Refused by a limit, with this message, in the form that every error has. */
+const assertRefused = (res, message) => {
+  assert.equal(res.status, 429, res.text);
+  assert.match(res.headers.get('content-type'), /^application\/json/);
+  assert.deepEqual(res.json, { status: 'fail', message });
+};
+
 /** Upload a file the way the website does, claiming any name and type. */
 const upload = (
   as,
@@ -443,6 +452,7 @@ module.exports = {
   start,
   stop,
   request,
+  assertRefused,
   makeUser,
   signUp,
   login,

@@ -1,4 +1,5 @@
 const AppError = require('../utils/appError');
+const endSentence = require('../utils/endSentence');
 const log = require('../utils/log');
 
 const handleCastErrorDB = (err) => new AppError(`Invalid ${err.path}.`, 400);
@@ -10,9 +11,8 @@ const handleDuplicateFieldsDB = (err) => {
 };
 
 const handleValidationErrorDB = (err) => {
-  const errors = Object.values(err.errors).map((el) => el.message);
-  const message = `Invalid input data, ${errors.join('. ')}`;
-  return new AppError(message, 400);
+  const errors = Object.values(err.errors).map((el) => endSentence(el.message));
+  return new AppError(`Invalid input data, ${errors.join(' ')}`, 400);
 };
 
 // Express could not read the request. These are its names for the reasons.

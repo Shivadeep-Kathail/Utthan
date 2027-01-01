@@ -10,6 +10,8 @@ const t = require('./helpers');
 before(() => t.start());
 after(t.stop);
 
+const TOO_MANY = 'Too many attempts. Please wait 15 minutes and try again.';
+
 const statuses = async (count, send) => {
   const result = [];
   for (let i = 0; i < count; i++) result.push((await send(i)).status);
@@ -26,10 +28,8 @@ test('login: only failed attempts count', async () => {
     await statuses(4, () => t.login(email, 'wrong-password')),
     [401, 401, 401, 429],
   );
-  const blocked = await t.login(email);
-  assert.equal(blocked.status, 429, 'also stops the right password');
-  assert.equal(blocked.json.status, 'fail');
-  assert.match(blocked.json.message, /Too many attempts/);
+  // Also stops the right password
+  t.assertRefused(await t.login(email), TOO_MANY);
 
   // There is no proxy here, so this can only be made up
   const madeUp = await t.request('POST', '/users/login', {
@@ -49,13 +49,14 @@ test('Google login: only failed attempts count', async () => {
     await statuses(4, () => connect('wrong-password')),
     [403, 403, 403, 429],
   );
+  t.assertRefused(await connect(t.PASSWORD), TOO_MANY);
   // Showing the button still works
   assert.equal((await t.request('GET', '/users/google')).status, 200);
 });
 
 test('signup and forgot password count every attempt', async () => {
   // The signups above were the first two of three
-  const signUps = await statuses(2, (i) =>
+  const signUp = (i) =>
     t.request('POST', '/users/signup', {
       body: {
         name: 'Many',
@@ -63,16 +64,16 @@ test('signup and forgot password count every attempt', async () => {
         password: t.PASSWORD,
         passwordConfirm: t.PASSWORD,
       },
-    }),
-  );
-  assert.deepEqual(signUps, [201, 429]);
+    });
+  assert.deepEqual(await statuses(2, signUp), [201, 429]);
+  t.assertRefused(await signUp(2), TOO_MANY);
 
-  const resets = await statuses(4, () =>
+  const askForReset = () =>
     t.request('POST', '/users/forgotPassword', {
       body: { email: 'nobody@example.com' },
-    }),
-  );
-  assert.deepEqual(resets, [200, 200, 200, 429]);
+    });
+  assert.deepEqual(await statuses(4, askForReset), [200, 200, 200, 429]);
+  t.assertRefused(await askForReset(), TOO_MANY);
 });
 
 test('offers: only visitors, and only what the AI answered', async () => {
@@ -83,10 +84,9 @@ test('offers: only visitors, and only what the AI answered', async () => {
   // Refused before the AI was asked
   assert.deepEqual(await statuses(3, () => read(null, '')), [400, 400, 400]);
   assert.deepEqual(await statuses(3, () => read()), [200, 200, 429]);
-  const blocked = await read();
-  assert.match(
-    blocked.json.message,
-    /Log in to go on, or choose from the list/,
+  t.assertRefused(
+    await read(),
+    'You have asked a few times in a row. Log in to go on, or choose from the list.',
   );
 
   // A login that isn't valid doesn't help, a real one does
@@ -113,9 +113,10 @@ test('contact details: each person has a limit of their own', async () => {
   // Refused before it is counted
   assert.deepEqual(await statuses(4, () => open()), [401, 401, 401, 401]);
   assert.deepEqual(await statuses(4, () => open(one)), [200, 200, 200, 429]);
-  const blocked = await open(one);
-  assert.match(blocked.json.message, /wait 15 minutes/);
-  assert.doesNotMatch(blocked.text, /9876543210/);
+  t.assertRefused(
+    await open(one),
+    'You have opened many contact details. Please wait 15 minutes and try again.',
+  );
 
   assert.equal((await open(other)).status, 200);
   // The page of the campaign still opens
@@ -127,7 +128,10 @@ test('address searches: also the ones that were answered before', async () => {
   const search = () =>
     t.request('POST', '/places/search', { body: { text: 'Nagpur' } });
   assert.deepEqual(await statuses(4, search), [200, 200, 200, 429]);
-  assert.match((await search()).json.message, /wait 15 minutes/);
+  t.assertRefused(
+    await search(),
+    'You have searched for many places. Please wait 15 minutes and try again.',
+  );
   // Campaigns near a place that is known already can still be found
   const near = await t.request('POST', '/campaign/nearby', {
     body: { lng: 79, lat: 21 },

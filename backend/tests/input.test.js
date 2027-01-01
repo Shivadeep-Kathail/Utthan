@@ -294,6 +294,37 @@ describe('requests that cannot be read', () => {
   });
 });
 
+describe('everything that is wrong is said at once', () => {
+  const signUp = (body) => t.request('POST', '/users/signup', { body });
+
+  // Some of our messages end with a full stop, and others don't
+  test('each in a sentence with one full stop', async () => {
+    const res = await signUp({});
+    assert.equal(res.status, 400);
+    assert.equal(
+      res.json.message,
+      'Invalid input data, Please enter your name. Please enter your email address. Please enter your password. Please confirm your password.',
+    );
+  });
+
+  test('also when it is only one', async () => {
+    const account = {
+      name: 'Asha',
+      email: 'asha@example.com',
+      password: t.PASSWORD,
+      passwordConfirm: t.PASSWORD,
+    };
+    for (const [wrong, message] of [
+      [{ name: '' }, 'Please enter your name.'],
+      [{ email: 'asha' }, 'Please provide a valid email address.'],
+    ]) {
+      const res = await signUp({ ...account, ...wrong });
+      assert.equal(res.status, 400);
+      assert.equal(res.json.message, `Invalid input data, ${message}`);
+    }
+  });
+});
+
 describe('unknown addresses', () => {
   test('answer in JSON, inside and outside the API', async () => {
     for (const path of ['/nothing', '/api/nothing', '/api', '/favicon.ico']) {

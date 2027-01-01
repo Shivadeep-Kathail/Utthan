@@ -78,6 +78,10 @@ app.get('/api/health/address', getAddress);
 const apiLimiter = rateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: Number(process.env.RATE_LIMIT_MAX) || 100,
+  message: {
+    status: 'fail',
+    message: 'Too many requests. Please wait 15 minutes and try again.',
+  },
 });
 
 app.use('/api', apiLimiter);

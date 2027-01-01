@@ -11,6 +11,7 @@ const Campaign = require('../models/campaignModel');
 const Notification = require('../models/notificationModel');
 const Participation = require('../models/participationModel');
 const User = require('../models/userModel');
+const endSentence = require('../utils/endSentence');
 const event = require('../utils/eventTime');
 const formatRupees = require('../utils/formatRupees');
 const safely = require('../utils/safely');
@@ -141,7 +142,7 @@ const describeChange = (campaign, { hasNewDate, isFirstDate, hasMoved }) => {
   if (!canParticipantSee(campaign)) {
     return `Something about "${title}" has changed. The campaign is hidden at the moment, so you can't see what.`;
   }
-  const place = `a new place: ${location.address.trim().replace(/\.$/, '')}.`;
+  const place = `a new place: ${endSentence(location.address)}`;
   if (!hasNewDate) return `"${title}" has ${place}`;
   const date = `${isFirstDate ? 'now has a date' : 'has a new date or time'}: ${event.describe(campaign)}.`;
   return `"${title}" ${date}${hasMoved ? ` It also has ${place}` : ''}`;
@@ -254,7 +255,7 @@ exports.pledgeCreated = pledgeNotifier((name, items, title) => ({
 exports.pledgeChanged = pledgeNotifier((name, items, title) => ({
   type: 'pledge-changed',
   title: 'Pledge changed',
-  text: `${name} changed a pledge for "${title}". It is now ${items}. Open it to see where and when to collect.`,
+  text: `${name} changed a pledge for "${title}". It is now ${endSentence(items)} Open it to see where and when to collect.`,
 }));
 
 exports.pledgeCancelled = pledgeNotifier((name, items, title) => ({
@@ -279,7 +280,7 @@ exports.pledgeReleased = notifier(async (pledge, campaign) => [
     recipient: pledge.donor,
     type: 'pledge-released',
     title: 'Pledge released',
-    text: `The creator of "${campaign.title}" released your pledge of ${listItems(pledge.items)}. It won't be collected, and others can pledge these items now.`,
+    text: `The creator of "${campaign.title}" released your pledge of ${endSentence(listItems(pledge.items))} It won't be collected, and others can pledge these items now.`,
     // Released ones are hidden there at first. With its id, the list is open
     link: `${MY_DONATIONS}&pledge=${pledge._id}`,
   },

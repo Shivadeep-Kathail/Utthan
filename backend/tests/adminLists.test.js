@@ -72,4 +72,19 @@ describe('donation list', () => {
     assert.equal(donation.razorpayPaymentId, 'pay_1');
     assert.doesNotMatch(res.text, /secret-signature/);
   });
+
+  // Like a single donation: payment numbers and emails are for admins
+  test('is for admins only', async () => {
+    for (const [as, status] of [
+      [undefined, 401],
+      [donor, 403],
+      [moderator, 403],
+    ]) {
+      for (const query of ['', '?status=captured&fields=amount']) {
+        const res = await t.request('GET', `/donations/admin${query}`, { as });
+        assert.equal(res.status, status, res.text);
+        assert.equal(res.data, undefined);
+      }
+    }
+  });
 });

@@ -418,6 +418,37 @@ test('the menu on phones closes when you go to another page', async ({ openAs })
   await expect(page).toHaveURL('/');
 });
 
+// The server's answer is in backend/tests/generalLimit.test.js
+test('after too many requests, pages and forms say how long to wait', async ({ openAs }) => {
+  const message = 'Too many requests. Please wait 15 minutes and try again.';
+  const refuse = (page) => page.route('**/api/**', (route) =>
+    route.fulfill({ status: 429, json: { status: 'fail', message } }));
+
+  // Somebody who is logged in isn't asked to log in again
+  const user = await openAs('user');
+  const main = user.getByRole('main');
+  await refuse(user);
+  await user.goto('/dashboard');
+  await expect(main.getByRole('alert')).toContainText(message);
+  await expect(user).toHaveURL('/dashboard');
+  await user.unrouteAll();
+  await main.getByRole('button', { name: 'Try again' }).click();
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Welcome, user');
+
+  const visitor = await openAs();
+  const open = visitor.getByRole('main');
+  await refuse(visitor);
+  await visitor.goto('/campaigns');
+  await expect(open.getByRole('alert')).toContainText(message);
+
+  await visitor.goto('/login');
+  await visitor.getByLabel('Email').fill('user@example.com');
+  await visitor.getByLabel('Password', { exact: true }).fill('Password123');
+  await open.getByRole('button', { name: /^Log in/ }).click();
+  await expect(open.getByRole('alert')).toHaveText(message);
+  await expect(visitor.getByLabel('Email')).toHaveValue('user@example.com');
+});
+
 test('the site works when the browser blocks stored data', async ({ openAs }) => {
   const page = await openAs();
   await page.emulateMedia({ colorScheme: 'light' });

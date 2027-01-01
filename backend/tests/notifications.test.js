@@ -404,6 +404,32 @@ describe('pledges', () => {
     assert.deepEqual(await sent(), []);
   });
 
+  test('an item that ends with a full stop gets no second one', async () => {
+    const item = 'Books, pens etc.';
+    const body = {
+      items: [{ item, quantity: 4 }],
+      address: '12 Secret Street',
+      preferredCollectionDate: new Date(Date.now() + 864e5).toISOString(),
+    };
+    const campaign = await goods({ items: [{ name: item, needed: 10 }] });
+    const made = ok(
+      await t.request('POST', `/goods-donations/campaigns/${campaign.slug}`, {
+        as: donor,
+        body,
+      }),
+    );
+    await Notification.deleteMany();
+
+    const path = `/goods-donations/${made.data.donation._id}`;
+    const items = [{ item, quantity: 5 }];
+    ok(await t.request('PATCH', path, { as: donor, body: { items } }));
+    assert.match((await only()).text, /is now 5 × Books, pens etc\. Open it/);
+    await Notification.deleteMany();
+
+    ok(await finish('release', made, creator));
+    assert.match((await only()).text, /of 5 × Books, pens etc\. It won't/);
+  });
+
   test('the account of the donor is closed: only creators waiting are told', async () => {
     const leaving = await person('Leaving');
     const [first, second] = [await goods(), await goods()];

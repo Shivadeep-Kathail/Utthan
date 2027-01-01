@@ -172,6 +172,17 @@ test('a creator releases a pledge, and the donor cancels another', async ({ open
   await expect(donor.getByText('Cancelled', { exact: true })).toBeVisible();
 });
 
+test('a name that ends with a full stop gets no second one', async ({ openAs }) => {
+  const { creator, campaign } = await openApproved(
+    openAs, 'Warden', 'Rice for the night shelter', 'goods-donation',
+  );
+  await pledgeRice(await openNewcomer(openAs, 'Ramesh K.'), campaign, 2);
+  await creator.goto(pageOf(campaign));
+  await creator.getByRole('button', { name: 'Mark collected' }).click();
+  await expect(creator.getByRole('dialog', { name: 'Mark pledge collected?' }))
+    .toContainText('when you have the goods from Ramesh K. They then count as received.');
+});
+
 test('a question stays open until it is answered by the server', async ({ openAs }) => {
   const { creator, campaign, moderator } = await openApproved(
     openAs, 'Patient host', 'Rice for the school', 'goods-donation',

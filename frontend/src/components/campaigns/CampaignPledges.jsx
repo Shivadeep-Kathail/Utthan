@@ -175,7 +175,7 @@ function CampaignPledges({ campaign, chosenId, onChange }) {
           open={collecting.isOpen}
           onOpenChange={(open) => { if (!open) collecting.close(); }}
           title="Mark pledge collected?"
-          description={`Do this when you have the goods from ${getDonorName(collecting.about)}. They then count as received. You can't undo this.`}
+          description={`Do this when you have the goods from ${getDonorName(collecting.about).replace(/\.$/, '')}. They then count as received. You can't undo this.`}
           subject={{ label: 'Pledge', name: listItems(collecting.about.items) }}
           confirmLabel="Yes, mark collected"
           loading={isSaving}
