@@ -82,7 +82,9 @@ test('all sections are on one page, and what is needed is locked', async ({ open
 
   // The payout details can be changed, and are only in this form
   const payout = needs.getByRole('group', { name: 'Where should we send the money?' });
-  await expect(payout.getByText("Only you and Utthan's admins can see this.", { exact: true })).toBeVisible();
+  await expect(payout).toHaveAccessibleDescription(
+    "Only you and Utthan's admins can see this. Please don't enter real bank details. Made-up ones work too.",
+  );
   await expect(payout.getByRole('textbox')).toHaveCount(3);
   await expect(button(page, 'Bank account')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Account number')).toHaveValue(BANK.accountNumber);

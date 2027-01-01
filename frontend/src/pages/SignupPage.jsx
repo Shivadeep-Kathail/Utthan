@@ -1,7 +1,8 @@
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod/v4';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useAuth } from '@/context/AuthContext';
@@ -29,6 +30,28 @@ const signupSchema = z
     path: ['passwordConfirm'],
     message: PASSWORDS_DIFFER,
   });
+
+/**
+ * Above Google's button, because that creates an account too. In a new tab, so
+ * that nothing typed is lost.
+ */
+function PrivacyLine() {
+  return (
+    <p className="text-sm text-muted-foreground">
+      Before you sign up, see{' '}
+      <Link
+        to="/privacy"
+        target="_blank"
+        className="rounded-sm py-3 text-foreground underline underline-offset-4 hover:decoration-2"
+      >
+        what we save and who can see it
+        <ExternalLink className="ml-1 inline size-3.5 align-[-0.125em]" aria-hidden="true" />
+        <span className="sr-only"> (opens in a new tab)</span>
+      </Link>
+      .
+    </p>
+  );
+}
 
 /**
  * No role field, because the backend gives everybody 'user'. Like LoginPage, it
@@ -77,6 +100,7 @@ function SignupPage() {
           : 'With an account you can give, join and start campaigns.'
       }
     >
+      <PrivacyLine />
       <GoogleLogin />
 
       <form onSubmit={handleSubmit(onSubmit, check.compare)} noValidate className="space-y-5">

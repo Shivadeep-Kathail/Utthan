@@ -32,7 +32,7 @@ const adminPages = (allowedRoles, children) => ({
  * Application router.
  *
  * Route groups:
- * - Public:    /, /campaigns, /campaigns/:slug, /give
+ * - Public:    /, /campaigns, /campaigns/:slug, /give, /privacy
  * - Guest:     /login, /signup, /forgot-password (redirect if logged in)
  * - Public:    /reset-password#<code> (user may not have a session)
  * - Protected: /dashboard, /profile, /create-campaign (must be logged in), and
@@ -57,6 +57,7 @@ const router = createBrowserRouter([
           titled('Campaigns', 'campaigns', () => import('@/pages/CampaignsPage')),
           titled('Campaign', 'campaigns/:slug', () => import('@/pages/CampaignDetailPage')),
           titled('What can you give?', 'give', () => import('@/pages/GivePage')),
+          titled('Privacy', 'privacy', () => import('@/pages/PrivacyPage')),
 
           // Guest-only routes (redirect to dashboard if already logged in)
           {

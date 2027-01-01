@@ -260,6 +260,7 @@ for (const theme of ['light', 'dark']) {
       ['forgot password', '/forgot-password'],
       ['new password', '/reset-password#abc'],
       ['new password without a code', '/reset-password'],
+      ['privacy', '/privacy'],
       ['no such page', '/nowhere'],
     ]);
   });

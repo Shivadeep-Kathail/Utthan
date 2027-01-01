@@ -77,6 +77,7 @@ test('every page has its own title', async ({ openAs }) => {
     [guest, '/', 'Utthan: someone nearby needs what you have'],
     [guest, '/campaigns', 'Campaigns - Utthan'],
     [guest, '/give', 'What can you give? - Utthan'],
+    [guest, '/privacy', 'Privacy - Utthan'],
     [guest, '/login', 'Log in - Utthan'],
     [guest, '/signup', 'Sign up - Utthan'],
     [guest, '/forgot-password', 'Reset your password - Utthan'],

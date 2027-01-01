@@ -62,13 +62,17 @@ for (const [what, address] of [['no address', ''], ['only spaces', '  '], ['some
   test(`with ${what} there is no link for help`, async ({ openAs }) => {
     const page = await openAs();
     const countReplaced = await buildWith(page, address);
-    for (const url of ['/', '/campaigns']) {
+    for (const url of ['/', '/campaigns', '/privacy']) {
       await page.goto(url);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(footerOf(page).getByText(/^©/)).toBeVisible();
       await expect(page.getByText('Need help?'), url).toHaveCount(0);
       await expect(page.locator('a[href^="mailto:"]'), url).toHaveCount(0);
     }
+    // The privacy page then doesn't ask anybody to write to us either
+    await expect(page.getByRole('heading', { name: 'Deleting your account' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Questions' })).toHaveCount(0);
+    await expect(page.getByText(/write to us/i)).toHaveCount(0);
     expect(countReplaced()).toBeGreaterThan(0); // otherwise this test proves nothing
     // The other pages are still being loaded in the background
     await page.unrouteAll({ behavior: 'wait' });

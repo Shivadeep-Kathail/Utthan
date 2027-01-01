@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { JOINED, JOINED_OPTION, JoinedLabel } from '@/components/ui/joined';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
+import { BANK_NOTE, isDemo } from '@/utils/demo';
 
 const METHODS = [
   { value: 'upi', label: 'UPI' },
@@ -27,7 +28,7 @@ const FIELDS = {
  * Where the donations go. These answers are only in this form: they are never
  * stored in the browser, and it is asked not to remember them either.
  *
- * `note` says who sees them.
+ * `note` says who sees them. A demo also asks for made-up ones.
  */
 function PayoutFields({
   form, note = "Only you and Utthan's admins can see this. You can change it later.",
@@ -36,9 +37,14 @@ function PayoutFields({
   const method = useWatch({ control, name: 'payoutDetails.method' });
 
   return (
-    <div role="group" aria-labelledby="payout-title" aria-describedby="payout-note">
+    <div
+      role="group"
+      aria-labelledby="payout-title"
+      aria-describedby={`payout-note${isDemo ? ' payout-demo' : ''}`}
+    >
       <p id="payout-title" className="font-semibold">Where should we send the money?</p>
       <p id="payout-note" className="text-sm text-muted-foreground">{note}</p>
+      {isDemo && <p id="payout-demo" className="text-sm">{BANK_NOTE}</p>}
       <Controller
         name="payoutDetails.method"
         control={control}
