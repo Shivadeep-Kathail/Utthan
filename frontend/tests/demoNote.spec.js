@@ -79,6 +79,28 @@ for (const viewport of [{ width: 1280, height: 600 }, { width: 320, height: 640 
   });
 }
 
+test('it is in the middle at every width, and two lines are about equally long', async ({ openAs }) => {
+  const page = await openAs();
+  await page.goto('/campaigns');
+  const strip = noteOf(page).getByText(TEXT, { exact: true });
+  for (const width of [1920, 1280, 768, 390, 360, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const { lines, clientWidth } = await readText(strip);
+    expect(lines.length, `${width}px`).toBe(width < 400 ? 2 : 1);
+    for (const { left, right } of lines) {
+      expect(Math.abs((left + right) / 2 - clientWidth / 2), `${width}px`).toBeLessThanOrEqual(1);
+    }
+    const lengths = lines.map(({ left, right }) => right - left);
+    expect(Math.min(...lengths) / Math.max(...lengths), `${width}px`).toBeGreaterThan(0.7);
+
+    // Balanced lines are never more lines
+    const { height } = await noteOf(page).boundingBox();
+    await strip.evaluate((text) => { text.style.textWrap = 'wrap'; });
+    expect((await noteOf(page).boundingBox()).height, `${width}px`).toBe(height);
+    await strip.evaluate((text) => { text.style.textWrap = ''; });
+  }
+});
+
 test('the form to donate says it too, and reads it out with the field', async ({ openAs }) => {
   for (const page of [await openAs(), await openAs('user')]) {
     await page.goto(DONATE);

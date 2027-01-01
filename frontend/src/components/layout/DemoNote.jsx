@@ -9,7 +9,7 @@ function DemoNote() {
 
   return (
     <section aria-label="About this website" className="bg-muted text-xs print:hidden">
-      <p className="page-width py-2">
+      <p className="page-width py-2 text-center text-balance">
         Demo site: campaigns are examples, and no real money is taken.
       </p>
     </section>
