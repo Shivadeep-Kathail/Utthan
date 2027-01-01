@@ -185,6 +185,8 @@ test('beside the form is the newest open campaign with some progress, and it is 
     make('More progress', { amountRaised: 800 }),
   ];
   await page.goto('/campaigns');
+  // What this page asks for isn't meant below
+  await expect(page.getByRole('article').first()).toBeVisible();
 
   // The form never waits for it
   let release;
@@ -262,6 +264,8 @@ test('which campaign is beside the form, on all four pages', async ({ openAs }) 
   ];
   let campaigns;
   await page.goto('/campaigns');
+  // What this page asks for isn't meant below
+  await expect(page.getByRole('article').first()).toBeVisible();
   await page.route('**/api/campaign?**', (route) => route.fulfill({
     json: { status: 'success', data: { campaigns } },
     headers: {

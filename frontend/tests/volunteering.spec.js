@@ -757,6 +757,8 @@ test('the home page and the login page show an open campaign, with one more requ
   ];
   const page = await openAs();
   await page.goto('/campaigns');
+  // What this page asks for isn't meant below
+  await expect(page.getByRole('article').first()).toBeVisible();
   for (const { name, newest, others, total, home, login, requests } of CASES) {
     await test.step(name, async () => {
       const asked = await answerLists(page, (limit) => {

@@ -161,6 +161,7 @@ for (const [colorScheme, left, nameFill] of [
     for (const [address, down] of [['/', 0], ['/', 700], [OLDEST_FIRST, 0], ['/dashboard', 0]]) {
       await page.goto(address);
       await expect(accountButton(page)).toBeVisible();
+      await expect(page.locator('main [aria-busy=true]')).toHaveCount(0);
       if (address === OLDEST_FIRST) {
         await expect(page.getByRole('link', { name: 'Books for the village' })).toBeVisible();
       }

@@ -369,6 +369,8 @@ test('notes and thank-you texts move nothing', async ({ openAs }) => {
     await open(page, campaign);
     const goods = page.getByRole('heading', { name: 'Goods' });
     const footer = page.getByRole('contentinfo');
+    // The card with their donations comes after the page
+    await expect(page.getByRole('heading', { name: /^You gave ₹/ })).toBeVisible();
     await button(page, 'Donate money').click();
     await button(page, '₹100').click();
     const before = await top(goods);

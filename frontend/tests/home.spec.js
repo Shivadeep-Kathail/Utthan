@@ -55,6 +55,8 @@ const listOnly = (page, campaigns) =>
 /** Four panels below each other, each with everything on it and the same size. */
 const expectStacked = async (page) => {
   await expect(panels(page)).toHaveCount(4);
+  // The totals above are there now, or hidden
+  await expect(page.locator('main [aria-busy=true]')).toHaveCount(0);
   const boxes = [];
   for (const [i, { title, text, link }] of WAYS.entries()) {
     const panel = panels(page).nth(i);
@@ -864,6 +866,8 @@ test('the campaign at the top is the furthest along, and live', async ({ openAs 
   await expect(newest.getByRole('article')).toHaveCount(1);
   await expect(newest.getByRole('article')).toContainText('Nobody gave here yet');
 
+  // The totals are there now, or hidden
+  await expect(page.locator('main [aria-busy=true]')).toHaveCount(0);
   const before = await panels(page).first().boundingBox();
   const { _id: pledge } = await pledgeRice(donor, busy, 3);
   await creator.request.patch(`${API}/goods-donations/${pledge}/collect`);
