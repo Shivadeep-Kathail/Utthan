@@ -80,7 +80,6 @@ Every architectural decision in this project is deliberate and documented below,
 - Contact between creators and their supporters
 - Confirmed email addresses
 - Uploading documents, in private storage
-- A personalized feed
 
 ## Tech stack
 
@@ -617,7 +616,6 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Tags, and suggestions by Gemini with a daily limit
 - [x] "What can you give?": reading an offer with Gemini, and finding who needs it nearby
 - [x] Community drives, which ask for money, goods and volunteers in one campaign
-- [ ] Personalized feed
 - [x] Statistics for the home page and the admin panel
 - [x] API documentation, compared with the real routes by a test
 
@@ -666,7 +664,6 @@ Run these in `backend/`. They use the database in `config.env`.
 2. Let creators reach their supporters: a phone number for the pickup of goods, which only the creator sees while the pledge is open, and updates to volunteers and donors as notifications in the app, without sharing contact details.
 3. Confirm email addresses. Logging in stays open to everyone, but creating a campaign, pledging, joining and seeing an organiser's contact details will need a confirmed one.
 4. Let people upload documents, in private storage.
-5. Add a personalized feed.
 
 ## Contributing
 

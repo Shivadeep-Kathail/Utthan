@@ -54,7 +54,8 @@ test('the page says what is saved, who sees it and what stays', async ({ openAs 
     'If we deactivated your account, write to us, and we can delete it for you.',
   ]);
   await expect(deleting.getByRole('listitem')).toHaveText([
-    'Records of what you gave, pledged, joined and started, as “Deleted user” and with no end date.',
+    'Records of what you gave, pledged and started, and of closed campaigns you joined, as “Deleted user” '
+      + 'and with no end date.',
     'The texts and photos of your campaigns, also photos you replaced. Closed campaigns stay public.',
     'Your name in notifications that others already have, for up to 90 days.',
     'What Razorpay saves about your payments.',

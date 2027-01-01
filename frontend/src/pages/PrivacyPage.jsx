@@ -144,8 +144,8 @@ function PrivacyPage() {
           <h3 className="text-lg font-semibold text-foreground">This stays</h3>
           <List>
             <li>
-              Records of what you gave, pledged, joined and started, as “Deleted user” and with no
-              end date.
+              Records of what you gave, pledged and started, and of closed campaigns you joined, as
+              “Deleted user” and with no end date.
             </li>
             <li>
               The texts and photos of your campaigns, also photos you replaced. Closed campaigns
