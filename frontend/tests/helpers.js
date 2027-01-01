@@ -560,15 +560,16 @@ export async function fillPledge(page, quantities, day = inDays(3)) {
 
 /**
  * What the design doesn't allow, on the page and in what is open on it: berry on
- * anything but main buttons, your own stitches and the focus, dashed borders,
- * and anything that moves forever. Only loading signs may do that.
+ * anything but main buttons, your own stitches, the last stitch of the logo and
+ * the focus, dashed borders, and anything that moves forever. Only loading signs
+ * may do that.
  */
 export const findStray = (page) => page.evaluate(() => {
   const sample = document.body.appendChild(document.createElement('i'));
   sample.style.color = 'var(--primary)';
   const berry = getComputedStyle(sample).color;
   sample.remove();
-  const ALLOWED = '.bg-primary, .stitch-piece--mine, .stitch-piece--selected, .stitch-label, .sheet-stitches';
+  const ALLOWED = '.bg-primary, .stitch-piece--mine, .stitch-piece--selected, .stitch-label, .sheet-stitches, .logo-mark rect:last-child';
   const show = (element) => element.outerHTML.slice(0, 120);
   const all = [...document.querySelectorAll('body *')];
   return {

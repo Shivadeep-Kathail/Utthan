@@ -4,6 +4,7 @@ import { CampaignImage } from '@/components/campaigns/CampaignImage';
 import { CardDate } from '@/components/campaigns/CardDate';
 import { CardNeed } from '@/components/campaigns/CardNeed';
 import { TYPE_ICONS } from '@/components/campaigns/typeIcons';
+import { Logo } from '@/components/layout/Logo';
 import { useNewestCampaigns } from '@/hooks/useNewestCampaigns';
 import { pickUnderway } from '@/utils/campaigns';
 
@@ -20,7 +21,7 @@ function Panel({ campaign }) {
   if (campaign === null) {
     return (
       <aside aria-label="About Utthan" className={`${PANEL} items-center justify-center p-10 text-center`}>
-        <p className="font-wordmark text-5xl font-semibold">Utthan</p>
+        <p><Logo className="text-5xl" /></p>
         <p className="mt-4 max-w-sm text-lg text-pretty text-muted-foreground">
           Utthan helps people give money, goods or time to campaigns near them.
         </p>

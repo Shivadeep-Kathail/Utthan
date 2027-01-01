@@ -3,6 +3,7 @@ import { ArrowLeft, FileX, Printer } from 'lucide-react';
 import { PageError } from '@/components/feedback/PageError';
 import { PageMessage } from '@/components/feedback/PageMessage';
 import { PageSpinner } from '@/components/feedback/PageSpinner';
+import { Logo } from '@/components/layout/Logo';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useDocument } from '@/hooks/useDocument';
 import { usePageTitle } from '@/hooks/usePageChange';
@@ -68,8 +69,8 @@ function PrintPage({ title, load, id, back, getCampaign, children, renderNotes }
       {/* On paper the notes are at the bottom. 240mm is less than a page, also
           of the paper in the United States, so there is never an empty second one */}
       <article className="paper flex flex-col bg-card p-5 text-foreground shadow-md max-[20rem]:p-3 sm:p-10 print:min-h-[240mm] print:p-0 print:shadow-none">
-        <div className="flex items-baseline justify-between gap-x-4 max-[20rem]:flex-wrap">
-          <p className="font-wordmark text-2xl font-semibold">Utthan</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <p><Logo className="text-2xl" /></p>
           <h1 className="ml-auto min-w-0 text-right text-lg font-semibold text-balance max-[20rem]:hyphens-auto">
             {title}
           </h1>

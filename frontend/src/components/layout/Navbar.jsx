@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { AccountMenu } from '@/components/layout/AccountMenu';
+import { Logo } from '@/components/layout/Logo';
 import { MenuDrawer } from '@/components/layout/MenuDrawer';
 import { NotificationBell } from '@/components/layout/NotificationBell';
 import { ThemeButton } from '@/components/layout/ThemeButton';
@@ -38,11 +39,8 @@ function Navbar() {
       )}
     >
       <div className="page-width flex h-16 items-center gap-[8px]">
-        <Link
-          to="/"
-          className="mr-auto rounded-sm font-wordmark text-2xl font-semibold min-[56.25rem]:mr-6"
-        >
-          Utthan
+        <Link to="/" className="mr-auto flex rounded-sm min-[56.25rem]:mr-6">
+          <Logo className="text-2xl" />
         </Link>
 
         <nav aria-label="Main navigation" className="mr-auto hidden min-[56.25rem]:block">

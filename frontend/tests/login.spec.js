@@ -344,6 +344,8 @@ test('after the end of a session, it says where they go back to', async ({ openA
   const page = await openAs('user');
   await page.goto('/dashboard');
   await expect(page.getByRole('tab', { name: 'My Donations' })).toBeVisible();
+  // Otherwise what it still loads is refused, and the tab is gone before the click
+  await expect(page.locator('main [aria-busy=true]')).toHaveCount(0);
   await page.context().clearCookies();
   await page.getByRole('tab', { name: 'My Donations' }).click();
   await expect(page).toHaveURL('/login');
