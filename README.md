@@ -466,6 +466,8 @@ Optional on your own computer, where a Mailtrap sandbox catches all emails. It s
 
 Brevo puts another sender in place of an address at Gmail. It doesn't change the links in plain text, so the email has no HTML: there, Brevo would lead them through its own server to count clicks. Without the key, emails go to the mail server in `EMAIL_HOST` again.
 
+The made-up accounts of `scripts/demoCampaigns.js` get no emails, because their addresses don't exist.
+
 Visitors are never told that an email failed, because that would show who has an account. The log says it: `A password reset email failed`, with Brevo's status and error code, but never the address, the text or the link.
 
 ### Address search
@@ -543,6 +545,7 @@ On a host, visitors reach the server through one or more proxies. `TRUST_PROXY` 
 Run these in `backend/`. They use the database in `config.env`.
 
 - **Approve campaigns:** `node scripts/approveCampaign.js <slug> <email>`, or `--all <email>` for every campaign that awaits review. `<email>` is the moderator or admin who approves. The rules are those of the website: nobody can approve their own campaign, it is recorded in the campaign's history, and the creator is notified.
+- **Demo campaigns:** `node scripts/demoCampaigns.js` fills a database on your own computer with 18 made-up campaigns, and with `--live` the live site, once. [Its guide](backend/scripts/demo-photos/README.md) says how.
 - **Check the totals:** `node scripts/reconcile.js` compares every campaign's totals with its actual donations, participants and pledges, and only reports. Add `--fix` to correct them.
 - **Data from older versions:** `node scripts/repairData.js` finds full image addresses, text saved as `&lt;`, missing campaign addresses, and pledges and places still held by deactivated accounts, and only reports. Add `--fix` to correct them.
 - **Original places, once:** `node scripts/setOriginalLocations.js` finds campaigns that were approved before the website kept their original place, also deleted ones and those that wait for another review. It only reports, and lists separately those whose place was changed since. Add `--fix` to save the places. Until then their creators can move them anywhere.

@@ -9,6 +9,7 @@
 const crypto = require('crypto');
 const FRONTEND_URL = require('../config/frontendUrl');
 const User = require('../models/userModel');
+const { isDemoEmail } = require('../utils/demoAccounts');
 const { sendEmail } = require('../utils/email');
 const safely = require('../utils/safely');
 
@@ -78,6 +79,9 @@ const saveCode = async (userId, code, now) => {
  * waits for it, so what goes wrong is only in the log.
  */
 const sendLink = safely('A password reset email failed', async (user) => {
+  // It would never arrive, and strangers could use up the emails of a day
+  if (isDemoEmail(user.email)) return;
+
   const now = new Date();
   const code = makeCode();
   if (!(await saveCode(user._id, code, now))) return;

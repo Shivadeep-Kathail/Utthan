@@ -1,20 +1,28 @@
 /**
- * Fill the database on your own computer with ten made-up campaigns, so that
- * the website looks like it is in use. What they are is in demoData.js, and
- * how to set up such a database in demo-photos/README.md.
+ * Fill the database with made-up campaigns, so that the website looks like it
+ * is in use. What they are is in demoData.js, and how to use this in
+ * demo-photos/README.md.
  *
  *   node scripts/demoCampaigns.js            create them, in place of old ones
  *   node scripts/demoCampaigns.js --remove   only delete them again
+ *   node scripts/demoCampaigns.js --live     create them on the live site, once
  *
- * It refuses to run in production, and with a database that isn't on this
- * computer. Before it deletes anything, it shows what and waits for a "yes".
- * User accounts are never deleted, also not the ones it has made.
+ * The first two refuse to run in production, and with a database that isn't on
+ * this computer. Before they delete anything, they show what and wait for a
+ * "yes". User accounts are never deleted, also not the ones made here.
+ *
+ * --live refuses to run anywhere else. It never deletes anything, and changes
+ * nothing while a setting, a photo or DEMO_PASSWORD is missing. When it stops
+ * halfway, the next run goes on from there: everything it creates can be
+ * recognised, so nothing is created twice.
  */
 const crypto = require('crypto');
 const fs = require('fs/promises');
 const path = require('path');
 const readline = require('readline/promises');
+const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
+const { findProblems, getDatabase } = require('../config/settings');
 const { joinCampaign } = require('../controllers/participationController');
 const Campaign = require('../models/campaignModel');
 const Donation = require('../models/donationModel');
@@ -42,6 +50,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const PHOTOS = path.join(__dirname, 'demo-photos');
 const PHOTO_ENDINGS = ['jpg', 'jpeg', 'png', 'webp'];
 const MAX_PHOTO = 5 * 1024 * 1024; // the same as for an upload
+const MIN_PASSWORD = 16; // on the live site, where one account is a moderator
 const PAYOUT = { method: 'upi', upiId: 'demo@examplebank' };
 
 /* ---- Safety ---- */
@@ -73,17 +82,23 @@ const requireSafe = (address, environment) => {
   );
 };
 
-/**
- * After connecting: "localhost" can also be a tunnel to another computer. The
- * database itself says where it runs.
- */
-const requireLocalServer = async () => {
+/** What the database says about itself. */
+const readServer = async () => {
   const hello = await mongoose.connection.db.admin().command({ hello: 1 });
   if (!hello.setName) {
     refuse(
       'this MongoDB is not a replica set, which donations and pledges need. See scripts/demo-photos/README.md.',
     );
   }
+  return hello;
+};
+
+/**
+ * After connecting: "localhost" can also be a tunnel to another computer. The
+ * database itself says where it runs.
+ */
+const requireLocalServer = async () => {
+  const hello = await readServer();
   requireLocalHosts(
     [...hello.hosts, ...(hello.passives ?? [])].map((host) =>
       host.replace(/:\d+$/, '').replace(/^\[(.*)\]$/, '$1'),
@@ -201,7 +216,20 @@ const readPhotos = async (folder = PHOTOS) => {
 const toEmail = (name) =>
   `${name.toLowerCase().replaceAll(' ', '.')}${EMAIL_END}`;
 
-const findOrCreatePerson = async (name, role = 'user') => {
+/**
+ * An id that is the same in every run. So the next run finds what is already
+ * there, and the database itself refuses to have it twice.
+ */
+const toId = (name) =>
+  new mongoose.Types.ObjectId(
+    crypto
+      .createHash('sha256')
+      .update(`utthan demo ${name}`)
+      .digest('hex')
+      .slice(0, 24),
+  );
+
+const findOrCreatePerson = async (name, password, role = 'user') => {
   const email = toEmail(name);
   const person = await User.findOne({ email });
   if (person?.isDeleted) {
@@ -212,29 +240,40 @@ const findOrCreatePerson = async (name, role = 'user') => {
   return (
     person ??
     User.create({
+      _id: toId(email),
       name,
       email,
       role,
-      password: PASSWORD,
-      passwordConfirm: PASSWORD,
+      password,
+      passwordConfirm: password,
     })
   );
 };
 
 /** What the website does when a payment arrives, only without Razorpay. */
-const donate = async (campaign, donor, amount) => {
-  const id = crypto.randomUUID();
-  await Donation.create({
-    donor: donor._id,
-    campaign: campaign._id,
-    amount,
-    razorpayOrderId: `order_demo_${id}`,
-    status: 'created',
-  });
-  await payments.capture(`order_demo_${id}`, `pay_demo_${id}`);
+const donate = async (campaign, donor, amount, number) => {
+  const id = `demo_${campaign._id}_${number}`;
+  const order = { razorpayOrderId: `order_${id}` };
+  const donation =
+    (await Donation.findOne(order)) ??
+    (await Donation.create({
+      ...order,
+      donor: donor._id,
+      campaign: campaign._id,
+      amount,
+      status: 'created',
+    }));
+  if (donation.status === 'created') {
+    await payments.capture(order.razorpayOrderId, `pay_${id}`);
+  }
 };
 
-const pledge = (campaign, donor, items, day) =>
+/** Nobody pledges twice to the same campaign here. */
+const pledge = async (campaign, donor, items, day) =>
+  (await GoodsDonation.findOne({
+    campaign: campaign._id,
+    donor: donor._id,
+  })) ??
   goodsPledges.create(campaign.slug, donor, {
     items: Object.entries(items).map(([item, quantity]) => ({
       item,
@@ -245,14 +284,16 @@ const pledge = (campaign, donor, items, day) =>
   });
 
 /** The same function that answers "Join" on the website. */
-const join = (campaign, user) => {
+const join = async (campaign, user) => {
+  const participation = { campaign: campaign._id, participant: user._id };
+  if (await Participation.exists(participation)) return;
   const res = { status: () => res, json: () => res };
-  return joinCampaign({ params: { slug: campaign.slug }, user }, res);
+  await joinCampaign({ params: { slug: campaign.slug }, user }, res);
 };
 
 /** Always in the future, on whatever day this is run. */
-const readEvent = ({ inWeeks, day, from, to, weeks = 0 }) => {
-  const monday = startOfWeek(new Date());
+const readEvent = ({ inWeeks, day, from, to, weeks = 0 }, now = new Date()) => {
+  const monday = startOfWeek(now);
   const days = inWeeks * 7 + day;
   return {
     eventStart: atTime(monday, days, from),
@@ -260,8 +301,13 @@ const readEvent = ({ inWeeks, day, from, to, weeks = 0 }) => {
   };
 };
 
-const createCampaign = async (demo, creator, moderator, givers, photo) => {
+const findOrCreateCampaign = async (demo, creator, photo) => {
+  const _id = toId(demo.photo);
+  const existing = await Campaign.findById(_id);
+  if (existing) return existing;
+
   const campaign = new Campaign({
+    _id,
     title: demo.title,
     description: demo.description,
     type: demo.type,
@@ -275,31 +321,61 @@ const createCampaign = async (demo, creator, moderator, givers, photo) => {
     payoutDetails: asksFor(demo, 'money') ? PAYOUT : undefined,
     creator: creator._id,
     createdAt: new Date(Date.now() - demo.daysAgo * DAY),
-    coverImage:
-      photo && (await openStorage().save(photo.buffer, photo.extension)),
   });
-  // On the website a photo is required. Everything else is checked as usual
-  await campaign.validate({ pathsToSkip: photo ? [] : ['coverImage'] });
-  await campaign.save({ validateBeforeSave: false });
-  await moderate('approve', campaign._id, moderator._id);
-
-  const { donations = [], collected = [], promised = [], joined = 0 } = demo;
-  for (const [i, amount] of donations.entries()) {
-    await donate(campaign, givers[i], amount);
+  // On the website a photo is required. Everything else is checked as usual,
+  // and before the photo is stored
+  await campaign.validate({ pathsToSkip: ['coverImage'] });
+  if (photo) {
+    const { buffer, extension } = photo;
+    campaign.coverImage = await openStorage().save(buffer, extension);
   }
-  for (const [i, items] of [...promised, ...collected].entries()) {
-    const { _id } = await pledge(campaign, givers.at(-1 - i), items, 3 + i);
-    if (i >= promised.length) await goodsPledges.collect(_id, creator._id);
-  }
-  for (const giver of givers.slice(0, joined)) await join(campaign, giver);
-  return Campaign.findById(campaign._id);
+  return campaign.save({ validateBeforeSave: false });
 };
 
-/** Create all of them. Returns the campaigns. */
-const createCampaigns = async (photos = {}) => {
-  const moderator = await findOrCreatePerson(MODERATOR, 'moderator');
+/** Create a campaign with its gifts, or only what is missing of them. */
+const createCampaign = async (demo, creator, moderator, givers, photo) => {
+  const campaign = await findOrCreateCampaign(demo, creator, photo);
+  const { _id } = campaign;
+  const isStill = (status) =>
+    Campaign.exists({ _id, status, isDeleted: false });
+
+  if (await isStill('pending')) await moderate('approve', _id, moderator._id);
+  // After a run that stopped, somebody may have closed or hidden it. It can't
+  // get any more gifts then, and stays as it is
+  if (await isStill('active')) {
+    const { donations = [], collected = [], promised = [], joined = 0 } = demo;
+    for (const [i, amount] of donations.entries()) {
+      await donate(campaign, givers[i], amount, i);
+    }
+    for (const [i, items] of [...promised, ...collected].entries()) {
+      const { _id: id, status } = await pledge(
+        campaign,
+        givers.at(-1 - i),
+        items,
+        3 + i,
+      );
+      if (i >= promised.length && status === 'pledged') {
+        await goodsPledges.collect(id, creator._id);
+      }
+    }
+    for (const giver of givers.slice(0, joined)) await join(campaign, giver);
+  }
+  return Campaign.findById(_id);
+};
+
+/**
+ * Create all of them, or what is missing. `password` is for every new account,
+ * and `onCreated` gets each campaign when it is complete. Returns all campaigns.
+ */
+const createCampaigns = async (
+  photos = {},
+  { password = PASSWORD, onCreated = () => {} } = {},
+) => {
+  const moderator = await findOrCreatePerson(MODERATOR, password, 'moderator');
   const people = [];
-  for (const name of PEOPLE) people.push(await findOrCreatePerson(name));
+  for (const name of PEOPLE) {
+    people.push(await findOrCreatePerson(name, password));
+  }
 
   const campaigns = [];
   for (const [i, demo] of CAMPAIGNS.entries()) {
@@ -308,17 +384,120 @@ const createCampaigns = async (photos = {}) => {
     const givers = [...people.slice(i), ...people.slice(0, i)].filter(
       (person) => person !== creator,
     );
-    campaigns.push(
-      await createCampaign(
-        demo,
-        creator,
-        moderator,
-        givers,
-        photos[demo.photo],
-      ),
+    const campaign = await createCampaign(
+      demo,
+      creator,
+      moderator,
+      givers,
+      photos[demo.photo],
     );
+    campaigns.push(campaign);
+    onCreated(campaign);
   }
   return campaigns;
+};
+
+/* ---- On the live site ---- */
+
+const refuseAll = (problems) => {
+  throw new Error(
+    `Refused, and nothing was changed:\n  ${problems.join('\n  ')}`,
+  );
+};
+
+const findPasswordProblems = (password) => {
+  if (!password?.trim()) return ['Missing setting: DEMO_PASSWORD'];
+  if (password === PASSWORD) {
+    return ['DEMO_PASSWORD is the public one, which everybody can read'];
+  }
+  if (password.length < MIN_PASSWORD) {
+    return [
+      `DEMO_PASSWORD is too short. It needs at least ${MIN_PASSWORD} characters`,
+    ];
+  }
+  return bcrypt.truncates(password)
+    ? ['DEMO_PASSWORD is too long. It can have at most 72 letters']
+    : [];
+};
+
+/**
+ * Are the demo accounts that are already there ours? Their addresses are
+ * public, and nobody has to confirm theirs, so a stranger could have one.
+ */
+const requireOwnPeople = async (password) => {
+  const people = await User.find({
+    email: { $in: [MODERATOR, ...PEOPLE].map(toEmail) },
+  }).select('+password');
+  const stranger = people.find(({ _id, email }) => !_id.equals(toId(email)));
+  if (stranger) {
+    refuse(
+      `somebody else has signed up as ${stranger.email}. Delete that account first.`,
+    );
+  }
+  const [one] = people;
+  if (one && !(await one.correctPassword(password, one.password))) {
+    refuse(
+      'DEMO_PASSWORD is not the one of the first run, and some accounts already have that.',
+    );
+  }
+};
+
+// Says that everything was created. The campaigns can't tell: an admin may have
+// deleted some of them since
+const getRuns = () => mongoose.connection.collection('demoruns');
+
+const WHAT_NEXT =
+  'Now set the normal start command again. After that, delete DEMO_PASSWORD.';
+
+/** Once, from these settings and the photos in this folder. */
+const runLive = async (env = process.env, folder = PHOTOS) => {
+  if (env.NODE_ENV !== 'production') {
+    refuse('--live is only for the live site, where NODE_ENV is production.');
+  }
+  const photos = await readPhotos(folder);
+  const problems = [
+    ...findPasswordProblems(env.DEMO_PASSWORD),
+    ...CAMPAIGNS.filter(({ photo }) => !photos[photo]).map(
+      ({ photo }) => `Missing photo: scripts/demo-photos/${photo}.jpg`,
+    ),
+  ];
+  const settings = findProblems(env);
+  if (settings.length > 0) refuseAll([...settings, ...problems]);
+
+  await mongoose.connect(getDatabase(env), { serverSelectionTimeoutMS: 10000 });
+  // Before the problems: the server starts with the same command after every
+  // sleep, and DEMO_PASSWORD may be gone by then
+  const finished = await getRuns().findOne({ _id: 'campaigns' });
+  if (finished) {
+    console.log(
+      `The demo campaigns were already created on ${finished.at.toDateString()}. Nothing was changed.\n${WHAT_NEXT}`,
+    );
+    return;
+  }
+  if (problems.length > 0) refuseAll(problems);
+  await readServer();
+  await requireOwnPeople(env.DEMO_PASSWORD);
+
+  console.log('Creating the demo campaigns. This takes a few minutes.');
+  let complete = 0;
+  try {
+    await createCampaigns(photos, {
+      password: env.DEMO_PASSWORD,
+      onCreated: (campaign) => {
+        complete += 1;
+        console.log(describeCreated(campaign));
+      },
+    });
+    await getRuns().insertOne({ _id: 'campaigns', at: new Date() });
+  } catch (err) {
+    throw new Error(
+      `${err.message}\n` +
+        `Stopped halfway: ${complete} of ${CAMPAIGNS.length} campaigns are complete.\n` +
+        'What is there can stay. Deploy again with the same start command and the same DEMO_PASSWORD. It goes on from here, and creates nothing twice.',
+      { cause: err },
+    );
+  }
+  console.log(`All ${complete} demo campaigns are there. ${WHAT_NEXT}`);
 };
 
 /* ---- In the terminal ---- */
@@ -422,11 +601,15 @@ const describeProgress = (campaign) => {
     .join(', ');
 };
 
+const describeCreated = (campaign) =>
+  `  ✔ ${campaign.title}: ${describeProgress(campaign)}, ${campaign.status}`;
+
 const main = async () => {
   const [option, ...rest] = process.argv.slice(2);
-  if (rest.length > 0 || (option !== undefined && option !== '--remove')) {
-    throw new Error('Usage: node scripts/demoCampaigns.js [--remove]');
+  if (rest.length > 0 || ![undefined, '--remove', '--live'].includes(option)) {
+    throw new Error('Usage: node scripts/demoCampaigns.js [--remove | --live]');
   }
+  if (option === '--live') return runLive();
 
   require('dotenv').config({
     path: path.join(__dirname, '../config.env'),
@@ -459,11 +642,9 @@ const main = async () => {
   console.log(
     '\nCreating the campaigns. The first time takes a little longer.',
   );
-  for (const campaign of await createCampaigns(photos)) {
-    console.log(
-      `  ✔ ${campaign.title}: ${describeProgress(campaign)}, ${campaign.status}`,
-    );
-  }
+  await createCampaigns(photos, {
+    onCreated: (campaign) => console.log(describeCreated(campaign)),
+  });
   const missing = CAMPAIGNS.filter(({ photo }) => !photos[photo]);
   if (missing.length > 0) {
     console.log(
@@ -473,19 +654,24 @@ const main = async () => {
   }
 };
 
-if (require.main === module) {
-  main()
+/** Say what went wrong, and end with an error then. */
+const finish = (work) =>
+  work
     .catch((err) => {
       console.error(err.message);
       process.exitCode = 1;
     })
     .finally(() => mongoose.disconnect());
-}
+
+if (require.main === module) finish(main());
 
 module.exports = {
   createCampaigns,
   deleteCampaigns,
   findCampaigns,
+  finish,
+  readEvent,
   readPhotos,
   requireSafe,
+  runLive,
 };

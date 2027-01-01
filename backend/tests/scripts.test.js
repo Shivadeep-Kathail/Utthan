@@ -1060,11 +1060,11 @@ describe('demoCampaigns.js', () => {
     assert.deepEqual(Object.keys(photos), [photo]);
 
     const created = await demo.createCampaigns(photos);
-    assert.equal(created.length, 10);
+    assert.equal(created.length, 18);
     assert.deepEqual(await reconcile(), []);
-    assert.equal(created.filter((c) => c.status === 'active').length, 9);
+    assert.equal(created.filter((c) => c.status === 'active').length, 17);
     assert.equal(created.filter((c) => c.status === 'closed').length, 1);
-    assert.equal(new Set(created.map((c) => c.location.address)).size, 10);
+    assert.equal(new Set(created.map((c) => c.location.address)).size, 18);
     for (const { title, amountRaised, amountNeeded } of created) {
       assert.doesNotMatch(title, /\d/);
       assert.ok(!(amountRaised > amountNeeded));
@@ -1098,8 +1098,8 @@ describe('demoCampaigns.js', () => {
         '--remove',
       );
       assert.equal(code, expected, output);
-      assert.match(output, /10 campaign\(s\)[^]*Nothing was changed/);
-      assert.equal(await t.Campaign.countDocuments(), 11);
+      assert.match(output, /18 campaign\(s\)[^]*Nothing was changed/);
+      assert.equal(await t.Campaign.countDocuments(), 19);
     }
 
     const { code, output } = await runWith(

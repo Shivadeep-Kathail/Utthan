@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
 const t = require('./helpers');
 const passwordReset = require('../services/passwordReset');
+const { EMAIL_END } = require('../utils/demoAccounts');
 
 const NEW_PASSWORD = 'NewPassword456';
 const newPassword = { password: NEW_PASSWORD, passwordConfirm: NEW_PASSWORD };
@@ -319,6 +320,34 @@ describe('how many reset emails one account gets', () => {
     const before = await t.User.findById(user.id);
     await t.User.updateOne({ _id: user.id }, { isDeleted: true });
     assert.equal(await emailsFor(() => passwordReset.sendLink(before)), 0);
+  });
+
+  test('a demo account gets none, and nobody can tell', async () => {
+    const email = `nobody.real${EMAIL_END}`;
+    const user = await t.User.create({
+      name: 'Nobody Real',
+      email,
+      password: t.PASSWORD,
+      passwordConfirm: t.PASSWORD,
+    });
+    t.emails.length = 0;
+    assert.deepEqual(
+      answerOf(await forgot(email)),
+      answerOf(await forgot('nobody@example.com')),
+    );
+    await expectNoEmail();
+    const { passwordResetToken } = await t.User.findById(user.id).select(
+      '+passwordResetToken',
+    );
+    assert.equal(passwordResetToken, undefined);
+    // Only the whole ending counts
+    const real = await t.User.create({
+      name: 'Somebody Real',
+      email: 'demo.example.com@example.org',
+      password: t.PASSWORD,
+      passwordConfirm: t.PASSWORD,
+    });
+    assert.equal(await emailsFor(() => sendLink(real)), 1);
   });
 });
 

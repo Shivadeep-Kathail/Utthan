@@ -5,12 +5,12 @@
  * It only says who gives what. All totals follow from that, because the script
  * lets everybody donate, pledge and join the way the website does.
  */
+const { EMAIL_END } = require('../utils/demoAccounts');
 
-// example.com belongs to nobody, so no email can ever arrive there. Accounts
-// with this ending are what the script recognises its own campaigns by.
-exports.EMAIL_END = '@demo.example.com';
+exports.EMAIL_END = EMAIL_END;
 
-// Of every demo account, to look around as one of them on your own computer
+// Of every demo account, to look around as one of them on your own computer.
+// Everybody can read it here, so the live site has another one
 exports.PASSWORD = 'demo-password';
 
 exports.MODERATOR = 'Demo Moderator';
@@ -54,6 +54,12 @@ exports.PEOPLE = [
  * `joined` is how many people join.
  * `event` is when they come: `day` is 0 for Monday to 6 for Sunday, `inWeeks`
  * from this one, and it goes on for `weeks` when it is more than one day.
+ *
+ * Visitors of the live site can really give, and nobody collects or releases
+ * what they pledge. So every open campaign needs far more than a few of them
+ * give: at least 100 of each item, ₹1,00,000 or 30 people are left. And events
+ * are two to six months ahead and end weeks apart, so that the site doesn't
+ * look empty soon.
  */
 exports.CAMPAIGNS = [
   // Just started
@@ -84,15 +90,15 @@ exports.CAMPAIGNS = [
     coordinates: [88.3639, 22.5726],
     organiser: 'Farhan Mistriwal',
     daysAgo: 3,
-    participantGoal: 18,
-    event: { inWeeks: 1, day: 5, from: '09:00', to: '11:00', weeks: 12 },
+    participantGoal: 60,
+    event: { inWeeks: 13, day: 5, from: '09:00', to: '11:00', weeks: 12 },
     joined: 3,
   },
   {
     photo: 'bicycle-repair',
     title: 'Repair day for old bicycles',
     description:
-      'Every housing block has a few bicycles that only need a new tube and an hour of work. On our repair day we fix them together and pass them on to students who walk a long way to college. We need spare parts and people who like working with their hands. Anyone who has never changed a tyre can learn it on the spot.',
+      'Every housing block has a few bicycles that only need a new tube and an hour of work. On our repair day we fix some three hundred of them together and pass them on to students who walk a long way to college. We need spare parts and people who like working with their hands. Anyone who has never changed a tyre can learn it on the spot.',
     type: 'community-drive',
     category: 'other',
     tags: ['repair', 'volunteers'],
@@ -101,15 +107,18 @@ exports.CAMPAIGNS = [
     organiser: 'Devika Thakoria',
     daysAgo: 1,
     items: [
-      { name: 'Inner tubes', needed: 50, unit: 'pieces' },
-      { name: 'Brake pads', needed: 40, unit: 'pairs' },
-      { name: 'Tool kits', needed: 6, unit: 'sets' },
+      { name: 'Inner tubes', needed: 300, unit: 'pieces' },
+      { name: 'Brake pads', needed: 250, unit: 'pairs' },
+      { name: 'Bicycle lights', needed: 200, unit: 'pieces' },
     ],
-    participantGoal: 12,
-    event: { inWeeks: 2, day: 5, from: '10:00', to: '16:00' },
-    collected: [{ 'Inner tubes': 6 }],
-    promised: [{ 'Tool kits': 1 }],
-    joined: 2,
+    participantGoal: 50,
+    event: { inWeeks: 17, day: 5, from: '10:00', to: '16:00' },
+    collected: [
+      { 'Inner tubes': 30, 'Brake pads': 16 },
+      { 'Bicycle lights': 14 },
+    ],
+    promised: [{ 'Bicycle lights': 12 }],
+    joined: 6,
   },
 
   // About half way
@@ -125,10 +134,10 @@ exports.CAMPAIGNS = [
     coordinates: [75.7873, 26.9124],
     organiser: 'Leela Karunam',
     daysAgo: 19,
-    amountNeeded: 180000,
+    amountNeeded: 300000,
     donations: [
-      15000, 5000, 2500, 10000, 1000, 20000, 500, 7500, 12000, 3000, 5000,
-      11500,
+      25000, 10000, 2500, 15000, 1000, 30000, 500, 12500, 20000, 5000, 7500,
+      16000,
     ],
   },
   {
@@ -144,10 +153,10 @@ exports.CAMPAIGNS = [
     organiser: 'Harpreet Sahiwal',
     daysAgo: 9,
     items: [
-      { name: 'Blankets', needed: 200, unit: 'pieces' },
-      { name: 'Woollen caps', needed: 150, unit: 'pieces' },
-      { name: 'Socks', needed: 150, unit: 'pairs' },
-      { name: 'Floor mats', needed: 60, unit: 'pieces' },
+      { name: 'Blankets', needed: 400, unit: 'pieces' },
+      { name: 'Woollen caps', needed: 300, unit: 'pieces' },
+      { name: 'Socks', needed: 300, unit: 'pairs' },
+      { name: 'Floor mats', needed: 180, unit: 'pieces' },
     ],
     collected: [
       { Blankets: 40, 'Woollen caps': 30 },
@@ -162,7 +171,7 @@ exports.CAMPAIGNS = [
     photo: 'reading-corner',
     title: 'A reading corner for the neighbourhood',
     description:
-      'The old ticket room next to the market has been empty for years, and we may use it for free. We want to turn it into a place where children and grandparents can read together. The money pays for paint, lamps and a new floor. We also need books in Malayalam, Hindi and English, and people who open the room in the afternoon.',
+      'The old ticket room next to the market has been empty for years, and we may use it for free. We want to turn it into a place where children and grandparents can read together. The money pays for paint, lamps and a new floor. We also need books in Malayalam, Hindi and English, cushions to sit on, and people who open the room in the afternoon.',
     type: 'community-drive',
     category: 'community-development',
     tags: ['books', 'children', 'volunteers'],
@@ -170,20 +179,23 @@ exports.CAMPAIGNS = [
     coordinates: [76.2673, 9.9312],
     organiser: 'Leela Karunam',
     daysAgo: 27,
-    amountNeeded: 60000,
+    amountNeeded: 220000,
     items: [
-      { name: 'Story books', needed: 120, unit: 'pieces' },
-      { name: 'Bookshelves', needed: 4, unit: 'pieces' },
+      { name: 'Story books', needed: 600, unit: 'pieces' },
+      { name: 'Floor cushions', needed: 150, unit: 'pieces' },
     ],
-    participantGoal: 15,
-    event: { inWeeks: 3, day: 0, from: '15:00', to: '18:00', weeks: 10 },
-    donations: [5000, 2500, 10000, 1000, 7500, 4000],
-    collected: [{ 'Story books': 40 }, { 'Story books': 25, Bookshelves: 2 }],
-    promised: [{ 'Story books': 20 }],
-    joined: 8,
+    participantGoal: 45,
+    event: { inWeeks: 11, day: 0, from: '15:00', to: '18:00', weeks: 10 },
+    donations: [20000, 7500, 30000, 2500, 25000, 15000],
+    collected: [
+      { 'Story books': 140 },
+      { 'Story books': 95, 'Floor cushions': 24 },
+    ],
+    promised: [{ 'Story books': 40 }],
+    joined: 12,
   },
 
-  // Nearly complete
+  // Well on the way
   {
     photo: 'animal-shelter',
     title: 'A new roof for the animal shelter',
@@ -196,10 +208,10 @@ exports.CAMPAIGNS = [
     coordinates: [73.8567, 18.5204],
     organiser: 'Tenzin Norlha',
     daysAgo: 41,
-    amountNeeded: 250000,
+    amountNeeded: 600000,
     donations: [
-      25000, 50000, 10000, 5000, 2500, 40000, 15000, 1000, 30000, 7500, 20000,
-      5000, 12000, 2000, 8000,
+      50000, 100000, 20000, 10000, 5000, 80000, 30000, 2000, 60000, 15000,
+      40000, 10000, 24000, 4000, 16000,
     ],
   },
   {
@@ -214,8 +226,8 @@ exports.CAMPAIGNS = [
     coordinates: [77.5946, 12.9716],
     organiser: 'Devika Thakoria',
     daysAgo: 12,
-    participantGoal: 25,
-    event: { inWeeks: 1, day: 6, from: '06:30', to: '09:30' },
+    participantGoal: 60,
+    event: { inWeeks: 9, day: 6, from: '06:30', to: '09:30' },
     joined: 23,
   },
   {
@@ -231,9 +243,9 @@ exports.CAMPAIGNS = [
     organiser: 'Farhan Mistriwal',
     daysAgo: 16,
     items: [
-      { name: 'Rice', needed: 500, unit: 'kg' },
-      { name: 'Lentils', needed: 150, unit: 'kg' },
-      { name: 'Cooking oil', needed: 100, unit: 'litres' },
+      { name: 'Rice', needed: 1000, unit: 'kg' },
+      { name: 'Lentils', needed: 300, unit: 'kg' },
+      { name: 'Cooking oil', needed: 250, unit: 'litres' },
     ],
     collected: [
       { Rice: 150 },
@@ -243,6 +255,211 @@ exports.CAMPAIGNS = [
       { Rice: 90, Lentils: 25, 'Cooking oil': 20 },
     ],
     promised: [{ Rice: 20 }, { Lentils: 10 }],
+  },
+
+  // Goods in eight more cities, for "What can you give?"
+  {
+    photo: 'rice-and-lentils',
+    title: 'Monthly kits for families without work',
+    description:
+      'When the building sites stop, many families in our lanes lose their income from one day to the next. Once a month we pack a kit with rice and lentils for each of them, and add clothes and blankets where they are needed. Closed packets and clean clothes help the most. We collect them at your door and hand them out on the first Sunday.',
+    type: 'goods-donation',
+    category: 'social',
+    tags: ['food', 'families', 'clothes'],
+    city: 'Mumbai, Maharashtra',
+    coordinates: [72.8777, 19.076],
+    organiser: 'Farhan Mistriwal',
+    daysAgo: 6,
+    items: [
+      { name: 'Rice', needed: 1500, unit: 'kg' },
+      { name: 'Lentils', needed: 600, unit: 'kg' },
+      { name: 'Clothes', needed: 800, unit: 'pieces' },
+      { name: 'Blankets', needed: 400, unit: 'pieces' },
+    ],
+    collected: [
+      { Rice: 200, Lentils: 80 },
+      { Clothes: 120, Blankets: 30 },
+      { Rice: 150 },
+    ],
+    promised: [{ Blankets: 25 }],
+  },
+  {
+    photo: 'school-bags',
+    title: 'School bags for the new term',
+    description:
+      'Four government schools near us start the new term soon, and many children carry their books in a plastic bag. A strong bag and a few empty notebooks make the first day easier. Used bags are welcome when the zips still work. Story books go to the small library of each school, and clothes to the children who ask for them.',
+    type: 'goods-donation',
+    category: 'education',
+    tags: ['school', 'children', 'books'],
+    city: 'Yelahanka, Bengaluru, Karnataka',
+    coordinates: [77.5963, 13.1007],
+    organiser: 'Leela Karunam',
+    daysAgo: 4,
+    items: [
+      { name: 'School bags', needed: 400, unit: 'pieces' },
+      { name: 'Notebooks', needed: 2000, unit: 'pieces' },
+      { name: 'Story books', needed: 700, unit: 'pieces' },
+      { name: 'Clothes', needed: 500, unit: 'pieces' },
+    ],
+    collected: [
+      { Notebooks: 300, Clothes: 45 },
+      { 'School bags': 35, 'Story books': 50 },
+    ],
+    promised: [{ 'Story books': 60 }],
+  },
+  {
+    photo: 'shoes',
+    title: 'Shoes and clothes for building workers',
+    description:
+      'The people who build the new flats often work in slippers, and their families live next to the site. We visit three sites every week and bring shoes, clothes and blankets in all sizes, also for children. Rice is for those who have just arrived and wait for their first pay. Please tie pairs of shoes together before we collect them.',
+    type: 'goods-donation',
+    category: 'community-development',
+    tags: ['clothes', 'shoes', 'workers'],
+    city: 'Hyderabad, Telangana',
+    coordinates: [78.4867, 17.385],
+    organiser: 'Harpreet Sahiwal',
+    daysAgo: 14,
+    items: [
+      { name: 'Shoes', needed: 500, unit: 'pairs' },
+      { name: 'Clothes', needed: 900, unit: 'pieces' },
+      { name: 'Blankets', needed: 350, unit: 'pieces' },
+      { name: 'Rice', needed: 800, unit: 'kg' },
+    ],
+    collected: [
+      { Clothes: 210, Shoes: 60 },
+      { Shoes: 85 },
+      { Rice: 120 },
+      { Clothes: 140, Blankets: 40 },
+    ],
+    promised: [{ Shoes: 20 }, { Rice: 50 }],
+  },
+  {
+    photo: 'buckets',
+    title: 'Household basics after the flood',
+    description:
+      'The water is gone, but what stood on the floor cannot be used any more. Families are cleaning their homes and start again with very little. We collect what everybody needs in the first weeks: dry bedsheets and blankets, buckets for clean water, and rice. Everything goes to the community hall and is given out street by street.',
+    type: 'goods-donation',
+    category: 'disaster-relief',
+    tags: ['flood', 'relief', 'household'],
+    city: 'Chennai, Tamil Nadu',
+    coordinates: [80.2707, 13.0827],
+    organiser: 'Nandita Vaidyakar',
+    daysAgo: 8,
+    items: [
+      { name: 'Bedsheets', needed: 600, unit: 'pieces' },
+      { name: 'Blankets', needed: 450, unit: 'pieces' },
+      { name: 'Buckets', needed: 350, unit: 'pieces' },
+      { name: 'Rice', needed: 1200, unit: 'kg' },
+    ],
+    collected: [
+      { Rice: 250, Buckets: 40 },
+      { Bedsheets: 110 },
+      { Blankets: 70, Bedsheets: 60 },
+      { Rice: 180 },
+    ],
+    promised: [{ Buckets: 30 }],
+  },
+  {
+    photo: 'books-and-toys',
+    title: "Books and toys for children's homes",
+    description:
+      "Five children's homes in the north of the city share one box of toys, which goes from house to house. We want each of them to have its own shelf with story books and games. Toys should be complete and easy to wash. Bags and clothes are for the older children, who change schools in spring and would like to start with something of their own.",
+    type: 'goods-donation',
+    category: 'child-welfare',
+    tags: ['children', 'books', 'toys'],
+    city: 'Salt Lake, Kolkata, West Bengal',
+    coordinates: [88.4172, 22.5868],
+    organiser: 'Devika Thakoria',
+    daysAgo: 22,
+    items: [
+      { name: 'Story books', needed: 800, unit: 'pieces' },
+      { name: 'Toys', needed: 500, unit: 'pieces' },
+      { name: 'School bags', needed: 250, unit: 'pieces' },
+      { name: 'Clothes', needed: 600, unit: 'pieces' },
+    ],
+    collected: [
+      { 'Story books': 180, Toys: 45 },
+      { Toys: 90 },
+      { Clothes: 130 },
+      { 'Story books': 75, 'School bags': 30 },
+    ],
+    promised: [{ Toys: 25 }, { 'Story books': 40 }],
+  },
+  {
+    photo: 'notebooks',
+    title: 'Notebooks and laptops for village schools',
+    description:
+      'Twelve village schools west of the city have teachers and electricity, but hardly anything to write in and not one computer. We collect empty notebooks, books and bags, and laptops that still start. Two of our volunteers delete everything on them and install free learning programs. Please add the charger if you still have it.',
+    type: 'goods-donation',
+    category: 'education',
+    tags: ['school', 'villages', 'computers'],
+    city: 'Kothrud, Pune, Maharashtra',
+    coordinates: [73.8077, 18.5074],
+    organiser: 'Tenzin Norlha',
+    daysAgo: 17,
+    items: [
+      { name: 'School bags', needed: 300, unit: 'pieces' },
+      { name: 'Notebooks', needed: 2500, unit: 'pieces' },
+      { name: 'Books', needed: 800, unit: 'pieces' },
+      { name: 'Laptops', needed: 120, unit: 'pieces' },
+    ],
+    collected: [
+      { Notebooks: 500 },
+      { Laptops: 6, Books: 90 },
+      { Notebooks: 350, 'School bags': 40 },
+    ],
+    promised: [{ Laptops: 3 }, { Books: 50 }],
+  },
+  {
+    photo: 'sweaters',
+    title: 'Sweaters for cold mornings',
+    description:
+      'Rickshaw drivers and market women start long before the sun is up, and the fog makes the mornings feel colder than they are. At four places in the city we hand out sweaters, blankets and closed shoes, together with a cup of tea. The rice goes to the kitchen that cooks for them. Wool that is clean and has no holes is best.',
+    type: 'goods-donation',
+    category: 'social',
+    tags: ['winter', 'clothes', 'blankets'],
+    city: 'Gomti Nagar, Lucknow, Uttar Pradesh',
+    coordinates: [81.0037, 26.85],
+    organiser: 'Farhan Mistriwal',
+    daysAgo: 11,
+    items: [
+      { name: 'Blankets', needed: 500, unit: 'pieces' },
+      { name: 'Sweaters', needed: 700, unit: 'pieces' },
+      { name: 'Shoes', needed: 400, unit: 'pairs' },
+      { name: 'Rice', needed: 900, unit: 'kg' },
+    ],
+    collected: [
+      { Sweaters: 160 },
+      { Blankets: 85, Sweaters: 90 },
+      { Shoes: 55 },
+      { Rice: 200 },
+    ],
+    promised: [{ Blankets: 30 }],
+  },
+  {
+    photo: 'clothes-boxes',
+    title: 'An open cupboard for everybody',
+    description:
+      'In a small room behind the library there is a cupboard without a lock. Whoever has too much puts something in, and whoever needs something takes it, without a form and without a question. It is empty every evening, so we are looking for more: rice, clothes for all ages, books and blankets. Please wash clothes before you bring them.',
+    type: 'goods-donation',
+    category: 'community-development',
+    tags: ['sharing', 'clothes', 'food'],
+    city: 'Nagpur, Maharashtra',
+    coordinates: [79.0882, 21.1458],
+    organiser: 'Nandita Vaidyakar',
+    daysAgo: 5,
+    items: [
+      { name: 'Rice', needed: 1000, unit: 'kg' },
+      { name: 'Clothes', needed: 900, unit: 'pieces' },
+      { name: 'Books', needed: 700, unit: 'pieces' },
+      { name: 'Blankets', needed: 350, unit: 'pieces' },
+    ],
+    collected: [
+      { Clothes: 150, Books: 60 },
+      { Rice: 180, Blankets: 25 },
+      { Books: 110 },
+    ],
+    promised: [{ Blankets: 20 }, { Rice: 40 }],
   },
 
   // Closed, because everything has arrived
