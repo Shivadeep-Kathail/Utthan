@@ -243,10 +243,17 @@ Utthan/
 │       ├── lib/               # scripts of Razorpay and Google, loaded when needed
 │       ├── utils/             # formatting, images, tags, theme, API errors
 │       └── router.jsx
+├── docs/                      # API documentation (OpenAPI)
 ├── .github/                   # lint, build and all tests on every push, with GitHub Actions
 ├── LICENSE
 └── README.md
 ```
+
+## API documentation
+
+[docs/openapi.json](docs/openapi.json) describes every address of the API in the OpenAPI format: who may use it, what it expects, what it answers, its errors and its limits. Open it with any program that reads OpenAPI, such as Swagger UI or Postman.
+
+A test compares it with the real routes, and fails when one of them is missing in the other. After adding or removing a route, change the file too and run `npm test -- apiDocs` in `backend/`.
 
 ## API overview
 
@@ -591,7 +598,7 @@ Run these in `backend/`. They use the database in `config.env`.
 - [x] Community drives, which ask for money, goods and volunteers in one campaign
 - [ ] Personalized feed
 - [x] Statistics for the home page and the admin panel
-- [ ] API documentation
+- [x] API documentation, compared with the real routes by a test
 
 ### Frontend
 
@@ -634,7 +641,7 @@ Run these in `backend/`. They use the database in `config.env`.
 
 ## Roadmap
 
-1. Deploy, and publish API documentation.
+1. Deploy.
 2. Let creators reach their supporters: a phone number for the pickup of goods, which only the creator sees while the pledge is open, and updates to volunteers and donors as notifications in the app, without sharing contact details.
 3. Confirm email addresses. Logging in stays open to everyone, but creating a campaign, pledging, joining and seeing an organiser's contact details will need a confirmed one.
 4. Let people upload documents, in private storage.
