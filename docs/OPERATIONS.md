@@ -20,6 +20,7 @@ Written on 2 January 2027. Change this table after trying something for the firs
 | Step | Tried? |
 | --- | --- |
 | Deploying from `main` | Yes |
+| A deploy whose start fails, on the free plan | **Not yet** |
 | Finding `TRUST_PROXY` | Yes |
 | The demo script on the live site | Yes, once, on 2 January 2027 |
 | Going back to an older version, and turning automatic deploys on again | **Not yet** |
@@ -33,7 +34,7 @@ The steps that haven't been tried come from the help pages of each service, read
 
 1. Merge into `main` and push.
 2. GitHub runs all [checks](../.github/workflows/checks.yml), which takes about 14 minutes. Render waits for them (**Settings → Auto-Deploy → After CI Checks Pass**), and doesn't deploy when one fails.
-3. Render builds the new version and starts it next to the old one. Visitors only get the new one once `/api/health` answers. If the build or the start fails, the old version stays online.
+3. Render builds the new version, starts it, and sends visitors to it once `/api/health` answers. On the free plan, the site may be away for a short time during this step. See [below](#during-a-deploy-on-the-free-plan).
 4. Look at **Deploys** on Render, and then open `/api/health` and the site.
 
 - **Without a new commit:** **Manual Deploy → Deploy latest commit**.
@@ -46,6 +47,15 @@ Build command:      npm ci --prefix frontend --include=dev && npm run build --pr
 Start command:      node backend/server.js
 Health check path:  /api/health
 ```
+
+### During a deploy on the free plan
+
+Render says two different things about this:
+
+- **The form for a new service** names "Zero Downtime" only for paid plans.
+- **[The documentation](https://render.com/docs/deploys#zero-downtime-deploys)** describes the same for every web service without a disk: the old version keeps answering until the new one is ready. When the build fails, or the new version doesn't start within 15 minutes, the deploy is cancelled and the old version stays online. [What free services lack](https://render.com/docs/free#other-limitations) is a list of its own, and zero downtime isn't on it. But it isn't promised for free services by name either.
+
+So don't count on it: deploy when a short interruption doesn't matter. After a failed deploy, open `/api/health` to see whether the old version still answers. If it doesn't, [go back](#going-back-to-an-older-version) to it, or repair the problem in `main`.
 
 ## Going back to an older version
 
