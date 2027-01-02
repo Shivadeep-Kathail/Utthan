@@ -4,16 +4,52 @@
 
 **Crowdfunding and cause participation for India. Donate money, pledge goods, or show up.**
 
+**▶ Live demo: [utthan-app.onrender.com](https://utthan-app.onrender.com)**
+
+The free server sleeps when nobody visits, so the first page can take about a minute.<br>All campaigns are made up, and no real money is taken.
+
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-Express_5-339933?logo=nodedotjs&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_9-47A248?logo=mongodb&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?logo=tailwindcss&logoColor=white)
+![Socket.IO](https://img.shields.io/badge/Live_updates-Socket.IO-010101?logo=socketdotio&logoColor=white)
+![Google Gemini](https://img.shields.io/badge/AI-Google_Gemini-8E75B2?logo=googlegemini&logoColor=white)
 ![Razorpay](https://img.shields.io/badge/Payments-Razorpay-0C2451)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Status](https://img.shields.io/badge/status-in_active_development-orange)
 
 </div>
+
+Utthan is a website where people in India start causes, and others nearby support them with money, goods or time. What is special:
+
+- **What can you give?** Write "mere paas 10 kambal aur 5 school bags hain", in Hindi, English or a mix, and see who needs it near you. One click opens the pledge form with the items filled in.
+- **Live progress:** each need of a campaign is a line of stitches, and it grows on the open page at the moment somebody else gives.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/give.webp"><img src="docs/screenshots/give.webp" alt="The page What can you give?, near Pune. The sentence mere paas 10 kambal aur 5 school bags hain was understood as 10 blankets and 5 school bags, and two campaigns that need them are shown with buttons to pledge."></a>
+      <br><b>What can you give?</b> The sentence, what was understood, and who needs it
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/live-progress.webp"><img src="docs/screenshots/live-progress.webp" alt="What a campaign needs: money, story books, floor cushions and volunteers, each as a line of stitches. Next to the money it says that 2,500 rupees just arrived."></a>
+      <br><b>Live progress.</b> ₹2,500 arrived while the page was open
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/nearby.webp"><img src="docs/screenshots/nearby.webp" alt="Three campaigns near Pune as a list, next to a map with a circle of 200 km around the visitor."></a>
+      <br><b>Near me,</b> as a list and on a map (© OpenStreetMap contributors)
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/home.webp"><img src="docs/screenshots/home.webp" alt="The home page: Someone nearby needs what you have. Below it are a field to say what you have, a campaign that is open, and the totals."></a>
+      <br><b>Home page</b>
+    </td>
+  </tr>
+</table>
+
+More are under [Screenshots](#screenshots).
 
 ---
 
@@ -30,9 +66,9 @@
 
 Every architectural decision in this project is deliberate and documented below, from the payment flow to the auth model. See [Key design decisions](#key-design-decisions).
 
-> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard, campaign moderation and user management. Two AI features are there: people can say what they have and see who needs it nearby, and creators get a category and tags suggested. Going live is next. See [Project status](#project-status).
+> **Status:** actively under development. The backend API is feature-complete for the core flows, and the frontend now covers the full user journey: auth, discovery, creating and editing campaigns, donation checkout, joining, goods pledging, a personal dashboard, campaign moderation and user management. Two AI features are there: people can say what they have and see who needs it nearby, and creators get a category and tags suggested. It is online as a demo. See [Project status](#project-status).
 
-**Live demo:** coming soon.
+**Live demo:** [utthan-app.onrender.com](https://utthan-app.onrender.com), with made-up campaigns and payments in test mode.
 
 ## Features
 
@@ -76,10 +112,44 @@ Every architectural decision in this project is deliberate and documented below,
 
 **In progress and planned**
 
-- A public demo
 - Contact between creators and their supporters
 - Confirmed email addresses
 - Uploading documents, in private storage
+
+## Screenshots
+
+With the demo campaigns in a temporary database. In the picture of "What can you give?", a stand-in answered in place of Gemini. The home page and the map are at the top.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/campaigns.webp"><img src="docs/screenshots/campaigns.webp" alt="The list of all 18 campaigns, with filters for type, category and tag."></a>
+      <br><b>All campaigns,</b> with filters
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/campaign.webp"><img src="docs/screenshots/campaign.webp" alt="The page of the campaign A reading corner for the neighbourhood, with its date, place, story, photo and what it needs."></a>
+      <br><b>A campaign</b> that asks for money, goods and volunteers
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/dashboard.webp"><img src="docs/screenshots/dashboard.webp" alt="The dashboard of an organiser: two pledges to collect, blankets that were promised, and unread notifications."></a>
+      <br><b>Dashboard:</b> only what needs you now
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/review.webp"><img src="docs/screenshots/review.webp" alt="The review for moderators: three pending campaigns on the left, and the first one with buttons to approve and reject on the right."></a>
+      <br><b>Review</b> for moderators and admins
+    </td>
+  </tr>
+</table>
+
+On a phone:
+
+<p>
+  <a href="docs/screenshots/phone-home.webp"><img src="docs/screenshots/phone-home.webp" alt="The home page on a phone." width="260"></a>
+  &nbsp;&nbsp;
+  <a href="docs/screenshots/phone-give.webp"><img src="docs/screenshots/phone-give.webp" alt="The matches of What can you give? on a phone, with a button to pledge 5 school bags." width="260"></a>
+</p>
 
 ## Tech stack
 
@@ -242,8 +312,9 @@ Utthan/
 │       ├── components/
 │       │   ├── admin/         # statistics, campaign review, user details, confirmations, actions
 │       │   ├── auth/          # route guards, auth layout, login with Google
-│       │   ├── campaigns/     # card, form, tags, AI suggestions, image uploads, location picker, nearby
-│       │   │                  # list and map, the needs of a campaign and their stitches, pledges, photos
+│       │   ├── campaigns/     # card, tags, AI suggestions, location picker, nearby list and map, the
+│       │   │                  # needs of a campaign and their stitches, pledges, photos
+│       │   ├── create/        # the form to create and edit a campaign, with image uploads
 │       │   ├── dashboard/     # overview, my campaigns, my donations, participation,
 │       │   │                  # notifications, manage panel, account settings forms
 │       │   ├── give/          # "What can you give?": the sentence, what it says, who needs it
@@ -260,7 +331,7 @@ Utthan/
 │       ├── lib/               # scripts of Razorpay and Google, loaded when needed
 │       ├── utils/             # formatting, images, tags, theme, API errors
 │       └── router.jsx
-├── docs/                      # API documentation (OpenAPI)
+├── docs/                      # API documentation (OpenAPI), guide for the live site, screenshots
 ├── .github/                   # lint, build and all tests on every push, with GitHub Actions
 ├── LICENSE
 └── README.md
@@ -534,6 +605,8 @@ GitHub Actions runs lint, the build and all tests for every push ([checks.yml](.
 
 ### Running in production
 
+How the live site is deployed, rolled back, backed up and repaired is in [docs/OPERATIONS.md](docs/OPERATIONS.md).
+
 `npm start` runs the server with plain Node, without packages that are only for development. When `NODE_ENV=production` is set in the environment:
 
 - The settings only come from the environment. `config.env` isn't read, so trying this out on your own computer can't reach your real database by accident.
@@ -654,16 +727,18 @@ Run these in `backend/`. They use the database in `config.env`.
 ### Deployment
 
 - [x] Lint, build and all tests on every push
-- [ ] Host the frontend and backend
+- [x] Host the frontend and backend
+- [x] Demo campaigns on the live site
+- [x] [Guide](docs/OPERATIONS.md) for the live site
+- [ ] Try going back to an older version, and a backup with its restore
 - [x] Make the CORS origin configurable through the environment
 - [x] Move image storage off local disk to persistent cloud storage
 
 ## Roadmap
 
-1. Deploy.
-2. Let creators reach their supporters: a phone number for the pickup of goods, which only the creator sees while the pledge is open, and updates to volunteers and donors as notifications in the app, without sharing contact details.
-3. Confirm email addresses. Logging in stays open to everyone, but creating a campaign, pledging, joining and seeing an organiser's contact details will need a confirmed one.
-4. Let people upload documents, in private storage.
+1. Let creators reach their supporters: a phone number for the pickup of goods, which only the creator sees while the pledge is open, and updates to volunteers and donors as notifications in the app, without sharing contact details.
+2. Confirm email addresses. Logging in stays open to everyone, but creating a campaign, pledging, joining and seeing an organiser's contact details will need a confirmed one.
+3. Let people upload documents, in private storage.
 
 ## Contributing
 
